@@ -124,3 +124,100 @@ per currency; income and expense by category with share; to invoice),
 10. **Categories** — do the seeded ones match how you think? (E.g. is "kurs
     vaučer" a Course or a Voucher; "peć" — a kiln firing for someone, its own
     income category?)
+
+## Invoices — from Fakturify
+
+**Source:** Fakturify, where Milica already issues her invoices (Lypta's own
+invoicing SaaS). Company customers — team buildings, company vouchers,
+"17k s firme" — need one; the Money module marks those income lines
+`needs_invoice`. This module brings the invoices she issued next to the cash
+book, so she (and her bookkeeper) can see which company payment is covered by
+which invoice.
+
+### The model
+
+| Table | What it is |
+|---|---|
+| `fakturify_invoices` | A local mirror of one Fakturify invoice: Fakturify's id (unique), number, type (`regular` / `proforma` / `credit_note` / `correction`), status (`draft` / `sent` / `paid` / `cancelled`… as Fakturify reports it), issue date, due date, paid date, client name, client PIB/MB, total, currency, PDF available, the raw JSON Fakturify sent, when a sync last saw it — and **`money_entry_id`**, the Money income line it covers (SET NULL when the line is deleted). |
+
+Fakturify's invoice, as its metrics API sends it (and as the CTO app reads it):
+`id`, `number`, `type`, `status`, `date`, `currency`, `amount`, `client`,
+`paid_on`. Due date, client PIB/MB and a PDF flag are read when present under
+`due_date` / `client_pib` / `client_mb` / `pdf_available`; everything is kept
+in `raw` either way, so a field modelled later can be filled from it.
+
+### Decisions
+
+- **Fakturify is the source of truth; the app only reads.** Nothing here
+  creates, changes, sends or cancels an invoice. The mirror exists so invoices
+  can be filtered, searched and linked without a round trip, and so links
+  survive Fakturify being down or not configured.
+- **Read-only and one account, enforced in code.** The only key Fakturify's
+  per-account routes accept is its metrics admin key, so the client allows
+  exactly three GETs — find her account by PIB, list her invoices, fetch one
+  PDF — and refuses everything else (another account, any other path, any
+  other method, any extra parameter) before the request is sent, and again
+  on the HTTP client itself. With `FAKTURIFY_ACCOUNT_ID` set, even the
+  account listing is refused. The real fix — a per-account read-only key — is
+  Fakturify's to make (`deploy.md`).
+- **Her account** is found the way the CTO app finds Lypta's: the accounts
+  whose company PIB is `FAKTURIFY_ACCOUNT_PIB`, and of those the one with the
+  most invoices (test sign-ups can share a PIB). Or it is configured outright
+  with `FAKTURIFY_ACCOUNT_ID`.
+- **Sync is a button, not a schedule.** "Sync from Fakturify" reads every
+  invoice since 2020 and upserts it by Fakturify's id: new, updated (anything
+  Fakturify reports changed — status, paid date, amount…), unchanged. It can
+  run any number of times. An invoice that left Fakturify's list is **kept**
+  and only counted — a Money line may be linked to it. Fakturify's listing is
+  not paged (the CTO app reads it in one call), so neither is the sync.
+- **The PDF is never stored.** It is streamed from Fakturify when opened —
+  nothing to keep in step, nothing on Vercel's `/tmp`.
+- **One invoice → one Money line**, a nullable column on the invoice. A line
+  may in principle carry more than one invoice; suggestions leave out lines
+  already linked to another invoice. Only **income** lines can be linked.
+- **Suggestions, not automatic linking.** For an invoice the API lists her
+  income lines in the same currency from two weeks before the invoice to four
+  months after it, that have the **same amount** or the **client's name** in
+  the counterparty or note (distinctive words only: "Yettel d.o.o. Beograd"
+  → YETTEL), ranked by those plus "marked paid that day" (±3 days of
+  Fakturify's paid date) and "needs an invoice". She taps Link. The CTO
+  app's matcher (invoice numbers in bank purposes, foreign charges, invoices
+  paid in parts) is more than a studio's cash book needs yet.
+- **Not connected is a normal state.** No `FAKTURIFY_*` settings → the page
+  explains what the server needs; the sync and the PDF answer 501; the mirror
+  and the links still read.
+- **In Money,** an income line with an invoice linked shows the invoice icon
+  in emerald (amber still means "needs an invoice, none linked").
+
+### API
+
+`/api/v1/invoices` — `GET` (`?year=&month=&status=&q=&linked=`), `POST /sync`
+(member), `GET /{id}` (with `raw`), `PATCH /{id}` `{money_entry_id}` (member;
+`null` unlinks), `GET /{id}/matches`, `GET /{id}/pdf`, `GET /links?month=`
+(for the Money ledger). `GET /api/v1/integrations/fakturify/status` —
+configured, what is missing, account found, last sync. Code:
+`studio3tacke-backend/app/services/fakturify.py` (the guarded client),
+`app/services/invoices.py` (sync, matches).
+
+### Questions for Milica (and Luka)
+
+1. **Whose PIB is the Fakturify account under** — yours as a *preduzetnik*
+   (sole trader), or a company's? Is there exactly one Fakturify account for
+   the studio, or also a test one?
+2. **Does every company payment get an invoice?** Team buildings and company
+   vouchers, yes — what about a company paying for one person's course, or a
+   kiln firing for another studio? Is "needs invoice" on the Money line the
+   right rule, or should every income line from a company (by name) ask for
+   one?
+3. **Cash and fiscal receipts.** Workshop money paid in cash into the jar —
+   do you issue fiscal receipts (a fiscal register / e-fiskalizacija) for it?
+   Those are not in Fakturify; should the app know about them at all?
+4. **Proformas and advances.** Do you send a proforma first and the invoice
+   after payment ("avans" for a team building)? Then the proforma and the
+   final invoice both point at the same money — which one should the Money
+   line link to?
+5. **Paid status.** Do you mark invoices paid in Fakturify when the money
+   lands? If you do, "paid that day" makes suggestions sharper; if not, the
+   link from Money could be what says it was paid.
+6. **(Luka)** A per-account, read-only Fakturify key — so this app no longer
+   holds the metrics admin key. Worth building on Fakturify's side?

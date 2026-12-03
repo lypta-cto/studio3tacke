@@ -8,6 +8,8 @@ export interface ApiOptions {
   body?: Record<string, unknown> | FormData | undefined
   query?: Record<string, unknown>
   headers?: Record<string, string>
+  /** 'blob' for a file (an invoice PDF); JSON otherwise */
+  responseType?: 'json' | 'blob'
 }
 
 /**
@@ -36,6 +38,7 @@ export function useApi() {
         method: options.method,
         body: options.body,
         query: options.query,
+        ...(options.responseType ? { responseType: options.responseType } : {}),
         headers: {
           ...options.headers,
           ...(accessToken.value ? { Authorization: `Bearer ${accessToken.value}` } : {})

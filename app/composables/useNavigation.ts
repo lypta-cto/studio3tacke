@@ -10,7 +10,8 @@ export function useNavigation() {
   const mainNav = computed<NavigationMenuItem[][]>(() => [
     [
       { label: 'Home', icon: 'i-lucide-house', to: '/' },
-      { label: 'Money', icon: 'i-lucide-banknote', to: '/money' }
+      { label: 'Money', icon: 'i-lucide-banknote', to: '/money' },
+      { label: 'Invoices', icon: 'i-lucide-receipt-text', to: '/invoices' }
     ]
   ])
 

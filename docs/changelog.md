@@ -4,6 +4,19 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-03
 
+- **Invoices** — her Fakturify invoices, mirrored read-only (`/invoices`):
+  "Sync from Fakturify" upserts every invoice of her account (new / updated /
+  unchanged; one that left Fakturify is kept and counted), a ledger sheet of
+  number, date, client, amount, status pill and a link mark, filters for year,
+  month, status, linked and a search, the PDF streamed through into a new tab,
+  and a slideover that links an invoice to the Money income line it covers,
+  with the API's suggested lines (same amount, the client's name, paid that
+  day). The Money ledger's invoice icon turns emerald on a line with an
+  invoice linked. The Fakturify client is GET-only and scoped to her one
+  account (an allow-list, checked twice); without `FAKTURIFY_*` settings the
+  page explains what to set. Branch `fakturify` (backend migration
+  `c618467a5994`, off the Money migration). Model, decisions and questions in
+  `domain.md`; the variables and the key's weakness in `deploy.md`.
 - **Money** — the first module, a cash book built from Milica's Notes
   (Jul 2025 → Dec 2026): accounts (Cash jar, Bank account), categories
   seeded in English, entries in / out / transfer with a counterparty and a
