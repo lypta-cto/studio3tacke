@@ -12,26 +12,37 @@ She keeps money as running lines in her phone's Notes: `+8000 radionica`,
 `poslato tijani`, `plaćena kirija`, `-40e reklame`, with a running `=12200`
 every few lines. The module has to make *that* — dozens of lines a month,
 often on the phone — faster than Notes, and do the running totals for her.
+Version 1 (`docs/v1-spec.md`) adds the balance first, a wallet, expense
+groups, refunds, counting the jar, a second book for the radnja, and lines
+that point at what they pay for.
 
 ### The model
 
 | Table | What it is |
 |---|---|
-| `money_accounts` | A place money sits: **Cash jar** ("tegla"), **Bank account** ("račun"), anything else (her wallet). Kind `cash` / `bank` / `other`, a currency (RSD), an **opening balance on an opening date**, archived, sort order. |
-| `money_categories` | What money came in for or went out on. Direction `income` / `expense`, optional icon and colour, archived, sort order. Seeded in English from what her notes actually say; renamed freely. |
-| `money_entries` | One line of the book: date, kind (`income` / `expense` / `transfer`), amount (> 0, the kind says which way), currency, account, the second account for a transfer, category (income/expense only), counterparty (free text: "Lara", "Tijana", "Mezulić"), note, **needs invoice**, who typed it. |
+| `money_accounts` | A place money sits: **Cash jar** ("tegla"), **Bank account** ("račun"), a **Wallet** (cash Milica holds for the studio), anything else. Kind `cash` / `bank` / `wallet` / `other`, a currency (RSD), an **opening balance on an opening date**, archived, sort order. Accounts are physical: one jar holds both books' money. |
+| `money_categories` | What money came in for or went out on. Direction `income` / `expense`; an expense has a **group** (`fixed` / `variable` / `materials` / `marketing` / `payouts` / `other`; income has none); optional icon and colour, archived, sort order. Seeded in English from what her notes actually say; renamed freely. |
+| `money_entries` | One line of the book: date, kind (`income` / `expense` / `transfer` / `refund`), amount (> 0, the kind says which way), currency, account, the second account for a transfer, category (not on a transfer), counterparty (free text: "Lara", "Tijana", "Mezulić"), note, **needs invoice**, who typed it, the **book** (`studio` / `radnja`) — and what it hangs off, all optional: the client (`client_id`), what it pays for (`booking_id` / `enrollment_id` / `voucher_id` / `sale_id`, at most one, income or refund only), the session or event an expense was spent on (`session_id`), the team member a payout went to (`team_member_id`), the jar count it is the difference of (`count_id`). |
+| `money_counts` | A count of an account in one currency on a day: counted, expected (what the book said the account held at the end of that day), note. A difference writes one adjustment line. |
+| `team_members` | Milica, Tijana, Stefan (seeded by the migration and on first read): name, active, colour, order. Profiles, not users. Who ran a session (`studio_session_team`, many-to-many) and who a payout went to. |
 
 Balances are never stored. An account's balance at the start of a month is
 its opening balance plus every entry before the month; the month adds its own
-lines. The API works it out on every read (`GET /money/summary?month=`).
+lines. The API works it out on every read (`GET /money/summary?month=`,
+`GET /money/balance?date=`).
 
 **Seeded on first open** (not in the migration, so tests and a fresh database
 start the same way): Cash jar + Bank account, both RSD, opening 0 on
 **1 Jul 2025** (the first month in her notes). Income: Workshop, Course,
-Voucher, Birthday party, Team building, Product sale, Other income. Expense:
-Rent, Electricity & utilities, Ads, Clay & glazes, Tools & equipment,
-Furniture & shelves, Packaging & print, Supplies (dm, Pepco, Temu…), Team
-payouts (Tijana, Stefan), Transport & fuel, Food & coffee, Other expense.
+Voucher, Birthday party, Team building, Services (kiln firing…), Product
+sale, Other income. Expense (group): Rent (fixed), Taxes & fees (fixed),
+Electricity & utilities (variable), Ads (marketing), Packaging & print
+(marketing), Clay & glazes, Tools & equipment, Furniture & shelves, Supplies
+(dm, Pepco, Temu…) (materials), Team payouts (Tijana, Stefan), Profit split
+(payouts), Transport & fuel, Food & coffee, Other expense (other). A book
+already in use got the three new ones and its groups (by name) from the
+migration. A "Count difference" category (income and expense) is made the
+first time a count needs it.
 
 ### Decisions
 
@@ -40,9 +51,9 @@ payouts (Tijana, Stefan), Transport & fuel, Food & coffee, Other expense.
   line, `account → to_account`, no category. They change both balances and
   cancel out in every total. Without this, every withdrawal would show up as
   income and the month would look twice as good as it was.
-- **Money paid out to Tijana or Stefan is an expense** ("Team payouts"),
-  with the person as counterparty — not a transfer, since they are not
-  accounts of the studio. (See the questions: wage or reimbursement?)
+- **Money paid out to Tijana or Stefan is an expense** (Payouts group),
+  pointing at the team member (and with the name as counterparty) — not a
+  transfer, since they are not accounts of the studio.
 - **Currencies are never converted.** An entry carries its own currency;
   every sum is per currency. An account has a *main* currency (its opening
   balance is in it, new lines start in it) but can hold others — the jar with
@@ -62,10 +73,10 @@ payouts (Tijana, Stefan), Transport & fuel, Food & coffee, Other expense.
   "tim bilding", "17k s firme") — the lines Fakturify will need an invoice
   for. Only a flag for now; cleared on anything that is not income. The
   month's total to invoice shows at the top of the page.
-- **Counterparty is free text**, not a link to a customers table — there is
-  no customers module yet. The API suggests names she has typed before (most
-  recent first, one per name however it was capitalised), and picking one
-  fills in the category it was last used with.
+- **Counterparty stays free text**; a line can also point at a client
+  profile (`client_id`) — the studio flows set both. The API suggests names
+  she has typed before (most recent first, one per name however it was
+  capitalised), and picking one fills in the category it was last used with.
 - **Quick add reads her shorthand:** `+8000` sets Money in, `-3100` Money
   out, `40e` / `40€` sets EUR, `8k` is 8000, `12.000` is twelve thousand.
   Enter saves and keeps the form on the amount for the next line; the kind,
@@ -76,15 +87,61 @@ payouts (Tijana, Stefan), Transport & fuel, Food & coffee, Other expense.
 - **Workspace-wide rows, no owner column.** One studio; Milica (and Luka) are
   the only accounts. Reading needs a session, writing `member`, deleting an
   account or a category `admin`.
+- **Two books, one set of accounts** (v1). Every line carries its book:
+  `studio` (the main one) or `radnja` (Milica's sole proprietorship — its
+  tax, its own costs). The studio's month shows only the studio's income and
+  expenses, so the radnja never changes the studio's profit; a switch shows
+  the radnja's. Accounts and balances are **physical**: the jar holds both
+  books' money, so an account's month shows `other_books` (what the other
+  book's lines moved through it) and its closing balance is what is really
+  there. Transfers belong to no book and show in both. Personal finances:
+  not v1.
+- **A refund is its own kind of line** (`refund`), money out, in the income
+  category of what is refunded and pointing at it. It is not an expense: the
+  month's income is shown **net of refunds** (Workshop 28 000 − 4 000 refund
+  = 24 000), and the refunds total is shown beside it. Never a silent edit
+  of the payment.
+- **Paid is worked out, never stored.** A booking, a course block, a voucher
+  or a sale is paid by the income lines that point at it (less refunds);
+  vouchers redeemed on a booking count toward it without money. Delete the
+  line in Money and the thing is unpaid again — the book is the truth. The
+  first version's `studio_bookings.money_entry_id` moved onto the line
+  (`money_entries.booking_id`) in the migration; a booking marked paid with
+  no line keeps that as `marked_paid` ("settled outside the book").
+- **Expense groups** are a column on the category, not a table: the six
+  groups are fixed (Fixed, Variable, Materials, Marketing, Payouts, Other) so
+  the month can show them and "how much goes into marketing" on its own.
+- **Payouts name the person.** A payout line (any expense, usually in the
+  Payouts group) can point at a team member; the month lists payouts per
+  person, and `/team?month=` shows sessions run and what was paid out.
+  "We took 30 000 each" is three lines in **Profit split**, one per person.
+- **Counting the jar writes the difference.** She enters what she counted;
+  the app compares it with what the book expected at the end of that day and
+  writes the difference as an income (more there) or expense (missing) line
+  in "Count difference", in the studio's book, pointing at the count. Its
+  amount, account and currency stay (they are the count's); its category and
+  note can change when she finds out what it was. Deleting the count deletes
+  the line. The month shows these as `adjustments`.
+- **The balance first.** `GET /money/balance` answers "how much is in cash,
+  how much in the bank, in total" on any day, every book together, with the
+  last count of each account.
+- **The quick way stays one line.** A Money line needs none of the links;
+  the studio flows write lines with the links set (the payer as client and
+  counterparty, the note "Studio · Wheel throwing · Thu 10 Dec 18:00").
 
 ### API
 
-`/api/v1/money/…` — `accounts`, `categories` (CRUD), `entries` (CRUD;
-`GET ?month=YYYY-MM&account_id=&category_id=&kind=&q=`), `summary?month=`
-(per account and currency: opening, in, out, transfers in/out, closing; totals
-per currency; income and expense by category with share; to invoice),
-`summary/year?year=` (12 months of in / out / net per currency),
-`counterparties?q=`. Rules and sums: `studio3tacke-backend/app/services/money.py`.
+`/api/v1/money/…` — `accounts`, `categories` (CRUD; `group` on expenses),
+`entries` (CRUD; `GET ?month=YYYY-MM&book=studio|radnja|all&account_id=&category_id=&kind=&client_id=&session_id=&team_member_id=&q=`),
+`summary?month=&book=` (per account and currency: opening, in (net of
+refunds), refunds, out, transfers in/out, other books, closing; totals per
+currency with refunds, other books and count adjustments; income and expense
+by category with share; expenses by group; marketing; payouts per person; to
+invoice), `summary/year?year=&book=`, `balance?date=` (per account and
+currency, cash / bank / other / total, last count), `counts` (`GET`, `POST`,
+`DELETE`), `counterparties?q=`. Rules and sums:
+`studio3tacke-backend/app/services/money.py`; every shape in
+`studio3tacke-backend/docs/api-v1.md`.
 
 ### Questions for Milica
 
@@ -105,14 +162,16 @@ per currency; income and expense by category with share; to invoice),
    "3000 st da vrati", "4200 ja da vratim" — money you (or Stefan) owe the
    studio, or the studio owes you. Do you want to track these debts
    (who owes, how much, paid back), or is noting them enough?
-5. **Your own money vs. the studio's** — "ja 14000", "27 u novcaniku",
+5. *(v1: a Wallet account kind; payouts to Milica are lines in Payouts /
+   Profit split.)* **Your own money vs. the studio's** — "ja 14000", "27 u novcaniku",
    "uplaceno na jetel". Should your wallet be its own account, and are
    payments from the studio to you (your pay) an expense category?
-6. **Opening balances** — what was in the jar and on the account on
+6. *(v1: "count the jar" is built.)* **Opening balances** — what was in the jar and on the account on
    1 Jul 2025 (or whichever day you want the book to start)? "5.4. izbrojano
    74000" and "95 tegla" look like counts — would a "count the jar" check
    (expected vs counted) help?
-7. **Deposits** — "rođendan avans uplacen 12000 novembar", "4u avans 26250 -
+7. *(v1: an advance is a payment of the event, income the month it was
+   paid.)* **Deposits** — "rođendan avans uplacen 12000 novembar", "4u avans 26250 -
    potrošen". Is an advance its own thing (income now, the event later), or
    is it fine as income in the month it was paid?
 8. **Euros** — "50e", "40e reklame", "u tegli 15000+50e". Are euros only for
@@ -125,14 +184,153 @@ per currency; income and expense by category with share; to invoice),
     vaučer" a Course or a Voucher; "peć" — a kiln firing for someone, its own
     income category?)
 
-## Studio — programs, sessions, participants
+## Studio — programs, sessions, clients, bookings, blocks, events, sales
 
-**Source:** the brief for the first version (2026-12-03): Milica runs one-off
-**workshops** ("radionice", ~3500–4000 RSD a person; also kids' birthdays
-and team buildings) and multi-week **courses** ("kurs", ~8000–9000 RSD a
-month); Tijana and Stefan lead some sessions. She wants to see who comes, how
-often, when they last came, and who is a regular. A first version to refine
-with her — no data seeded; she adds her own programs.
+**Source:** the brief for the first version (2026-12-03), then
+`docs/v1-spec.md` (Luka's conversation with Milica, 2026-12-03) — the single
+source of truth for v1. Milica runs one-off **workshops** (~3500–4000 RSD a
+person, adult and child prices), **courses** paid per **block of 4 classes**,
+**events** (team buildings, birthday parties) with advances, **services**
+(kiln firing for others), **gift vouchers**, and sells **pieces** in the
+studio and at shops. Tijana and Stefan run sessions with her. One person
+often books and pays for a group. People reschedule a lot.
+
+### The model
+
+| Table | What it is |
+|---|---|
+| `studio_programs` | What she offers: name, kind `workshop` / `course` / `event` / `service`, an **event type** for an event (`birthday` / `team_building` / `other`), an **adult price and a child price** (null: the adult's) + currency, a course's **classes per block** (4), places, length in minutes, description, colour, archived, sort order. The defaults a session and a booking start from. |
+| `studio_sessions` | One occurrence of a program: start and end (stored in UTC, shown on Belgrade's clock), **`rescheduled_from`** (where it was first planned, when moved with people on it), an optional name of its own ("Lena's 7th birthday"), places (null: the program's), led by (free text, kept), **team** (`studio_session_team` → `team_members`, one or more), note, status `planned` / `done` / `cancelled`. Not called `sessions` in code — the model is `ClassSession`. |
+| `studio_clients` | Someone who comes or pays — a **person or a company**, a profile she keeps, never an account: kind, name, phone, e-mail, Instagram handle, PIB (`tax_id`), birthday, notes, tags, **channel** (`instagram` / `website` / `recommendation` / `walk_in` / `other`) and free-text source, archived. (Was `studio_participants`; renamed in place, rows kept.) |
+| `studio_bookings` | **A group order** on a session: the **payer** (`client_id`, unique per session), whether the payer is one of the seats, **adults / children** seats (and those cancelled), adult and child price per seat, a **discount** (amount or %), the **total**, currency, `marked_paid` (settled outside the book), status `booked` / `attended` / `no_show` / `cancelled`, note — and for a course class the **block** it belongs to (`enrollment_id`) and whether it is a **make-up**. |
+| `studio_booking_attendees` | The others on a booking, by name (optional, encouraged): client, child or not, their own status (null: the booking's — one of the group can be a no-show). |
+| `studio_booking_moves` | Each time a booking moved: from which session and start to which, when, note ("moved from 12 Oct to 9 Nov"). |
+| `studio_enrollments` | A **course block**: the program, the payer, classes per block, price per member, discount, total, currency, starts on, status `active` / `finished` / `cancelled`, note. |
+| `studio_enrollment_members` | Who the block is for (the payer, or "Ljiljana's two daughters"). |
+| `studio_vouchers` | A **gift voucher**: code (`V-2026-014`), buyer, who it is for (a client or just a name), for what (a kind of program or one program), value + currency, channel, sold on, valid until, status `sold` / `redeemed` / `expired`, where it was redeemed (a booking or a block) and when. |
+| `studio_sales_points` | Where pieces are sold: the **Studio** (made on first read) and shops (`kind` `studio` / `shop`). |
+| `studio_products` | A small catalogue: name, price, currency (free text works too). |
+| `studio_sales` | A **product sale** (product or description, quantity, unit price, total, sales point) or a **service** (a program of kind `service`); date, client, note. |
+
+Worked out on every read, never stored: a client's **stats** (visits —
+came as the payer or named on a booking —, bookings, no-shows, cancelled,
+moved, upcoming, first / last visit, next session, programs, paid per
+currency, vouchers bought / received, course blocks, **regular** = 3 visits
+or more); a booking's subtotal, **payment state** (total, paid, refunded,
+vouchers, due, `unpaid` / `partly_paid` / `paid` / `in_block`); a block's
+classes **used / left / to schedule** per member; an event's **result**.
+
+### Decisions
+
+- **A booking is a group order.** One payer, seats for adults and children,
+  the others by name when she has them (named people must fit the seats).
+  Total = adults × adult price + children × child price − discount; a
+  discount is an amount or a percent. Given a **total** with a seat price,
+  the discount is what it takes to get there (never above the subtotal);
+  with **no seat price at all** (an event at one price) the total is the
+  agreed lump sum. The payer is one of the adult seats unless she says not
+  (a parent booking a kids' party).
+- **The common flows are one request**: book a group with its payment and
+  vouchers; sell a voucher with its payment; record an event (session,
+  booking, team, advance); record a sale with its payment; cancel part of a
+  booking with its refund. Each payment defaults to *what is still due, into
+  the cash jar, today, in the category that fits* (Workshop, Course, Birthday
+  party / Team building / Other income by event type, Services, Voucher,
+  Product sale), the payer as client, **needs invoice when the payer is a
+  company**. Paying later is `POST /studio/payments`.
+- **Moving a booking keeps its money where it was paid.** The booking moves
+  to the other session (same kind of program; a course class stays in its
+  course) and a move row keeps the history; the payment line keeps its date,
+  so October's books keep October's money. A booking that happened (attended
+  / no-show) or was cancelled does not move. Moving a whole session that has
+  people on it keeps `rescheduled_from` (moving it back clears it).
+- **Cancelling part of a group:** the seats (or the named people) are
+  cancelled, the total follows (not for a lump sum), and the refund — if any
+  — is a `refund` line pointing at the booking, at most what was paid. With
+  nothing named, the whole booking is cancelled. The first version's "unmark
+  paid" is refused once there is a refund (a refund is history, not a wrong
+  tap).
+- **A course block** is bought by a payer for one or more members: N classes
+  (the program's, 4 by default) at a price per member, less a discount ("25
+  000 instead of 27 000" is a total). Each class is a booking of one member
+  pointing at the block, paid by it (`in_block`). **Used** = attended +
+  no-shows; a class **cancelled** in time is not used and can be **made up**
+  on any other session of the same course while the member has classes left
+  to schedule. Pay the block, never its classes.
+- **An event** is a session of an event program plus the booking of whoever
+  ordered it (a company or a person). **Advances are its payments** — the
+  first one in the same request, the rest whenever (or never: the advance is
+  the price). Expenses spent on it point at its session, so the event shows
+  what it earned: paid − costs, per currency.
+- **A voucher is income when sold**, in Voucher, on the day it was sold.
+  Redeemed on a booking (or a block), it covers its value there with **no new
+  money**: the booking is paid by voucher. Used once; another currency or an
+  expired one is refused; a voucher for another kind of program is allowed
+  and said. The recipient's profile is filled from the booking when the
+  voucher only had a name. Expiry is set by hand (`status: expired`), not by
+  a date passing.
+- **Sales store what they sold for.** A product sold at a shop carries the
+  sales point and the price it sold for (prices differ per point; the
+  catalogue price is a default). Commissions: not v1. A kiln firing is a
+  sale of a `service` program.
+- **Who ran it** is the team on the session (one or more of Milica, Tijana,
+  Stefan); the free-text "led by" stays for anyone else and for the first
+  version's sessions (the migration matched names it found there to the
+  team).
+- **Clients are people and companies.** The first version's participants
+  became clients (a "company" tag became the kind; the source's words became
+  a channel where they were clear). The API never matches names by itself —
+  two Anas are two people. The participants API was renamed to clients
+  outright (no aliases); the first version's booking fields `participant_*`
+  → `client_*`, `price` → `adult_price` + `total`, the stored `paid` → the
+  derived `paid` + `payment`.
+- **Over capacity warns, never blocks** — counted in seats.
+- **"Everyone came"** marks every booking still `booked` (and every named
+  attendee still `booked`) as attended and the session `done`.
+- **The first version's "mark paid" still works** (`/bookings/{id}/pay`):
+  the income line for what is due, dated on the session's day, or
+  `record: false` to settle it with no line; unmarking deletes the lines it
+  wrote.
+- **Archive, don't delete** — as in Money. Programs, clients, products and
+  sales points with anything hanging off them are archived; deleting a
+  booking, a block, a voucher or a sale is for mistakes and refused while
+  money hangs off it.
+- **Times are Belgrade's.** The API sends every time with Belgrade's offset
+  and reads a time without one as Belgrade's.
+- **Calendar later.** Google Calendar sync will add a nullable external
+  event id to `studio_sessions` in its own migration.
+
+### API
+
+`/api/v1/studio/…` — `programs`, `sessions` (+ `series`, `attended`),
+`overview`, `sessions/{id}/bookings`, `bookings/{id}` (+ `attendees`, `move`,
+`cancel`, `refund`, `pay`), `attendees/{id}`, `clients`, `enrollments` (+
+`classes`), `events`, `vouchers` (+ `redeem`), `sales-points`, `products`,
+`sales`, `payments`, `refunds`, `leaders`, `tags`; `/api/v1/team`. Every
+endpoint, shape and flow: `studio3tacke-backend/docs/api-v1.md`. Rules:
+`app/services/studio.py`, `payments.py`, `clients.py`, `enrollments.py`,
+`events.py`, `vouchers.py`, `sales.py`.
+
+### Questions for Milica
+
+1. **No-shows on a course** — does a class someone missed without telling
+   you count as used (now: yes), or can it be made up too?
+2. **Cancellation rules** — is there a deadline for cancelling a workshop or
+   a class "in time", and is a refund ever partial (a cancellation fee)?
+3. **Vouchers** — how long is a voucher valid (6 months? a year?), and is a
+   workshop voucher ever used for a course (the difference paid on top)?
+4. **Events at one price** — is a team building or a birthday usually agreed
+   per person or as one sum? (Both work; per person lets a smaller group pay
+   less.)
+5. **Who leads and what they are paid** — is a payout per session run (a
+   fixed amount? a share of the workshop?), so the app could suggest it?
+6. **Waiting list** — when a workshop is full, do you keep a list of who to
+   call if someone cancels? (Not built.)
+7. **What counts as a regular** — three visits now. Is that right, or "came
+   in the last two months"?
+8. **Privacy** — clients' phones and birthdays are personal data. Is
+   "archive" enough when someone asks to be forgotten, or should there be a
+   real delete that also removes their history?
 
 ## Invoices — from Fakturify
 
@@ -147,102 +345,6 @@ which invoice.
 
 | Table | What it is |
 |---|---|
-| `studio_programs` | What she offers: name, kind `workshop` / `course`, price per person (a course's is per month) + currency, places, length in minutes, description, colour, archived, sort order. The defaults a session and a booking start from. |
-| `studio_sessions` | One occurrence of a program: start and end (stored in UTC, shown on Belgrade's clock), an optional name of its own ("Lena's 7th birthday"), places (null: the program's), led by (free text, suggested: Milica, Tijana, Stefan, then whoever was typed before), note, status `planned` / `done` / `cancelled`. Not called `sessions` — that word already means a database session and a sign-in session in the code (the model is `ClassSession`). |
-| `studio_participants` | Someone who comes — **a profile she keeps, never an account**: name, phone, e-mail, Instagram handle, birthday, notes, tags (a list of lower-case words: "kids", "company"), how they found the studio, archived. |
-| `studio_bookings` | A participant on a session, once (unique together): status `booked` / `attended` / `no_show` / `cancelled`, price (starts from the program's), currency, paid, **`money_entry_id`** → the Money line the payment became (`SET NULL`), note. |
-
-A participant's stats are worked out on every read, never stored:
-**visits** (attended), bookings (not cancelled), no-shows, first and last
-visit, the next session they are booked on, the programs they came to, what
-they paid (per currency), and **regular** = 3 visits or more.
-
-### Decisions
-
-- **A course is a program with many sessions.** "New course schedule" makes
-  them at once: the first session's day and time, how many, on which
-  weekdays, every week or every other week. Each keeps the first one's time
-  on Belgrade's clock, so 18:00 stays 18:00 across summer time.
-- **Over capacity warns, never blocks.** Places taken = every booking that is
-  not cancelled; past the limit the booking is made and the API says
-  "Over capacity: 9 people for 8 places". She decides who squeezes in.
-- **Adding someone to a session** picks a participant already in the book or
-  makes a new profile from the name typed. The API never matches names by
-  itself (two Anas are two people); the page offers the existing ones as you
-  type, regulars and closest matches first.
-- **"Everyone came"** marks every booking still `booked` as attended and the
-  session `done`; no-shows and cancellations stay.
-- **Paid → Money.** Marking a booking paid writes an **income line in Money**
-  and links it: the booking's price, category **Workshop** or **Course** by the
-  program's kind (found by name; the first income category if renamed or
-  archived), account **Cash jar** (or the first account in use), dated on the
-  session's day, the participant as counterparty, note "Studio · Wheel
-  throwing · Thu 10 Dec 18:00". The line follows Money's own rules (an
-  account's opening date, archived accounts). The API also takes another
-  amount, account or date, or `record: false` to mark it paid with no new line
-  (paid with a voucher already in the book) — the page uses the defaults for
-  now.
-- **Unmarking paid deletes the line it wrote.** The toggle is how a wrong tap
-  is undone, and a line left behind would be counted again the next time it
-  is marked paid. The page asks first and says the line goes. While the line
-  exists the booking's price is fixed and the booking cannot be taken off the
-  session. Deleting the line in Money instead leaves the booking paid, with
-  no line.
-- **Archive, don't delete** — as in Money. A program with sessions and a
-  participant with bookings are archived; deleting is admin-only and refused
-  (409) while anything hangs off them. A session can be deleted by a member
-  while nobody is booked on it; otherwise it is cancelled (it stays on the
-  agenda, crossed out). Taking someone off a roster is for mistakes; someone
-  who cancelled is a status and stays in their history.
-- **Times are Belgrade's.** The API sends every time with Belgrade's offset
-  and reads a time without one as Belgrade's; the page shows the wall-clock
-  time straight off the string.
-- **Calendar later.** Google Calendar sync (a session ↔ an event in her
-  calendar) will add a nullable external event id to `studio_sessions` in its
-  own migration; nothing in the model stands in its way.
-
-### API
-
-`/api/v1/studio/…` — `programs` (CRUD, with session counts), `sessions`
-(`GET ?from=&to=&program_id=&status=`, `POST`, `POST sessions/series`,
-`GET/PATCH/DELETE sessions/{id}` — the GET carries the roster,
-`POST sessions/{id}/attended`), `sessions/{id}/bookings` (`POST`: a
-`participant_id` or a new `name`), `bookings/{id}` (`PATCH` status / price /
-note, `DELETE`), `bookings/{id}/pay` (`POST` marks paid and writes the Money
-line, `DELETE` unmarks it), `participants` (`GET ?q=&sort=last_visit|visits|name&include_archived=`
-with stats, CRUD; `GET participants/{id}` adds the visit history),
-`overview?from=&to=` (the agenda's week: sessions with fill, places taken of
-places, came but unpaid), `leaders`, `tags`. Rules and stats:
-`studio3tacke-backend/app/services/studio.py`.
-
-### Questions for Milica
-
-1. **Vouchers** — when someone comes with a gift voucher, the money came in
-   when the voucher was sold. Should a booking say "paid by voucher" (and
-   which voucher), so it is paid without a second line in Money? Do you want
-   to track vouchers (sold, used, left)?
-2. **Course fees** — a course is paid by the month (~9000 RSD), not per
-   session. Is it one payment for the month (on the first session?), or per
-   session? Do people pay for the whole course up front, and what happens
-   with a missed lesson?
-3. **Kids and adults** — kids' workshops and birthdays: is the participant
-   the child, the parent, or both (who do you call, who pays)? Should a
-   birthday party be one booking for the whole group at one price?
-4. **Team buildings** — a company books a whole session. One booking for the
-   company (with the invoice from Fakturify), or every person by name?
-5. **Who leads** — do you want to see per person (Tijana, Stefan) how many
-   sessions they led in a month, to work out what you owe them?
-6. **Reminders** — would SMS / WhatsApp / e-mail reminders the day before
-   help, or confirmations after booking? (Not built; it would need their
-   consent and a sending service.)
-7. **Waiting list** — when a workshop is full, do you keep a list of who to
-   call if someone cancels?
-8. **What counts as a regular** — three visits now. Is that right, or is it
-   "came in the last two months"?
-9. **Privacy** — participants' phones and birthdays are personal data. Is
-   "archive" enough when someone asks to be forgotten, or should there be a
-   real delete that also removes their history?
-
 | `fakturify_invoices` | A local mirror of one Fakturify invoice: Fakturify's id (unique), number, type (`regular` / `proforma` / `credit_note` / `correction`), status (`draft` / `sent` / `paid` / `cancelled`… as Fakturify reports it), issue date, due date, paid date, client name, client PIB/MB, total, currency, PDF available, the raw JSON Fakturify sent, when a sync last saw it — and **`money_entry_id`**, the Money income line it covers (SET NULL when the line is deleted). |
 
 Fakturify's invoice, as its metrics API sends it (and as the CTO app reads it):
