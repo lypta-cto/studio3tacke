@@ -69,7 +69,7 @@ signed off), `deploy.md` (the runbook for Vercel + Render), `changelog.md`.
 
 ## Deploy
 
-Vercel static site on **app.studio3tacke.rs**; `vercel.json` rewrites `/api/*`
+Vercel static site on **app.tritacke.com**; `vercel.json` rewrites `/api/*`
 and `/uploads/*` to the Render backend so the refresh cookie stays first-party
 (Safari kills `SameSite=None`). Database is Azure Postgres (Flexible
 Server, Germany West Central).

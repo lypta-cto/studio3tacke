@@ -2,11 +2,12 @@
 
 **Not deployed yet.** This runbook is Positive Vibes' (live since 2026-09-21),
 adapted for Studio 3 tačke on 2026-12-03. Every `<…>` is a value still to be
-decided; the domain `app.studio3tacke.rs` is a placeholder.
+decided. Domain `tritacke.com` bought 2026-12-03; the app lives on
+`app.tritacke.com`.
 
 | Part | Where | Address |
 |---|---|---|
-| Front (this repo) | **Vercel**, static site | `app.studio3tacke.rs` |
+| Front (this repo) | **Vercel**, static site | `app.tritacke.com` |
 | API (`studio3tacke-backend`) | **Render**, docker, Frankfurt, starter | `studio3tacke-backend.onrender.com`, reached through the app domain |
 | Database | **Azure Postgres**, Flexible Server — **Positive Vibes' server** | `positivevibesdb.postgres.database.azure.com`, database `studio3tacke`, login `studio3tacke` |
 | Google sign-in | Google Cloud project **Studio 3 tačke** (`<project-id>`) | client "Studio 3 tačke web" |
@@ -15,7 +16,7 @@ Azure because the account is already there and this app sits next to the others
 on it. Nothing in the app depends on the provider — the day it stops fitting,
 the only thing that changes is `DATABASE_URL`.
 
-## The one rule: everything goes through `app.studio3tacke.rs`
+## The one rule: everything goes through `app.tritacke.com`
 
 `NUXT_PUBLIC_API_BASE` is `/api/v1` — no host. Vercel rewrites `/api/*` and
 `/uploads/*` to the Render service, so the browser only ever sees one origin
@@ -23,7 +24,7 @@ and the refresh cookie stays first-party (`SameSite=Lax`; Safari discards
 `SameSite=None` by default).
 
 **This includes Google sign-in.** `BACKEND_URL` on Render is
-`https://app.studio3tacke.rs`, *not* the `onrender.com` host, because
+`https://app.tritacke.com`, *not* the `onrender.com` host, because
 `BACKEND_URL` is what the Google callback URL is built from. Point it at Render
 directly and the callback sets the refresh cookie on `studio3tacke-backend.
 onrender.com` — a domain the frontend never talks to. The browser keeps the
@@ -86,9 +87,9 @@ everything except the secrets, which Render asks for once:
 |---|---|
 | `DATABASE_URL` | the Azure connection string from step 1 |
 | `SECRET_KEY` | `python -m app.cli secret` |
-| `FRONTEND_URL` | `https://app.studio3tacke.rs` |
-| `CORS_ORIGINS` | `https://app.studio3tacke.rs` |
-| `BACKEND_URL` | `https://app.studio3tacke.rs` — read the rule above |
+| `FRONTEND_URL` | `https://app.tritacke.com` |
+| `CORS_ORIGINS` | `https://app.tritacke.com` |
+| `BACKEND_URL` | `https://app.tritacke.com` — read the rule above |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from step 3 |
 | `GOOGLE_ALLOWED_EMAILS` | `milicasavovic29@gmail.com,luka.savovic@lypta.ai` |
 
@@ -103,7 +104,7 @@ Platform → Clients → **Web application**, named "Studio 3 tačke web".
 Authorised redirect URIs — both, exactly:
 
 ```
-https://app.studio3tacke.rs/api/v1/auth/google/callback
+https://app.tritacke.com/api/v1/auth/google/callback
 http://localhost:8006/api/v1/auth/google/callback
 ```
 
@@ -136,15 +137,37 @@ No password is set, so there is nothing to send and nothing to guess.
 listed there gets an account created on first sign-in, with the default
 `member` role. Both together means Milica gets in either way, as owner.
 
+### 5. Vercel and the domain
+
+`tritacke.com` was bought on 2026-12-03; the app is **`app.tritacke.com`**,
+which leaves the bare domain free for a public studio site later.
+
+1. Vercel → New Project → `lypta-cto/studio3tacke`. Framework preset **Nuxt**,
+   build command the default (`nuxt build`; `ssr: false` makes it static).
+2. Environment variable `NUXT_PUBLIC_API_BASE` = `/api/v1`, as a plain
+   **Config** variable — *not* a Secret. Vercel refuses to store a Secret under
+   a `NUXT_PUBLIC_` name and leaves it empty without saying so; that is the
+   bug that killed Positive Vibes' sign-in on day one.
+3. Project → Settings → **Domains** → add `app.tritacke.com`. Vercel prints the
+   record to create; at the registrar's DNS it is a **CNAME**:
+
+   | Type | Name | Value |
+   |---|---|---|
+   | CNAME | `app` | the target Vercel shows (`cname.vercel-dns.com` or a project-specific `…vercel-dns-0xx.com`) |
+
+   The certificate follows by itself once the record resolves.
+4. Google Auth Platform → **Branding** → Authorised domains: add
+   `tritacke.com`, or the `https://app.tritacke.com/…` redirect URI is refused.
+
 ## Verifying a deploy
 
 - API, direct: `curl https://studio3tacke-backend.onrender.com/health` —
   `status`, `database`, `commit` (first seven characters of the live commit).
-- API, through Vercel: `curl https://app.studio3tacke.rs/api/v1/workspace` —
+- API, through Vercel: `curl https://app.tritacke.com/api/v1/workspace` —
   proves the rewrite, which is the half that actually matters.
-- Front: `curl https://app.studio3tacke.rs/_nuxt/builds/latest.json` — the
+- Front: `curl https://app.tritacke.com/_nuxt/builds/latest.json` — the
   `id` changes with every build, so it says whether the new bundle is live.
-- Sign-in: open `app.studio3tacke.rs`, press Google. The address bar should
+- Sign-in: open `app.tritacke.com`, press Google. The address bar should
   never show `onrender.com`.
 
 ## Known rough edges

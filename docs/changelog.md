@@ -19,3 +19,5 @@ Newest first. One line per piece of work that lands.
   Vibes' Azure Flexible Server, created by
   `studio3tacke-backend/scripts/azure-create-db.sql` (tested locally as a
   non-superuser admin, then Alembic as the new login). Not run on Azure yet.
+- Domain: `tritacke.com` bought; the app goes on `app.tritacke.com`
+  (Render URLs, Google redirect URI, the Vercel + DNS step in `deploy.md`).
