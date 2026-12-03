@@ -70,8 +70,10 @@ async function saveWorkspace() {
 
 /* --- Appearance ---------------------------------------------------------- */
 
-// The design system fixes the font, the corners and the tint (docs/style.md);
-// light / dark is the one appearance choice left to the owner
+// The design system fixes the font and the corners (docs/style.md); light /
+// dark and the accent colour are the owner's to pick
+const { accent, current: currentAccent, setAccent } = useThemeSettings()
+
 const MODES = [
   { value: 'system', label: 'Automatic' },
   { value: 'light', label: 'Light' },
@@ -194,7 +196,8 @@ async function saveAll() {
 
     <ListSection
       header="Appearance"
-      footer="Automatic follows your iPhone or Mac."
+      footer="Automatic follows your iPhone or Mac. The accent colour marks buttons, links and what's selected. Both are kept on this device."
+      divided
     >
       <div class="p-3">
         <ClientOnly>
@@ -205,6 +208,41 @@ async function saveAll() {
           />
           <template #fallback>
             <div class="h-8 rounded-[9px] bg-elevated" />
+          </template>
+        </ClientOnly>
+      </div>
+      <div class="px-4 py-3">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-body text-highlighted">Accent Colour</span>
+          <span class="text-body text-muted">{{ currentAccent.label }}</span>
+        </div>
+        <ClientOnly>
+          <div
+            role="radiogroup"
+            aria-label="Accent colour"
+            class="mt-3 grid grid-cols-5 justify-items-center gap-y-3 sm:flex sm:flex-wrap sm:gap-3"
+          >
+            <button
+              v-for="color in ACCENT_COLORS"
+              :key="color.value"
+              type="button"
+              role="radio"
+              :aria-checked="accent === color.value"
+              :aria-label="color.label"
+              :title="color.label"
+              class="relative size-8 rounded-full cursor-pointer ring-1 ring-inset ring-black/10 transition-transform duration-150 active:scale-90 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              :class="accent === color.value && 'ring-2 ring-offset-2 ring-offset-default ring-(--swatch)'"
+              :style="{ '--swatch': $colorMode.value === 'dark' ? color.dark : color.light, 'backgroundColor': 'var(--swatch)' }"
+              @click="setAccent(color.value)"
+            >
+              <span
+                v-if="accent === color.value"
+                class="absolute inset-0 m-auto size-2.5 rounded-full bg-white"
+              />
+            </button>
+          </div>
+          <template #fallback>
+            <div class="mt-3 h-8" />
           </template>
         </ClientOnly>
       </div>

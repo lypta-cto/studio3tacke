@@ -18,8 +18,10 @@ design at 375 px first, then let it breathe on a wide screen.
 3. **Depth.** Hierarchy comes from layers: grouped background → white
    sections → sheets that slide over → alerts on top. Forms open in a
    sheet; choices in an action sheet; confirmations in an alert.
-4. **One tint.** Terracotta (`text-primary` / `bg-primary`) marks what can
-   be tapped and what is selected. Green and red only for money in / out
+4. **One tint.** Terracotta by default (`text-primary` / `bg-primary`) marks
+   what can be tapped and what is selected. The owner can swap it for another
+   accent colour in Settings → Appearance (`useThemeSettings`, overrides
+   `--s3t-tint`); never hard-code the terracotta hex in a component. Green and red only for money in / out
    (and destructive actions). Every other colour is a system colour on a
    small icon tile, chosen by meaning.
 5. **Touch first.** 44 pt targets, no hover-only affordances, safe areas
