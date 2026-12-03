@@ -69,51 +69,52 @@ async function removeAvatar() {
 </script>
 
 <template>
-  <div class="flex items-center gap-4">
-    <div class="relative">
+  <!-- The iOS profile header: the face, centred, "Edit" under it -->
+  <div class="flex flex-col items-center gap-2">
+    <button
+      type="button"
+      class="relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+      :disabled="uploading"
+      aria-label="Change photo"
+      @click="input?.click()"
+    >
       <UAvatar
         :src="avatarUrl"
         :alt="displayName"
         :text="initials"
-        size="3xl"
+        class="size-24 text-3xl"
       />
-      <div
+      <span
         v-if="uploading"
         class="absolute inset-0 flex items-center justify-center rounded-full bg-default/70"
       >
         <UIcon
           name="i-lucide-loader-circle"
-          class="size-5 animate-spin text-primary"
+          class="size-6 animate-spin text-primary"
         />
-      </div>
-    </div>
+      </span>
+    </button>
 
-    <div class="flex flex-col gap-2">
-      <div class="flex flex-wrap gap-2">
-        <UButton
-          label="Upload photo"
-          icon="i-lucide-upload"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :disabled="uploading"
-          @click="input?.click()"
-        />
-        <UButton
-          v-if="user?.avatar_url"
-          label="Remove"
-          icon="i-lucide-trash-2"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :disabled="uploading"
-          @click="removeAvatar"
-        />
-      </div>
-
-      <p class="text-xs text-muted">
-        JPG, PNG, WebP or GIF, up to 5 MB. Resized to 512 px.
-      </p>
+    <div class="flex items-center gap-1">
+      <UButton
+        :label="user?.avatar_url ? 'Change Photo' : 'Add Photo'"
+        color="primary"
+        variant="ghost"
+        size="sm"
+        class="font-normal"
+        :disabled="uploading"
+        @click="input?.click()"
+      />
+      <UButton
+        v-if="user?.avatar_url"
+        label="Remove"
+        color="error"
+        variant="ghost"
+        size="sm"
+        class="font-normal"
+        :disabled="uploading"
+        @click="removeAvatar"
+      />
     </div>
 
     <input

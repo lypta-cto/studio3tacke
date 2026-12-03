@@ -6,19 +6,22 @@ defineProps<{ error: NuxtError }>()
 
 <template>
   <UApp>
-    <div class="app-canvas min-h-screen flex items-center justify-center p-6">
-      <div class="app-card max-w-md w-full text-center px-6 py-12">
-        <p class="text-5xl font-semibold text-highlighted tabular-nums">
+    <div class="flex min-h-svh items-center justify-center bg-grouped p-6">
+      <div class="flex max-w-sm flex-col items-center gap-2 text-center">
+        <UIcon
+          name="i-lucide-triangle-alert"
+          class="size-12 text-dimmed"
+        />
+        <p class="text-large-title tabular-nums text-highlighted">
           {{ error.statusCode }}
         </p>
-        <p class="mt-2 text-muted">
+        <p class="text-pretty text-body text-muted">
           {{ error.statusMessage || 'Something went wrong.' }}
         </p>
-
         <UButton
-          class="mt-6 rounded-xl"
-          icon="i-lucide-arrow-left"
-          label="Back to dashboard"
+          class="mt-4"
+          label="Back to Home"
+          size="lg"
           @click="clearError({ redirect: '/' })"
         />
       </div>

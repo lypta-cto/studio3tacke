@@ -198,37 +198,39 @@ export function programKindIcon(kind: ProgramKind) {
 /** One icon and one colour per answer (docs/style.md) */
 export const SESSION_STATUSES: Record<SessionStatus, { label: string, icon: string, pill: string }> = {
   planned: { label: 'Planned', icon: 'i-lucide-calendar-clock', pill: 'bg-elevated text-muted' },
-  done: { label: 'Done', icon: 'i-lucide-check', pill: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' },
-  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'bg-red-500/15 text-red-500 dark:text-red-400' }
+  done: { label: 'Done', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in' },
+  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'bg-money-out/12 text-money-out' }
 }
 
 export const BOOKING_STATUSES: Record<BookingStatus, { label: string, short: string, icon: string, pill: string }> = {
   booked: { label: 'Booked', short: 'Booked', icon: 'i-lucide-circle-dashed', pill: 'bg-elevated text-muted' },
-  attended: { label: 'Attended', short: 'Came', icon: 'i-lucide-check', pill: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' },
-  no_show: { label: 'No-show', short: 'No-show', icon: 'i-lucide-user-x', pill: 'bg-amber-400/15 text-warning' },
-  cancelled: { label: 'Cancelled', short: 'Cancelled', icon: 'i-lucide-x', pill: 'bg-red-500/15 text-red-500 dark:text-red-400' }
+  attended: { label: 'Attended', short: 'Came', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in' },
+  no_show: { label: 'No-show', short: 'No-show', icon: 'i-lucide-user-x', pill: 'bg-sys-orange/16 text-warning' },
+  cancelled: { label: 'Cancelled', short: 'Cancelled', icon: 'i-lucide-x', pill: 'bg-money-out/12 text-money-out' }
 }
 
 /**
- * The palette a program can wear. Written out in full so Tailwind sees every
- * class: the dot, and the left edge of a session in the agenda.
+ * The palette a program can wear. The keys are what the API stores (Tailwind
+ * palette names); each is drawn as the nearest Apple system colour
+ * (docs/style.md). Written out in full so Tailwind sees every class: the
+ * fill (dot, icon tile), the left edge, and the text tint.
  */
-export const PROGRAM_COLORS: Record<string, { dot: string, edge: string }> = {
-  orange: { dot: 'bg-orange-500', edge: 'border-l-orange-500' },
-  amber: { dot: 'bg-amber-500', edge: 'border-l-amber-500' },
-  lime: { dot: 'bg-lime-500', edge: 'border-l-lime-500' },
-  emerald: { dot: 'bg-emerald-500', edge: 'border-l-emerald-500' },
-  teal: { dot: 'bg-teal-500', edge: 'border-l-teal-500' },
-  sky: { dot: 'bg-sky-500', edge: 'border-l-sky-500' },
-  indigo: { dot: 'bg-indigo-500', edge: 'border-l-indigo-500' },
-  violet: { dot: 'bg-violet-500', edge: 'border-l-violet-500' },
-  pink: { dot: 'bg-pink-500', edge: 'border-l-pink-500' },
-  rose: { dot: 'bg-rose-500', edge: 'border-l-rose-500' },
-  stone: { dot: 'bg-stone-500', edge: 'border-l-stone-500' }
+export const PROGRAM_COLORS: Record<string, { dot: string, edge: string, text: string }> = {
+  orange: { dot: 'bg-sys-orange', edge: 'border-l-sys-orange', text: 'text-sys-orange' },
+  amber: { dot: 'bg-sys-yellow', edge: 'border-l-sys-yellow', text: 'text-sys-yellow' },
+  lime: { dot: 'bg-sys-green', edge: 'border-l-sys-green', text: 'text-sys-green' },
+  emerald: { dot: 'bg-sys-mint', edge: 'border-l-sys-mint', text: 'text-sys-mint' },
+  teal: { dot: 'bg-sys-teal', edge: 'border-l-sys-teal', text: 'text-sys-teal' },
+  sky: { dot: 'bg-sys-cyan', edge: 'border-l-sys-cyan', text: 'text-sys-cyan' },
+  indigo: { dot: 'bg-sys-indigo', edge: 'border-l-sys-indigo', text: 'text-sys-indigo' },
+  violet: { dot: 'bg-sys-purple', edge: 'border-l-sys-purple', text: 'text-sys-purple' },
+  pink: { dot: 'bg-sys-pink', edge: 'border-l-sys-pink', text: 'text-sys-pink' },
+  rose: { dot: 'bg-sys-red', edge: 'border-l-sys-red', text: 'text-sys-red' },
+  stone: { dot: 'bg-sys-brown', edge: 'border-l-sys-brown', text: 'text-sys-brown' }
 }
 
 export function programColor(color: string | null | undefined) {
-  return PROGRAM_COLORS[color ?? ''] ?? { dot: 'bg-neutral-400', edge: 'border-l-neutral-300 dark:border-l-neutral-600' }
+  return PROGRAM_COLORS[color ?? ''] ?? { dot: 'bg-sys-gray', edge: 'border-l-sys-gray', text: 'text-sys-gray' }
 }
 
 /** "5/8" — or "5" when there is no capacity */
@@ -236,7 +238,7 @@ export function fillLabel(session: Pick<StudioSession, 'taken' | 'effective_capa
   return session.effective_capacity ? `${session.taken}/${session.effective_capacity}` : String(session.taken)
 }
 
-/** Full is amber, over is red, nobody yet is a ring */
+/** Full is orange (attention), over is red, nobody yet is a ring */
 export function fillTone(session: Pick<StudioSession, 'taken' | 'effective_capacity'>): 'empty' | 'neutral' | 'attention' | 'overdue' {
   if (!session.taken) {
     return 'empty'

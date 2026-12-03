@@ -17,13 +17,20 @@ import { ENTRY_KINDS, readQuickAddMemory, writeQuickAddMemory } from '~/composab
  * on the amount for the next one; kind, account, date and the last category
  * per direction stay as they were.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   accounts: MoneyAccount[]
   categories: MoneyCategory[]
   counterparties: Counterparty[]
   /** The month on screen: a new line lands in it */
   month: string
-}>()
+  /** Start on this kind (the "+" sheet's Payment in / Expense / Transfer) instead of the remembered one */
+  kind?: EntryKind
+  /** The iOS form layout for a sheet; without it, the one-row strip for a wide screen */
+  stacked?: boolean
+}>(), {
+  kind: undefined,
+  stacked: false
+})
 
 const emit = defineEmits<{ added: [MoneyEntry] }>()
 
@@ -45,7 +52,7 @@ function defaultDate() {
 }
 
 const form = reactive({
-  kind: (memory.kind ?? 'income') as EntryKind,
+  kind: (props.kind ?? memory.kind ?? 'income') as EntryKind,
   amount: '',
   currency: memory.currency ?? 'RSD',
   counterparty: '',
@@ -104,6 +111,11 @@ watch(() => form.kind, fillDefaults)
 watch(() => form.account_id, fillDefaults)
 watch(() => props.month, () => {
   form.date = defaultDate()
+})
+watch(() => props.kind, (value) => {
+  if (value) {
+    form.kind = value
+  }
 })
 
 /** "+8000" / "-3100" / "40e" set the kind and currency as they are typed */
@@ -206,20 +218,158 @@ async function submit() {
 }
 
 const datalistId = useId()
+
+// In the sheet the amount is what is typed first: the keyboard comes up on it
+onMounted(() => {
+  if (props.stacked) {
+    setTimeout(() => amountInput.value?.inputRef?.focus(), 350)
+  }
+})
 </script>
 
 <template>
-  <section class="app-card px-3 py-3 sm:px-5">
+  <!-- In a sheet: an iOS form, essentials first -->
+  <form
+    v-if="stacked"
+    class="flex flex-col gap-6"
+    @submit.prevent="submit"
+  >
+    <MoneyKindToggle v-model="form.kind" />
+
+    <ListSection>
+      <div class="flex items-center gap-2 px-4 py-3">
+        <UInput
+          ref="amountInput"
+          v-model="form.amount"
+          variant="none"
+          class="min-w-0 flex-1"
+          inputmode="decimal"
+          enterkeyhint="done"
+          autocomplete="off"
+          placeholder="0"
+          aria-label="Amount — +8000 is money in, -3100 money out, 40e is in euros"
+          :ui="{ base: `px-0 text-end text-[34px]! leading-tight font-semibold tabular-nums placeholder:text-dimmed ${ENTRY_KINDS[form.kind].amount}` }"
+        />
+        <USelect
+          v-model="form.currency"
+          :items="CURRENCIES"
+          variant="none"
+          aria-label="Currency"
+          class="shrink-0"
+          :ui="{ base: 'pe-6 ps-1 text-title-3 text-muted' }"
+        />
+      </div>
+    </ListSection>
+
+    <ListSection footer="Type “+8000”, “-3100” or “40e” — the sign picks In or Out, “e” euros, “8k” is 8,000.">
+      <FieldRow :label="form.kind === 'income' ? 'From whom' : form.kind === 'expense' ? 'To whom' : 'Who'">
+        <UInput
+          v-model="form.counterparty"
+          :list="datalistId"
+          variant="none"
+          autocomplete="off"
+          placeholder="Optional"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+      <FieldRow
+        v-if="form.kind !== 'transfer'"
+        label="Category"
+      >
+        <USelect
+          v-model="form.category_id"
+          :items="categoryItems"
+          variant="none"
+          placeholder="Pick one"
+          class="w-full"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
+          @update:model-value="categoryTouched = true"
+        />
+      </FieldRow>
+      <FieldRow :label="form.kind === 'transfer' ? 'From' : 'Account'">
+        <USelect
+          v-model="form.account_id"
+          :items="accountItems"
+          variant="none"
+          placeholder="Pick one"
+          class="w-full"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
+        />
+      </FieldRow>
+      <FieldRow
+        v-if="form.kind === 'transfer'"
+        label="To"
+      >
+        <USelect
+          v-model="form.to_account_id"
+          :items="toAccountItems"
+          variant="none"
+          placeholder="Pick one"
+          class="w-full"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
+        />
+      </FieldRow>
+      <FieldRow label="Date">
+        <UInput
+          v-model="form.date"
+          type="date"
+          variant="none"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+    </ListSection>
+
+    <ListSection>
+      <FieldRow label="Note">
+        <UInput
+          v-model="form.note"
+          variant="none"
+          autocomplete="off"
+          placeholder="Optional"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+      <FieldRow
+        v-if="form.kind === 'income'"
+        label="Needs invoice"
+        hint="A company paid"
+      >
+        <USwitch v-model="form.needs_invoice" />
+      </FieldRow>
+    </ListSection>
+
+    <UButton
+      type="submit"
+      label="Add"
+      size="xl"
+      block
+      :loading="saving"
+    />
+    <p class="-mt-3 text-center text-footnote text-muted">
+      The sheet stays open for the next line.
+    </p>
+  </form>
+
+  <!-- On a wide screen: one row, Enter adds and stays on the amount -->
+  <ListSection
+    v-else
+    header="Quick Add"
+    footer="+8000 is money in, -3100 money out, 40e is in euros, 8k is 8,000. Enter adds the line and stays here for the next one."
+    padded
+  >
     <form
-      class="grid grid-cols-2 items-center gap-2 sm:grid-cols-4 lg:grid-cols-12"
+      class="grid grid-cols-12 items-center gap-2"
       @submit.prevent="submit"
     >
       <MoneyKindToggle
         v-model="form.kind"
-        class="col-span-2 lg:col-span-3"
+        class="col-span-3"
       />
 
-      <UFieldGroup class="col-span-2 flex lg:col-span-3">
+      <UFieldGroup class="col-span-3 flex">
         <UInput
           ref="amountInput"
           v-model="form.amount"
@@ -230,7 +380,7 @@ const datalistId = useId()
           placeholder="Amount"
           aria-label="Amount — +8000 is money in, -3100 money out, 40e is in euros"
           title="+8000 is money in, -3100 money out, 40e is in euros, 8k is 8000"
-          :ui="{ base: `text-right font-medium tabular-nums ${ENTRY_KINDS[form.kind].amount}` }"
+          :ui="{ base: `text-right font-semibold tabular-nums ${ENTRY_KINDS[form.kind].amount}` }"
         />
         <USelect
           v-model="form.currency"
@@ -242,25 +392,18 @@ const datalistId = useId()
 
       <UInput
         v-model="form.counterparty"
-        class="col-span-1 sm:col-span-2 lg:col-span-2"
+        class="col-span-2"
         :list="datalistId"
         autocomplete="off"
         icon="i-lucide-user-round"
         :placeholder="form.kind === 'income' ? 'From whom' : form.kind === 'expense' ? 'To whom' : 'Who (optional)'"
         aria-label="Counterparty"
       />
-      <datalist :id="datalistId">
-        <option
-          v-for="name in counterparties"
-          :key="name.name"
-          :value="name.name"
-        />
-      </datalist>
 
       <USelect
         v-if="form.kind !== 'transfer'"
         v-model="form.category_id"
-        class="col-span-1 lg:col-span-2"
+        class="col-span-2"
         :items="categoryItems"
         placeholder="Category"
         aria-label="Category"
@@ -269,7 +412,7 @@ const datalistId = useId()
       <USelect
         v-else
         v-model="form.to_account_id"
-        class="col-span-1 lg:col-span-2"
+        class="col-span-2"
         :items="toAccountItems"
         placeholder="To"
         aria-label="To account"
@@ -278,7 +421,7 @@ const datalistId = useId()
 
       <USelect
         v-model="form.account_id"
-        class="col-span-1 lg:col-span-2"
+        class="col-span-2"
         :items="accountItems"
         :placeholder="form.kind === 'transfer' ? 'From' : 'Account'"
         :aria-label="form.kind === 'transfer' ? 'From account' : 'Account'"
@@ -287,23 +430,24 @@ const datalistId = useId()
       <UInput
         v-model="form.date"
         type="date"
-        class="col-span-1 lg:col-span-2"
+        class="col-span-2"
         aria-label="Date"
       />
 
       <UInput
         v-model="form.note"
-        class="col-span-2 sm:col-span-3 lg:col-span-6"
+        class="col-span-6"
         autocomplete="off"
         icon="i-lucide-sticky-note"
         placeholder="Note (optional)"
         aria-label="Note"
       />
 
-      <div class="col-span-1 flex h-8 items-center sm:col-span-2 lg:col-span-2">
-        <UCheckbox
+      <div class="col-span-2 flex h-8 items-center">
+        <USwitch
           v-if="form.kind === 'income'"
           v-model="form.needs_invoice"
+          size="sm"
           label="Invoice"
           title="Needs an invoice — a company paid (Fakturify)"
         />
@@ -311,12 +455,20 @@ const datalistId = useId()
 
       <UButton
         type="submit"
-        class="col-span-1 justify-center sm:col-span-2 lg:col-span-2"
+        class="col-span-2 justify-center"
         icon="i-lucide-corner-down-left"
         label="Add"
         :loading="saving"
         :title="problem ?? 'Add the line (Enter)'"
       />
     </form>
-  </section>
+  </ListSection>
+
+  <datalist :id="datalistId">
+    <option
+      v-for="name in counterparties"
+      :key="name.name"
+      :value="name.name"
+    />
+  </datalist>
 </template>

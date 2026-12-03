@@ -152,51 +152,59 @@ const datalistId = useId()
 <template>
   <FormSlideover
     v-model:open="open"
-    title="Edit line"
+    title="Edit Line"
     :description="entry ? `Added ${longDate(entry.created_at.slice(0, 10))}` : undefined"
+    submit-label="Save"
     :loading="saving"
     :disabled="!!problem || !can('member')"
+    :delete-label="can('member') ? 'Delete Line' : undefined"
     @submit="save"
+    @delete="remove"
   >
-    <UFormField label="Kind">
-      <MoneyKindToggle v-model="form.kind" />
-    </UFormField>
+    <MoneyKindToggle v-model="form.kind" />
 
-    <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
-      <UFormField label="Amount">
+    <ListSection>
+      <FieldRow label="Amount">
         <UInput
           v-model="form.amount"
           inputmode="decimal"
-          class="w-full"
-          :ui="{ base: 'text-right tabular-nums' }"
+          variant="none"
+          autocomplete="off"
+          placeholder="0"
+          class="min-w-0 flex-1"
+          :ui="{ base: `px-0 text-end text-headline tabular-nums ${ENTRY_KINDS[form.kind].amount}` }"
         />
-      </UFormField>
-      <UFormField label="Currency">
         <USelect
           v-model="form.currency"
           :items="CURRENCIES"
-          class="w-full"
+          variant="none"
+          aria-label="Currency"
+          class="shrink-0"
+          :ui="{ base: 'pe-6 ps-2 text-muted' }"
         />
-      </UFormField>
-    </div>
+      </FieldRow>
+      <FieldRow label="Date">
+        <UInput
+          v-model="form.date"
+          type="date"
+          variant="none"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+    </ListSection>
 
-    <UFormField label="Date">
-      <UInput
-        v-model="form.date"
-        type="date"
-        class="w-full"
-      />
-    </UFormField>
-
-    <div class="grid gap-3 sm:grid-cols-2">
-      <UFormField :label="form.kind === 'transfer' ? 'From' : 'Account'">
+    <ListSection>
+      <FieldRow :label="form.kind === 'transfer' ? 'From' : 'Account'">
         <USelect
           v-model="form.account_id"
           :items="accountItems"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
         />
-      </UFormField>
-      <UFormField
+      </FieldRow>
+      <FieldRow
         v-if="form.kind === 'transfer'"
         label="To"
       >
@@ -204,10 +212,12 @@ const datalistId = useId()
           v-model="form.to_account_id"
           :items="accountItems.filter(a => a.value !== form.account_id)"
           placeholder="Pick an account"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
         />
-      </UFormField>
-      <UFormField
+      </FieldRow>
+      <FieldRow
         v-else
         label="Category"
       >
@@ -215,80 +225,62 @@ const datalistId = useId()
           v-model="form.category_id"
           :items="categoryItems"
           placeholder="Pick a category"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
         />
-      </UFormField>
-    </div>
+      </FieldRow>
+    </ListSection>
 
-    <UFormField
-      label="Counterparty"
-      help="The customer, supplier or person — as you would write it."
-    >
-      <UInput
-        v-model="form.counterparty"
-        :list="datalistId"
-        autocomplete="off"
-        class="w-full"
-      />
-      <datalist :id="datalistId">
-        <option
-          v-for="name in counterparties"
-          :key="name.name"
-          :value="name.name"
+    <ListSection footer="The customer, supplier or person — as you would write it.">
+      <FieldRow :label="form.kind === 'expense' ? 'To whom' : 'From whom'">
+        <UInput
+          v-model="form.counterparty"
+          :list="datalistId"
+          autocomplete="off"
+          variant="none"
+          placeholder="Optional"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
         />
-      </datalist>
-    </UFormField>
+        <datalist :id="datalistId">
+          <option
+            v-for="name in counterparties"
+            :key="name.name"
+            :value="name.name"
+          />
+        </datalist>
+      </FieldRow>
+      <FieldRow
+        label="Note"
+        stacked
+      >
+        <UTextarea
+          v-model="form.note"
+          :rows="1"
+          autoresize
+          variant="none"
+          placeholder="Optional"
+          class="w-full"
+          :ui="{ base: 'px-0' }"
+        />
+      </FieldRow>
+    </ListSection>
 
-    <UFormField label="Note">
-      <UTextarea
-        v-model="form.note"
-        :rows="2"
-        autoresize
-        class="w-full"
-      />
-    </UFormField>
-
-    <UCheckbox
+    <ListSection
       v-if="form.kind === 'income'"
-      v-model="form.needs_invoice"
-      label="Needs invoice"
-      description="A company paid — an invoice is owed from Fakturify."
-    />
+      footer="A company paid — an invoice is owed from Fakturify."
+    >
+      <FieldRow label="Needs invoice">
+        <USwitch v-model="form.needs_invoice" />
+      </FieldRow>
+    </ListSection>
 
     <p
       v-if="problem"
-      class="text-xs text-warning"
+      class="-mt-2 px-4 text-footnote text-warning"
     >
       {{ problem }}
     </p>
-
-    <template #footer>
-      <div class="flex w-full items-center gap-2">
-        <UButton
-          v-if="can('member')"
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          label="Delete"
-          :disabled="saving"
-          @click="remove"
-        />
-        <span class="ml-auto" />
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          :disabled="saving"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          form="form-slideover"
-          label="Save"
-          :loading="saving"
-          :disabled="!!problem || !can('member')"
-        />
-      </div>
-    </template>
   </FormSlideover>
 </template>

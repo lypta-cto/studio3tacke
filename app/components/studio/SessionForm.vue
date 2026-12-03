@@ -164,6 +164,19 @@ const problem = computed(() => {
   return null
 })
 
+/** The steppers work in numbers; the form keeps the strings it always had */
+function numberField(key: 'capacity' | 'duration' | 'count') {
+  return computed<number | null>({
+    get: () => (form[key].trim() ? Number(form[key]) : null),
+    set: (value) => {
+      form[key] = value === null || value === undefined || Number.isNaN(value) ? '' : String(value)
+    }
+  })
+}
+const capacityNumber = numberField('capacity')
+const durationNumber = numberField('duration')
+const countNumber = numberField('count')
+
 const saving = ref(false)
 
 async function save() {
@@ -239,73 +252,83 @@ async function remove() {
   }
 }
 
-const title = computed(() => props.session ? 'Edit session' : props.series ? 'New course schedule' : 'New session')
+const title = computed(() => props.session ? 'Edit Session' : props.series ? 'Course Schedule' : 'New Session')
 const leadersId = useId()
+
+// The session page's own "Delete Session" row asks the form to do it
+defineExpose({ remove })
 </script>
 
 <template>
   <FormSlideover
     v-model:open="open"
     :title="title"
-    :description="series ? 'Every session at once: the first one’s day and time, how many, on which days.' : undefined"
     :loading="saving"
     :disabled="!!problem"
-    :submit-label="series ? `Create ${seriesDays.length || ''} sessions`.replace('  ', ' ') : 'Save'"
+    :submit-label="session ? 'Save' : series ? (seriesDays.length ? `Create ${seriesDays.length}` : 'Create') : 'Add'"
+    :delete-label="session ? 'Delete Session' : undefined"
     @submit="save"
+    @delete="remove"
   >
-    <p
+    <ListSection
       v-if="!programItems.length"
-      class="text-sm text-muted"
+      footer="A session is one of your programs on a day and time."
     >
-      Add a program first — <NuxtLink
+      <ListRow
+        title="Add a program first"
+        icon="i-lucide-shapes"
+        icon-color="orange"
         to="/studio/programs"
-        class="text-primary underline"
-      >Programs</NuxtLink>.
-    </p>
-
-    <UFormField
-      label="Program"
-      required
-    >
-      <USelect
-        v-model="form.program_id"
-        :items="programItems"
-        class="w-full"
-        placeholder="Pick a program"
       />
-    </UFormField>
+    </ListSection>
 
-    <UFormField
-      label="Name for this one"
-      help="Optional — shown instead of the program’s name."
-    >
-      <UInput
-        v-model="form.title"
-        placeholder="Lena’s 7th birthday"
-        class="w-full"
-      />
-    </UFormField>
+    <ListSection>
+      <FieldRow label="Program">
+        <USelect
+          v-model="form.program_id"
+          :items="programItems"
+          variant="none"
+          placeholder="Pick one"
+          class="max-w-full min-w-0"
+          :ui="{ base: 'pe-6 ps-0 text-end', trailingIcon: 'text-dimmed' }"
+          aria-label="Program"
+        />
+      </FieldRow>
+      <FieldRow
+        label="Name"
+        hint="Instead of the program’s"
+      >
+        <UInput
+          v-model="form.title"
+          placeholder="Optional"
+          variant="none"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+    </ListSection>
 
-    <div class="grid grid-cols-2 gap-3">
-      <UFormField :label="series ? 'First session' : 'Day'">
+    <ListSection>
+      <FieldRow :label="series ? 'First session' : 'Day'">
         <UInput
           v-model="form.date"
           type="date"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
-      </UFormField>
-      <UFormField label="Starts">
+      </FieldRow>
+      <FieldRow label="Starts">
         <UInput
           v-model="form.time"
           type="time"
           step="300"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
-      </UFormField>
-    </div>
-
-    <div class="grid grid-cols-2 gap-3">
-      <UFormField
+      </FieldRow>
+      <FieldRow
         v-if="session"
         label="Ends"
       >
@@ -313,167 +336,147 @@ const leadersId = useId()
           v-model="form.end"
           type="time"
           step="300"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
-      </UFormField>
-      <UFormField
+      </FieldRow>
+      <FieldRow
         v-else
-        label="Length (minutes)"
-        :help="Number(form.duration) >= 5 ? durationLabel(Number(form.duration)) : undefined"
+        label="Length"
+        :hint="durationNumber && durationNumber >= 5 ? durationLabel(durationNumber) : 'Minutes'"
       >
-        <UInput
-          v-model="form.duration"
-          inputmode="numeric"
-          class="w-full"
+        <UInputNumber
+          v-model="durationNumber"
+          :min="5"
+          :step="15"
+          class="w-32"
+          :ui="{ base: 'text-center tabular-nums' }"
+          aria-label="Length in minutes"
         />
-      </UFormField>
-      <UFormField
-        label="Places"
-        :help="program?.capacity ? `The program’s: ${program.capacity}` : 'Empty: no limit'"
-      >
-        <UInput
-          v-model="form.capacity"
-          inputmode="numeric"
+      </FieldRow>
+    </ListSection>
+
+    <ListSection :footer="program?.capacity ? `Empty uses the program’s ${program.capacity}.` : 'Empty: no limit.'">
+      <FieldRow label="Places">
+        <UInputNumber
+          v-model="capacityNumber"
+          :min="1"
           :placeholder="program?.capacity ? String(program.capacity) : '—'"
+          class="w-32"
+          :ui="{ base: 'text-center tabular-nums' }"
+          aria-label="Places"
+        />
+      </FieldRow>
+      <FieldRow label="Led by">
+        <UInput
+          v-model="form.led_by"
+          :list="leadersId"
+          placeholder="Milica"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
         />
-      </UFormField>
-    </div>
-
-    <template v-if="series">
-      <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-3">
-        <UFormField label="Sessions">
-          <UInput
-            v-model="form.count"
-            inputmode="numeric"
-            class="w-full"
+        <datalist :id="leadersId">
+          <option
+            v-for="name in leaders"
+            :key="name"
+            :value="name"
           />
-        </UFormField>
-        <UFormField label="Repeats">
-          <USelect
-            v-model="form.every_weeks"
-            :items="[{ label: 'Every week', value: 1 }, { label: 'Every other week', value: 2 }]"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
-
-      <UFormField label="On">
-        <div class="grid grid-cols-7 gap-0.5 rounded-lg bg-elevated/70 p-0.5">
-          <button
-            v-for="(label, index) in WEEKDAYS"
-            :key="label"
-            type="button"
-            class="h-7 rounded-md text-xs font-medium transition-colors"
-            :class="form.weekdays.includes(index) ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-default'"
-            :aria-pressed="form.weekdays.includes(index)"
-            @click="toggleWeekday(index)"
-          >
-            {{ label }}
-          </button>
-        </div>
-      </UFormField>
-
-      <p
-        v-if="seriesDays.length"
-        class="rounded-md bg-elevated/60 px-3 py-2 text-xs text-muted"
+        </datalist>
+      </FieldRow>
+      <div
+        v-if="leaders.length"
+        class="flex flex-wrap gap-1.5 px-4 py-2.5"
       >
-        <span class="font-medium text-default">{{ seriesDays.length }} {{ seriesDays.length === 1 ? 'session' : 'sessions' }}</span>
-        at {{ form.time }}:
-        {{ seriesDays.slice(0, 6).map(day => `${weekdayOf(day)} ${shortDate(day)}`).join(', ') }}<template v-if="seriesDays.length > 6">
-          … last {{ weekdayOf(seriesDays.at(-1)!) }} {{ shortDate(seriesDays.at(-1)!) }}
-        </template>
-      </p>
-    </template>
-
-    <UFormField label="Led by">
-      <UInput
-        v-model="form.led_by"
-        :list="leadersId"
-        placeholder="Milica"
-        class="w-full"
-      />
-      <datalist :id="leadersId">
-        <option
-          v-for="name in leaders"
-          :key="name"
-          :value="name"
-        />
-      </datalist>
-      <div class="mt-1.5 flex flex-wrap gap-1">
         <button
           v-for="name in leaders.slice(0, 5)"
           :key="name"
           type="button"
-          class="rounded-md px-2 py-0.5 text-xs transition-colors"
-          :class="form.led_by === name ? 'bg-primary/15 text-primary' : 'bg-elevated/70 text-muted hover:text-default'"
+          class="rounded-full px-3 py-1 text-subhead transition-colors"
+          :class="form.led_by === name ? 'bg-primary text-white' : 'bg-elevated text-highlighted active:bg-accented'"
+          :aria-pressed="form.led_by === name"
           @click="form.led_by = form.led_by === name ? '' : name"
         >
           {{ name }}
         </button>
       </div>
-    </UFormField>
+    </ListSection>
 
-    <UFormField
-      v-if="session"
-      label="Status"
+    <!-- The course schedule: how many, which days, how often -->
+    <ListSection
+      v-if="series"
+      header="Repeats"
     >
-      <div class="grid grid-cols-3 gap-0.5 rounded-lg bg-elevated/70 p-0.5">
+      <FieldRow label="Sessions">
+        <UInputNumber
+          v-model="countNumber"
+          :min="1"
+          :max="104"
+          class="w-32"
+          :ui="{ base: 'text-center tabular-nums' }"
+          aria-label="How many sessions"
+        />
+      </FieldRow>
+      <div class="px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
+        <SegmentedControl
+          v-model="form.every_weeks"
+          label="How often"
+          :items="[{ label: 'Every week', value: 1 }, { label: 'Every other week', value: 2 }]"
+        />
+      </div>
+      <div
+        class="grid grid-cols-7 gap-1.5 px-4 py-3"
+        role="group"
+        aria-label="On these days"
+      >
         <button
-          v-for="(meta, value) in SESSION_STATUSES"
-          :key="value"
+          v-for="(label, index) in WEEKDAYS"
+          :key="label"
           type="button"
-          class="flex h-7 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors"
-          :class="form.status === value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-default'"
-          @click="form.status = value"
+          class="flex size-9 items-center justify-center justify-self-center rounded-full text-subhead font-medium transition-colors"
+          :class="form.weekdays.includes(index) ? 'bg-primary text-white' : 'bg-elevated text-highlighted active:bg-accented'"
+          :aria-pressed="form.weekdays.includes(index)"
+          @click="toggleWeekday(index)"
         >
-          <UIcon
-            :name="meta.icon"
-            class="size-3.5"
-          />
-          {{ meta.label }}
+          {{ label }}
         </button>
       </div>
-    </UFormField>
+      <template #footer>
+        <template v-if="seriesDays.length">
+          <span class="font-medium text-highlighted">{{ seriesDays.length }} {{ seriesDays.length === 1 ? 'session' : 'sessions' }}</span>
+          at {{ form.time }}:
+          {{ seriesDays.slice(0, 6).map(day => `${weekdayOf(day)} ${shortDate(day)}`).join(', ') }}<template v-if="seriesDays.length > 6">
+            … last {{ weekdayOf(seriesDays.at(-1)!) }} {{ shortDate(seriesDays.at(-1)!) }}
+          </template>
+        </template>
+        <template v-else>
+          Every session at once: the first one’s day and time, how many, on which days.
+        </template>
+      </template>
+    </ListSection>
 
-    <UFormField label="Note">
-      <UTextarea
-        v-model="form.note"
-        :rows="2"
-        autoresize
-        class="w-full"
-      />
-    </UFormField>
-
-    <template
+    <SegmentedControl
       v-if="session"
-      #footer
-    >
-      <div class="flex w-full items-center gap-2">
-        <UButton
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          label="Delete"
-          :disabled="saving"
-          @click="remove"
+      v-model="form.status"
+      label="Status"
+      :items="Object.entries(SESSION_STATUSES).map(([value, meta]) => ({ label: meta.label, value: value as SessionStatus, icon: meta.icon }))"
+    />
+
+    <ListSection>
+      <FieldRow
+        label="Note"
+        stacked
+      >
+        <UTextarea
+          v-model="form.note"
+          variant="none"
+          :rows="2"
+          autoresize
+          class="w-full"
+          :ui="{ base: 'px-0' }"
         />
-        <span class="ml-auto" />
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          :disabled="saving"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          form="form-slideover"
-          label="Save"
-          :loading="saving"
-          :disabled="!!problem"
-        />
-      </div>
-    </template>
+      </FieldRow>
+    </ListSection>
   </FormSlideover>
 </template>

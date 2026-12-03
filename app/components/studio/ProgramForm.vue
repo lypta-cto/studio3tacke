@@ -74,6 +74,18 @@ const problem = computed(() => {
   return null
 })
 
+/** The steppers work in numbers; the form keeps the strings it always had */
+function numberField(key: 'capacity' | 'duration') {
+  return computed<number | null>({
+    get: () => (form[key].trim() ? Number(form[key]) : null),
+    set: (value) => {
+      form[key] = value === null || value === undefined || Number.isNaN(value) ? '' : String(value)
+    }
+  })
+}
+const capacityNumber = numberField('capacity')
+const durationNumber = numberField('duration')
+
 const saving = ref(false)
 
 async function save() {
@@ -130,155 +142,131 @@ async function remove() {
 <template>
   <FormSlideover
     v-model:open="open"
-    :title="program ? `Edit ${program.name}` : 'New program'"
-    description="What a new session and a new booking start from."
+    :title="program ? 'Edit Program' : 'New Program'"
+    :submit-label="program ? 'Save' : 'Add'"
     :loading="saving"
     :disabled="!!problem"
+    :delete-label="program && can('admin') ? 'Delete Program' : undefined"
     @submit="save"
+    @delete="remove"
   >
-    <UFormField
-      label="Name"
-      required
-    >
-      <UInput
-        v-model="form.name"
-        placeholder="Wheel throwing"
-        class="w-full"
-        autofocus
-      />
-    </UFormField>
+    <SegmentedControl
+      v-model="form.kind"
+      label="Kind"
+      :items="PROGRAM_KINDS.map(option => ({ label: option.label, value: option.value, icon: option.icon }))"
+    />
 
-    <UFormField label="Kind">
-      <div class="grid grid-cols-2 gap-0.5 rounded-lg bg-elevated/70 p-0.5">
-        <button
-          v-for="option in PROGRAM_KINDS"
-          :key="option.value"
-          type="button"
-          class="flex h-7 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors"
-          :class="form.kind === option.value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-default'"
-          @click="form.kind = option.value"
-        >
-          <UIcon
-            :name="option.icon"
-            class="size-3.5"
-          />
-          {{ option.label }}
-        </button>
-      </div>
-    </UFormField>
-
-    <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
-      <UFormField
-        :label="form.kind === 'course' ? 'Price per person, a month' : 'Price per person'"
-        help="Each booking starts from it; change it per person."
-      >
+    <ListSection footer="What a new session and a new booking start from.">
+      <FieldRow label="Name">
+        <UInput
+          v-model="form.name"
+          variant="none"
+          placeholder="Wheel throwing"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+          autofocus
+        />
+      </FieldRow>
+      <FieldRow :label="form.kind === 'course' ? 'Price a month' : 'Price'">
         <UInput
           v-model="form.price"
+          variant="none"
           inputmode="decimal"
           placeholder="4000"
-          class="w-full"
-          :ui="{ base: 'text-right tabular-nums' }"
+          class="min-w-0 flex-1"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
-      </UFormField>
-      <UFormField label="Currency">
         <USelect
           v-model="form.currency"
           :items="CURRENCIES"
-          class="w-full"
+          variant="none"
+          aria-label="Currency"
+          class="shrink-0"
+          :ui="{ base: 'pe-6 ps-1.5 text-muted', trailingIcon: 'text-dimmed' }"
         />
-      </UFormField>
-    </div>
+      </FieldRow>
+    </ListSection>
 
-    <div class="grid grid-cols-2 gap-3">
-      <UFormField
+    <ListSection footer="Per person; each booking starts from it and can be changed. Over the places is allowed, with a warning.">
+      <FieldRow
         label="Places"
-        help="Over it is allowed, with a warning."
+        :hint="capacityNumber === null ? 'No limit' : undefined"
       >
-        <UInput
-          v-model="form.capacity"
-          inputmode="numeric"
-          placeholder="8"
-          class="w-full"
+        <UInputNumber
+          v-model="capacityNumber"
+          :min="1"
+          placeholder="—"
+          class="w-32"
+          :ui="{ base: 'text-center tabular-nums' }"
+          aria-label="Places"
         />
-      </UFormField>
-      <UFormField
-        label="Length (minutes)"
-        :help="Number(form.duration) >= 5 ? durationLabel(Number(form.duration)) : undefined"
+      </FieldRow>
+      <FieldRow
+        label="Length"
+        :hint="durationNumber && durationNumber >= 5 ? durationLabel(durationNumber) : 'Minutes'"
       >
-        <UInput
-          v-model="form.duration"
-          inputmode="numeric"
-          class="w-full"
+        <UInputNumber
+          v-model="durationNumber"
+          :min="5"
+          :step="15"
+          class="w-32"
+          :ui="{ base: 'text-center tabular-nums' }"
+          aria-label="Length in minutes"
         />
-      </UFormField>
-    </div>
+      </FieldRow>
+    </ListSection>
 
-    <UFormField label="Colour">
-      <div class="flex flex-wrap gap-1.5">
+    <ListSection
+      header="Colour"
+      padded
+    >
+      <div class="flex flex-wrap gap-2.5">
         <button
           v-for="color in COLORS"
           :key="color"
           type="button"
-          class="flex size-8 items-center justify-center rounded-md transition-colors"
-          :class="form.color === color ? 'bg-primary/15 ring-1 ring-primary/40' : 'bg-elevated/60 hover:bg-elevated'"
+          class="flex size-9 items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-(--ui-bg) transition-transform active:scale-90 focus-visible:ring-2 focus-visible:ring-primary/50"
+          :class="[programColor(color).dot, form.color === color ? 'ring-2 ring-highlighted/30' : '']"
           :aria-label="color"
           :aria-pressed="form.color === color"
           @click="form.color = color"
         >
-          <StudioProgramDot
-            :color="color"
-            class="size-3.5"
+          <UIcon
+            v-if="form.color === color"
+            name="i-lucide-check"
+            class="size-5 text-white"
           />
         </button>
       </div>
-    </UFormField>
+    </ListSection>
 
-    <UFormField label="Description">
-      <UTextarea
-        v-model="form.description"
-        :rows="3"
-        autoresize
-        class="w-full"
-        placeholder="What people make, what is included"
-      />
-    </UFormField>
+    <ListSection>
+      <FieldRow
+        label="Description"
+        stacked
+      >
+        <UTextarea
+          v-model="form.description"
+          variant="none"
+          :rows="3"
+          autoresize
+          class="w-full"
+          :ui="{ base: 'px-0' }"
+          placeholder="What people make, what is included"
+        />
+      </FieldRow>
+    </ListSection>
 
-    <USwitch
+    <ListSection
       v-if="program"
-      v-model="form.archived"
-      label="Archived"
-      description="No new sessions; the ones it had keep it."
-    />
-
-    <template
-      v-if="program && can('admin')"
-      #footer
+      footer="No new sessions; the ones it had keep it."
     >
-      <div class="flex w-full items-center gap-2">
-        <UButton
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          label="Delete"
-          :disabled="saving"
-          @click="remove"
+      <FieldRow label="Archived">
+        <USwitch
+          v-model="form.archived"
+          aria-label="Archived"
         />
-        <span class="ml-auto" />
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          :disabled="saving"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          form="form-slideover"
-          label="Save"
-          :loading="saving"
-          :disabled="!!problem"
-        />
-      </div>
-    </template>
+      </FieldRow>
+    </ListSection>
   </FormSlideover>
 </template>

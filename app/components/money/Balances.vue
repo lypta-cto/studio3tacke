@@ -13,11 +13,20 @@ const props = defineProps<{
 
 const emit = defineEmits<{ account: [string] }>()
 
-// Account · opening · in · out · moved · closing. On a phone: account
-// (opening and the month's movement under it) · closing.
+// Account · opening · in · out · moved · closing (sm and up; a phone gets rows)
 const COLUMNS = 'grid items-center gap-x-3 '
-  + 'grid-cols-[minmax(0,1fr)_7rem] '
-  + 'sm:grid-cols-[minmax(7rem,1.3fr)_repeat(5,minmax(0,1fr))]'
+  + 'grid-cols-[minmax(7rem,1.3fr)_repeat(5,minmax(0,1fr))]'
+
+const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
+
+/** "+12,000 · −3,100 · ⇄ 5,000" — the month's movement, for the phone's subtitle */
+function movement(row: AccountMonth) {
+  return [
+    row.income ? `+${formatNumber(row.income)}` : null,
+    row.expense ? `−${formatNumber(row.expense)}` : null,
+    moved(row) ? `moved ${formatSigned(moved(row))}` : null
+  ].filter(Boolean).join(' · ') || 'No movement'
+}
 
 const HEADERS = [
   { label: 'Account' },
@@ -34,76 +43,115 @@ const totals = computed(() => props.summary?.totals ?? [])
 </script>
 
 <template>
-  <SheetCard
-    title="Balances"
-    icon="i-lucide-scale"
-    :hint="summary ? `${longDate(summary.start)} – ${longDate(summary.end)}` : undefined"
-    :columns="COLUMNS"
-    :headers="HEADERS"
-    :loading="loading"
-    :is-empty="!summary?.accounts.length"
-    empty="No accounts yet — add one in Money settings."
+  <!-- Phone: a row per account, the month's movement under its name -->
+  <ListSection
+    class="sm:hidden"
+    header="Balances"
+    :footer="summary ? `${longDate(summary.start)} – ${longDate(summary.end)}` : undefined"
   >
-    <button
+    <div
+      v-if="loading && !summary"
+      class="p-4"
+    >
+      <USkeleton class="h-4 w-2/3" />
+    </div>
+    <p
+      v-else-if="!summary?.accounts.length"
+      class="px-4 py-3 text-subhead text-muted"
+    >
+      No accounts yet — add one in Money settings.
+    </p>
+    <ListRow
       v-for="row in summary?.accounts ?? []"
       :key="`${row.account_id}-${row.currency}`"
-      type="button"
-      class="w-full px-4 py-2 text-left hover:bg-elevated/60 sm:px-5"
-      :class="COLUMNS"
-      :title="`Show only ${row.name}`"
+      :title="row.name"
+      :subtitle="`From ${formatMoney(row.opening, row.currency)} · ${movement(row)}`"
+      :icon="accountIcon(row.kind)"
+      :icon-color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
+      numeric
       @click="emit('account', row.account_id)"
     >
-      <span class="flex min-w-0 items-center gap-2">
-        <UIcon
-          :name="accountIcon(row.kind)"
-          class="size-4 shrink-0 text-muted"
-        />
-        <span class="min-w-0">
-          <span
-            class="block truncate text-sm"
-            :class="row.archived ? 'text-muted' : 'text-highlighted'"
-          >{{ row.name }}</span>
-          <span class="block truncate text-xs tabular-nums text-dimmed sm:hidden">
-            {{ formatMoney(row.opening, row.currency) }}
-            <template v-if="row.closing !== row.opening"> · {{ formatSigned(row.closing - row.opening, row.currency) }}</template>
-          </span>
-        </span>
-      </span>
-      <span class="hidden truncate text-right text-sm tabular-nums text-muted sm:block">{{ formatMoney(row.opening, row.currency) }}</span>
-      <span
-        class="hidden truncate text-right text-sm tabular-nums sm:block"
-        :class="row.income ? 'text-emerald-600 dark:text-emerald-400' : 'text-dimmed'"
-      >{{ row.income ? `+${formatMoney(row.income, row.currency)}` : '—' }}</span>
-      <span
-        class="hidden truncate text-right text-sm tabular-nums sm:block"
-        :class="row.expense ? 'text-red-500 dark:text-red-400' : 'text-dimmed'"
-      >{{ row.expense ? `−${formatMoney(row.expense, row.currency)}` : '—' }}</span>
-      <span
-        class="hidden truncate text-right text-sm tabular-nums sm:block"
-        :class="moved(row) ? 'text-default' : 'text-dimmed'"
-        :title="moved(row) ? `${formatMoney(row.transfers_in, row.currency)} in, ${formatMoney(row.transfers_out, row.currency)} out` : undefined"
-      >{{ moved(row) ? formatSigned(moved(row), row.currency) : '—' }}</span>
-      <span
-        class="truncate text-right text-sm font-semibold tabular-nums"
-        :class="row.closing < 0 ? 'text-red-500 dark:text-red-400' : 'text-highlighted'"
-      >{{ formatMoney(row.closing, row.currency) }}</span>
-    </button>
-
-    <!-- All accounts, per currency -->
+      <template #value>
+        <span
+          class="font-medium"
+          :class="row.closing < 0 ? 'text-money-out' : 'text-highlighted'"
+        >{{ formatMoney(row.closing, row.currency) }}</span>
+      </template>
+    </ListRow>
     <div
       v-for="total in totals"
       :key="total.currency"
-      class="bg-elevated/40 px-4 py-2 sm:px-5"
-      :class="COLUMNS"
+      class="flex items-center justify-between gap-3 px-4 py-3 shadow-[inset_0_0.5px_0_var(--ui-border)]"
     >
-      <span class="text-xs font-semibold uppercase tracking-wide text-dimmed">
-        Total<span class="sm:hidden"> · from {{ formatMoney(total.opening, total.currency) }}</span>
-      </span>
-      <span class="hidden text-right text-sm tabular-nums text-muted sm:block">{{ formatMoney(total.opening, total.currency) }}</span>
-      <span class="hidden text-right text-sm tabular-nums text-emerald-600 sm:block dark:text-emerald-400">{{ total.income ? `+${formatMoney(total.income, total.currency)}` : '—' }}</span>
-      <span class="hidden text-right text-sm tabular-nums text-red-500 sm:block dark:text-red-400">{{ total.expense ? `−${formatMoney(total.expense, total.currency)}` : '—' }}</span>
-      <span class="hidden text-right text-sm tabular-nums text-dimmed sm:block">—</span>
-      <span class="text-right text-sm font-semibold tabular-nums text-highlighted">{{ formatMoney(total.closing, total.currency) }}</span>
+      <span class="text-headline text-highlighted">Total</span>
+      <span class="text-headline tabular-nums text-highlighted">{{ formatMoney(total.closing, total.currency) }}</span>
     </div>
-  </SheetCard>
+  </ListSection>
+
+  <!-- sm and up: the table -->
+  <div class="hidden sm:block">
+    <SheetCard
+      title="Balances"
+      :hint="summary ? `${longDate(summary.start)} – ${longDate(summary.end)}` : undefined"
+      :columns="COLUMNS"
+      :headers="HEADERS"
+      :loading="loading"
+      :is-empty="!summary?.accounts.length"
+      empty="No accounts yet — add one in Money settings."
+    >
+      <button
+        v-for="row in summary?.accounts ?? []"
+        :key="`${row.account_id}-${row.currency}`"
+        type="button"
+        class="s3t-pressable w-full px-4 py-2 text-left"
+        :class="COLUMNS"
+        :title="`Show only ${row.name}`"
+        @click="emit('account', row.account_id)"
+      >
+        <span class="flex min-w-0 items-center gap-2.5">
+          <IconTile
+            :icon="accountIcon(row.kind)"
+            :color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
+          />
+          <span
+            class="truncate text-body"
+            :class="row.archived ? 'text-muted' : 'text-highlighted'"
+          >{{ row.name }}</span>
+        </span>
+        <span class="truncate text-right text-subhead tabular-nums text-muted">{{ formatMoney(row.opening, row.currency) }}</span>
+        <span
+          class="truncate text-right text-subhead tabular-nums"
+          :class="row.income ? 'text-money-in' : 'text-dimmed'"
+        >{{ row.income ? `+${formatMoney(row.income, row.currency)}` : '—' }}</span>
+        <span
+          class="truncate text-right text-subhead tabular-nums"
+          :class="row.expense ? 'text-money-out' : 'text-dimmed'"
+        >{{ row.expense ? `−${formatMoney(row.expense, row.currency)}` : '—' }}</span>
+        <span
+          class="truncate text-right text-subhead tabular-nums"
+          :class="moved(row) ? 'text-highlighted' : 'text-dimmed'"
+          :title="moved(row) ? `${formatMoney(row.transfers_in, row.currency)} in, ${formatMoney(row.transfers_out, row.currency)} out` : undefined"
+        >{{ moved(row) ? formatSigned(moved(row), row.currency) : '—' }}</span>
+        <span
+          class="truncate text-right text-body font-semibold tabular-nums"
+          :class="row.closing < 0 ? 'text-money-out' : 'text-highlighted'"
+        >{{ formatMoney(row.closing, row.currency) }}</span>
+      </button>
+
+      <!-- All accounts, per currency -->
+      <div
+        v-for="total in totals"
+        :key="total.currency"
+        class="px-4 py-2.5"
+        :class="COLUMNS"
+      >
+        <span class="text-headline text-highlighted">Total</span>
+        <span class="text-right text-subhead tabular-nums text-muted">{{ formatMoney(total.opening, total.currency) }}</span>
+        <span class="text-right text-subhead tabular-nums text-money-in">{{ total.income ? `+${formatMoney(total.income, total.currency)}` : '—' }}</span>
+        <span class="text-right text-subhead tabular-nums text-money-out">{{ total.expense ? `−${formatMoney(total.expense, total.currency)}` : '—' }}</span>
+        <span class="text-right text-subhead tabular-nums text-dimmed">—</span>
+        <span class="text-right text-headline tabular-nums text-highlighted">{{ formatMoney(total.closing, total.currency) }}</span>
+      </div>
+    </SheetCard>
+  </div>
 </template>

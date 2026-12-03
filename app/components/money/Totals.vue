@@ -9,6 +9,8 @@ import type { MonthSummary } from '~/composables/useMoney'
 const props = defineProps<{
   summary: MonthSummary | null
   loading?: boolean
+  /** The account the ledger is filtered to: its row carries a checkmark */
+  active?: string | null
 }>()
 
 const emit = defineEmits<{ account: [string] }>()
@@ -20,100 +22,104 @@ const totals = computed(() => {
   return moved.length ? moved : all.slice(0, 1)
 })
 const toInvoice = computed(() => props.summary?.to_invoice ?? [])
+
+const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
 </script>
 
 <template>
-  <!-- In / out / net, a row per currency -->
-  <div class="app-card divide-y divide-default">
-    <div
-      v-if="!totals.length"
-      class="grid grid-cols-3 px-4 py-3 sm:px-5"
+  <div class="grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
+    <!-- In / out / net, a row per currency -->
+    <ListSection
+      header="This Month"
+      divided
     >
-      <USkeleton
-        v-if="loading"
-        class="h-8 w-2/3"
-      />
-      <p
-        v-else
-        class="col-span-3 text-xs text-muted"
+      <div
+        v-if="!totals.length"
+        class="px-4 py-3.5"
       >
-        Nothing this month yet.
-      </p>
-    </div>
-    <div
-      v-for="total in totals"
-      :key="total.currency"
-      class="grid grid-cols-3 gap-3 px-4 py-3 sm:px-5"
-    >
-      <div>
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-          In
-        </p>
-        <p class="truncate text-sm font-semibold tabular-nums text-emerald-600 sm:text-lg dark:text-emerald-400">
-          {{ formatMoney(total.income, total.currency) }}
-        </p>
-      </div>
-      <div>
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-          Out
-        </p>
-        <p class="truncate text-sm font-semibold tabular-nums text-red-500 sm:text-lg dark:text-red-400">
-          {{ formatMoney(total.expense, total.currency) }}
-        </p>
-      </div>
-      <div>
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-          Net
-        </p>
+        <USkeleton
+          v-if="loading"
+          class="h-8 w-2/3"
+        />
         <p
-          class="truncate text-sm font-semibold tabular-nums sm:text-lg"
-          :class="total.net < 0 ? 'text-red-500 dark:text-red-400' : 'text-highlighted'"
+          v-else
+          class="text-subhead text-muted"
         >
-          {{ formatSigned(total.net, total.currency) }}
+          Nothing this month yet.
         </p>
       </div>
-    </div>
-    <!-- Each account, opening → closing -->
-    <div
+      <div
+        v-for="total in totals"
+        :key="total.currency"
+        class="grid grid-cols-3 gap-3 px-4 py-3"
+      >
+        <div class="min-w-0">
+          <p class="text-footnote text-muted">
+            In
+          </p>
+          <p class="truncate text-headline tabular-nums text-money-in">
+            {{ formatMoney(total.income, total.currency) }}
+          </p>
+        </div>
+        <div class="min-w-0">
+          <p class="text-footnote text-muted">
+            Out
+          </p>
+          <p class="truncate text-headline tabular-nums text-money-out">
+            {{ formatMoney(total.expense, total.currency) }}
+          </p>
+        </div>
+        <div class="min-w-0">
+          <p class="text-footnote text-muted">
+            Net
+          </p>
+          <p
+            class="truncate text-headline tabular-nums"
+            :class="total.net < 0 ? 'text-money-out' : 'text-highlighted'"
+          >
+            {{ formatSigned(total.net, total.currency) }}
+          </p>
+        </div>
+      </div>
+      <div
+        v-if="toInvoice.length"
+        class="flex items-center gap-2 px-4 py-2.5 text-footnote text-warning"
+      >
+        <UIcon
+          name="i-lucide-receipt-text"
+          class="size-4 shrink-0"
+        />
+        <span>
+          To invoice:
+          {{ toInvoice.map(t => `${formatMoney(t.amount, t.currency)} (${t.count} ${t.count === 1 ? 'line' : 'lines'})`).join(' · ') }}
+        </span>
+      </div>
+    </ListSection>
+
+    <!-- Each account, where the month opened → where it closes -->
+    <ListSection
       v-if="summary?.accounts.length"
-      class="flex flex-wrap gap-1.5 px-4 py-2 sm:px-5"
+      header="Accounts"
+      footer="Tap an account to see only its lines."
     >
-      <button
+      <ListRow
         v-for="row in summary.accounts"
         :key="`${row.account_id}-${row.currency}`"
-        type="button"
-        class="flex items-center gap-1.5 rounded-md bg-elevated/70 px-2 py-1 text-xs tabular-nums hover:bg-elevated"
-        :title="`${row.name}: opened the month at ${formatMoney(row.opening, row.currency)}, closes at ${formatMoney(row.closing, row.currency)} — show only its lines`"
+        :title="row.name"
+        :subtitle="`Opened the month at ${formatMoney(row.opening, row.currency)}`"
+        :icon="accountIcon(row.kind)"
+        :icon-color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
+        :selected="active === row.account_id"
+        numeric
         @click="emit('account', row.account_id)"
       >
-        <UIcon
-          :name="accountIcon(row.kind)"
-          class="size-3.5 text-muted"
-        />
-        <span class="text-default">{{ row.name }}</span>
-        <span class="text-dimmed">{{ formatNumber(row.opening) }}</span>
-        <UIcon
-          name="i-lucide-arrow-right"
-          class="size-3 text-dimmed"
-        />
-        <span
-          class="font-semibold"
-          :class="row.closing < 0 ? 'text-red-500 dark:text-red-400' : 'text-highlighted'"
-        >{{ formatMoney(row.closing, row.currency) }}</span>
-      </button>
-    </div>
-    <div
-      v-if="toInvoice.length"
-      class="flex items-center gap-2 px-4 py-2 text-xs text-warning sm:px-5"
-    >
-      <UIcon
-        name="i-lucide-receipt-text"
-        class="size-3.5 shrink-0"
-      />
-      <span>
-        To invoice:
-        {{ toInvoice.map(t => `${formatMoney(t.amount, t.currency)} (${t.count} ${t.count === 1 ? 'line' : 'lines'})`).join(' · ') }}
-      </span>
-    </div>
+        <template #value>
+          <span
+            class="font-medium"
+            :class="row.closing < 0 ? 'text-money-out' : 'text-highlighted'"
+          >{{ formatMoney(row.closing, row.currency) }}</span>
+        </template>
+      </ListRow>
+    </ListSection>
   </div>
 </template>

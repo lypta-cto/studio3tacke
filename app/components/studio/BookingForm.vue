@@ -94,80 +94,52 @@ async function remove() {
     :title="booking?.participant_name ?? 'Booking'"
     :loading="saving"
     :disabled="!!problem"
+    delete-label="Take Off This Session"
     @submit="save"
+    @delete="remove"
   >
-    <UFormField label="Status">
-      <div class="grid grid-cols-2 gap-0.5 rounded-lg bg-elevated/70 p-0.5 sm:grid-cols-4">
-        <button
-          v-for="(meta, value) in BOOKING_STATUSES"
-          :key="value"
-          type="button"
-          class="flex h-7 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors"
-          :class="form.status === value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-default'"
-          @click="form.status = value"
-        >
-          <UIcon
-            :name="meta.icon"
-            class="size-3.5"
-          />
-          {{ meta.label }}
-        </button>
-      </div>
-    </UFormField>
-
-    <UFormField
-      label="Price"
-      :help="locked ? 'Paid, with a line in Money — unmark paid to change it.' : 'What this person pays for this session.'"
-    >
-      <UInput
-        v-model="form.price"
-        inputmode="decimal"
-        :disabled="locked"
-        class="w-full"
-        :ui="{ base: 'text-right tabular-nums', trailing: 'pointer-events-none' }"
-      >
-        <template #trailing>
-          <span class="text-xs text-dimmed">{{ booking?.currency }}</span>
-        </template>
-      </UInput>
-    </UFormField>
-
-    <UFormField label="Note">
-      <UTextarea
-        v-model="form.note"
-        :rows="2"
-        autoresize
-        class="w-full"
-        placeholder="Paid with a voucher, brings a friend…"
+    <!-- Status: a choice list, as in iOS -->
+    <ListSection header="Status">
+      <ListRow
+        v-for="(meta, value) in BOOKING_STATUSES"
+        :key="value"
+        :title="meta.label"
+        :icon="meta.icon"
+        :selected="form.status === value"
+        @click="form.status = value"
       />
-    </UFormField>
+    </ListSection>
 
-    <template #footer>
-      <div class="flex w-full items-center gap-2">
-        <UButton
-          color="error"
-          variant="ghost"
-          icon="i-lucide-user-minus"
-          label="Take off"
-          :disabled="saving"
-          @click="remove"
+    <ListSection :footer="locked ? 'Paid, with a line in Money — unmark paid to change it.' : 'What this person pays for this session.'">
+      <FieldRow label="Price">
+        <UInput
+          v-model="form.price"
+          variant="none"
+          inputmode="decimal"
+          placeholder="—"
+          :disabled="locked"
+          class="min-w-0 flex-1"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
-        <span class="ml-auto" />
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          :disabled="saving"
-          @click="open = false"
+        <span class="ps-1.5 text-body text-muted">{{ booking?.currency }}</span>
+      </FieldRow>
+    </ListSection>
+
+    <ListSection>
+      <FieldRow
+        label="Note"
+        stacked
+      >
+        <UTextarea
+          v-model="form.note"
+          variant="none"
+          :rows="2"
+          autoresize
+          class="w-full"
+          :ui="{ base: 'px-0' }"
+          placeholder="Paid with a voucher, brings a friend…"
         />
-        <UButton
-          type="submit"
-          form="form-slideover"
-          label="Save"
-          :loading="saving"
-          :disabled="!!problem"
-        />
-      </div>
-    </template>
+      </FieldRow>
+    </ListSection>
   </FormSlideover>
 </template>

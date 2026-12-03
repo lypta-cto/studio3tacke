@@ -269,33 +269,39 @@ async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   }
 }
 
-const statusMenu = computed(() => {
+// The status, changed from the action sheet under the header row
+const statusOpen = ref(false)
+
+const statusActions = computed(() => {
   const s = session.value
   if (!s) {
     return []
   }
-  return [[
-    ...(s.status !== 'done' ? [{ label: 'Mark done', icon: 'i-lucide-check', onSelect: () => setSessionStatus('done') }] : []),
-    ...(s.status !== 'planned' ? [{ label: 'Back to planned', icon: 'i-lucide-calendar-clock', onSelect: () => setSessionStatus('planned') }] : []),
-    ...(s.status !== 'cancelled' ? [{ label: 'Cancel session', icon: 'i-lucide-ban', color: 'warning' as const, onSelect: () => setSessionStatus('cancelled') }] : [])
-  ]]
+  return [
+    ...(s.status !== 'done' ? [{ label: 'Mark Done', icon: 'i-lucide-check', color: 'green' as const, onSelect: () => setSessionStatus('done') }] : []),
+    ...(s.status !== 'planned' ? [{ label: 'Back to Planned', icon: 'i-lucide-calendar-clock', color: 'gray' as const, onSelect: () => setSessionStatus('planned') }] : []),
+    ...(s.status !== 'cancelled' ? [{ label: 'Cancel Session', icon: 'i-lucide-ban', destructive: true, onSelect: () => setSessionStatus('cancelled') }] : [])
+  ]
 })
 
-// Name · status · price · paid · more. On a phone the price folds under the name.
-const COLUMNS = 'grid items-center gap-x-2 sm:gap-x-3 '
-  + 'grid-cols-[minmax(0,1fr)_7.25rem_2rem_1.5rem] '
-  + 'sm:grid-cols-[minmax(0,1fr)_7.25rem_6.5rem_5rem_1.75rem]'
-
-const HEADERS = [
-  { label: 'Who' },
-  { label: 'Came?', align: 'center' as const },
-  { label: 'Price', align: 'right' as const },
-  { label: 'Paid', align: 'center' as const },
-  { label: '' }
-]
+// Delete lives in the session form (its confirm and its API call); the row
+// at the bottom of the page asks the form to do it
+const sessionForm = useTemplateRef<{ remove: () => Promise<void> }>('sessionForm')
 
 function priceText(booking: Booking) {
-  return booking.price === null ? '—' : formatMoney(booking.price, booking.currency)
+  return booking.price === null ? null : formatMoney(booking.price, booking.currency)
+}
+
+/** "JB" for Jovana Bokić — the roster's monogram */
+function initialsOf(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('')
+}
+
+const STATUS_TEXT: Record<BookingStatus, string> = {
+  booked: 'text-muted',
+  attended: 'text-money-in',
+  no_show: 'text-warning',
+  cancelled: 'text-money-out'
 }
 </script>
 
@@ -303,36 +309,9 @@ function priceText(booking: Booking) {
   <AppPage
     :title="title"
     :description="subtitle"
-    :breadcrumb="[
-      { icon: 'i-lucide-house', to: '/' },
-      { label: 'Sessions', to: day ? `/studio?week=${weekStart(day)}` : '/studio' },
-      { label: day ? `${weekdayOf(day)} ${shortDate(day)}` : 'Session' }
-    ]"
-    back
+    back="Sessions"
+    :back-to="day ? `/studio?week=${weekStart(day)}` : '/studio'"
   >
-    <template
-      v-if="session && writable"
-      #actions
-    >
-      <UDropdownMenu :items="statusMenu">
-        <UButton
-          :icon="SESSION_STATUSES[session.status].icon"
-          :label="SESSION_STATUSES[session.status].label"
-          color="neutral"
-          variant="outline"
-          trailing-icon="i-lucide-chevron-down"
-        />
-      </UDropdownMenu>
-      <UButton
-        icon="i-lucide-pencil"
-        label="Edit"
-        color="neutral"
-        variant="outline"
-        :ui="{ label: 'hidden sm:inline' }"
-        @click="sessionOpen = true"
-      />
-    </template>
-
     <EmptyState
       v-if="missing"
       icon="i-lucide-calendar-x"
@@ -342,12 +321,19 @@ function priceText(booking: Booking) {
       <UButton
         to="/studio"
         label="Back to Sessions"
-        color="neutral"
-        variant="outline"
+        variant="soft"
       />
     </EmptyState>
 
-    <template v-else>
+    <div
+      v-else-if="loading && !session"
+      class="flex flex-col gap-3"
+    >
+      <USkeleton class="h-14 w-full rounded-section" />
+      <USkeleton class="h-32 w-full rounded-section" />
+    </div>
+
+    <template v-else-if="session">
       <UAlert
         v-if="cancelled"
         icon="i-lucide-ban"
@@ -357,89 +343,112 @@ function priceText(booking: Booking) {
         description="Nobody new can be added; the people booked stay on it."
       />
 
-      <!-- The session at a glance -->
-      <div class="app-card grid grid-cols-2 gap-3 px-4 py-3 sm:grid-cols-4 sm:px-5">
-        <div>
-          <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-            Places
-          </p>
-          <p
-            class="text-lg font-semibold tabular-nums"
-            :class="session && fillTone(session) === 'overdue' ? 'text-red-500 dark:text-red-400' : 'text-highlighted'"
+      <!-- The program, the status (tap to change it) and the numbers -->
+      <ListSection divided>
+        <ListRow
+          :title="session.program.name"
+          :subtitle="[PROGRAM_KINDS.find(k => k.value === session!.program.kind)?.label, durationLabel(Math.round((new Date(session.ends_at).getTime() - new Date(session.starts_at).getTime()) / 60000))].filter(Boolean).join(' · ')"
+          :chevron="writable"
+          v-on="writable ? { click: () => { statusOpen = true } } : {}"
+        >
+          <template #leading>
+            <StudioProgramDot
+              :color="session.program.color"
+              :icon="programKindIcon(session.program.kind)"
+            />
+          </template>
+          <template #trailing>
+            <span class="w-24 shrink-0">
+              <StatePill
+                :icon="SESSION_STATUSES[session.status].icon"
+                :label="SESSION_STATUSES[session.status].label"
+                :color="SESSION_STATUSES[session.status].pill"
+              />
+            </span>
+          </template>
+        </ListRow>
+
+        <div class="grid grid-cols-4 gap-2 px-4 py-3">
+          <div class="min-w-0">
+            <p class="text-footnote text-muted">
+              Places
+            </p>
+            <p
+              class="truncate text-headline tabular-nums"
+              :class="fillTone(session) === 'overdue' ? 'text-money-out' : 'text-highlighted'"
+            >
+              {{ fillLabel(session) }}
+            </p>
+          </div>
+          <div
+            class="min-w-0"
+            :title="session.no_show ? `${session.no_show} no-show` : undefined"
           >
-            {{ session ? fillLabel(session) : '—' }}
-          </p>
-        </div>
-        <div>
-          <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-            Came
-          </p>
-          <p class="text-lg font-semibold tabular-nums text-highlighted">
-            {{ session?.attended ?? '—' }}
-            <span
-              v-if="session?.no_show"
-              class="text-xs font-normal text-warning"
-            >· {{ session.no_show }} no-show</span>
-          </p>
-        </div>
-        <div>
-          <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-            Paid
-          </p>
-          <p class="text-lg font-semibold tabular-nums text-highlighted">
-            {{ session?.paid ?? '—' }}
-          </p>
-        </div>
-        <div>
-          <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-            To pay
-          </p>
-          <p
-            class="text-lg font-semibold tabular-nums"
-            :class="session?.unpaid ? 'text-warning' : 'text-highlighted'"
+            <p class="text-footnote text-muted">
+              Came
+            </p>
+            <p class="truncate text-headline tabular-nums text-highlighted">
+              {{ session.attended }}
+            </p>
+            <p
+              v-if="session.no_show"
+              class="truncate text-caption-1 text-warning"
+            >
+              {{ session.no_show }} no-show
+            </p>
+          </div>
+          <div class="min-w-0">
+            <p class="text-footnote text-muted">
+              Paid
+            </p>
+            <p class="truncate text-headline tabular-nums text-highlighted">
+              {{ session.paid }}
+            </p>
+          </div>
+          <div
+            class="min-w-0"
             title="Came and have not paid"
           >
-            {{ session?.unpaid ?? '—' }}
-          </p>
+            <p class="text-footnote text-muted">
+              To pay
+            </p>
+            <p
+              class="truncate text-headline tabular-nums"
+              :class="session.unpaid ? 'text-warning' : 'text-highlighted'"
+            >
+              {{ session.unpaid }}
+            </p>
+          </div>
         </div>
+
         <p
-          v-if="session?.note"
-          class="col-span-2 flex items-start gap-1.5 text-xs text-muted sm:col-span-4"
+          v-if="session.note"
+          class="flex items-start gap-2 px-4 py-3 text-subhead text-muted"
         >
           <UIcon
             name="i-lucide-sticky-note"
-            class="mt-0.5 size-3.5 shrink-0"
+            class="mt-0.5 size-4 shrink-0"
           />
           <span class="whitespace-pre-line">{{ session.note }}</span>
         </p>
-      </div>
+      </ListSection>
 
-      <StudioAddParticipant
-        v-if="session && writable && !cancelled"
-        :participants="participants"
-        :booked="session.bookings.map(b => b.participant_id)"
-        :busy="adding"
-        @add="add"
-      />
-
-      <SheetCard
-        title="People"
-        icon="i-lucide-users"
-        :count="session ? fillLabel(session) : null"
-        :columns="COLUMNS"
-        :headers="HEADERS"
-        :loading="loading"
-        :is-empty="!roster.length"
-        :empty="loading ? 'Loading…' : 'Nobody yet — type a name above.'"
-      >
-        <template #actions>
+      <!-- The roster -->
+      <ListSection :footer="writable && !cancelled ? 'Tap Pay as the money comes in — it adds the line to Money’s cash jar.' : undefined">
+        <template #header>
+          People · {{ fillLabel(session) }}
+        </template>
+        <template
+          v-if="writable && stillBooked && !cancelled"
+          #actions
+        >
           <UButton
-            v-if="writable && stillBooked && !cancelled"
+            label="Everyone Came"
             icon="i-lucide-check-check"
-            label="Everyone came"
-            size="xs"
-            color="neutral"
-            variant="ghost"
+            color="primary"
+            variant="link"
+            size="sm"
+            class="px-0 font-normal"
             :loading="markingAll"
             :title="`Mark the ${stillBooked} still booked as came, and the session done`"
             @click="everyoneCame"
@@ -449,102 +458,158 @@ function priceText(booking: Booking) {
         <div
           v-for="booking in roster"
           :key="booking.id"
-          class="px-4 py-2 sm:px-5"
-          :class="[COLUMNS, booking.status === 'cancelled' ? 'opacity-60' : '']"
+          class="group/row flex items-start gap-3 ps-4"
+          :class="booking.status === 'cancelled' ? 'opacity-60' : ''"
         >
-          <span class="min-w-0">
-            <span class="flex min-w-0 items-center gap-1.5">
-              <NuxtLink
-                :to="`/studio/participants/${booking.participant_id}`"
-                class="truncate text-sm text-highlighted hover:underline"
-                :class="booking.status === 'cancelled' ? 'line-through decoration-dimmed' : ''"
-              >{{ booking.participant_name }}</NuxtLink>
-              <span
-                v-if="booking.participant_regular"
-                class="shrink-0 rounded bg-primary/15 px-1 text-[10px] font-semibold text-primary"
-                :title="`${booking.participant_visits} visits`"
-              >Regular</span>
-              <span
-                v-else-if="booking.participant_visits === 0 && booking.status !== 'attended'"
-                class="shrink-0 rounded bg-sky-500/15 px-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400"
-                title="Has not come before"
-              >New</span>
-            </span>
-            <span
-              v-if="booking.note"
-              class="block truncate text-xs text-muted"
-            >{{ booking.note }}</span>
-            <span class="block truncate text-xs tabular-nums text-dimmed sm:hidden">{{ priceText(booking) }}</span>
-          </span>
-
-          <!-- Came? — one tap per answer -->
+          <!-- Monogram, as in Contacts -->
           <span
-            class="grid grid-cols-4 gap-0.5 rounded-md bg-elevated/60 p-0.5"
-            role="radiogroup"
-            :aria-label="`${booking.participant_name}: came?`"
-          >
-            <button
-              v-for="status in STATUS_ORDER"
-              :key="status"
-              type="button"
-              role="radio"
-              :aria-checked="booking.status === status"
-              :aria-label="BOOKING_STATUSES[status].label"
-              :title="BOOKING_STATUSES[status].label"
-              :disabled="!writable"
-              class="flex h-6 items-center justify-center rounded transition-colors disabled:cursor-default"
-              :class="booking.status === status ? BOOKING_STATUSES[status].pill : 'text-dimmed hover:text-default'"
-              @click="setStatus(booking, status)"
-            >
-              <UIcon
-                :name="BOOKING_STATUSES[status].icon"
-                class="size-3.5"
+            class="mt-2.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white lg:size-8"
+            aria-hidden="true"
+          >{{ initialsOf(booking.participant_name) }}</span>
+
+          <div class="flex min-w-0 flex-1 flex-col gap-2 py-2.5 pe-4 shadow-[inset_0_-0.5px_0_var(--ui-border)] group-last/row:shadow-none sm:flex-row sm:items-center sm:gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 items-center gap-1.5">
+                <NuxtLink
+                  :to="`/studio/participants/${booking.participant_id}`"
+                  class="truncate text-body text-highlighted outline-none focus-visible:underline"
+                  :class="booking.status === 'cancelled' ? 'line-through decoration-dimmed' : ''"
+                >{{ booking.participant_name }}</NuxtLink>
+                <span
+                  v-if="booking.participant_regular"
+                  class="shrink-0 rounded-full bg-primary/12 px-1.5 text-caption-2 font-semibold text-primary"
+                  :title="`${booking.participant_visits} visits`"
+                >Regular</span>
+                <span
+                  v-else-if="booking.participant_visits === 0 && booking.status !== 'attended'"
+                  class="shrink-0 rounded-full bg-sys-blue/12 px-1.5 text-caption-2 font-semibold text-sys-blue"
+                  title="Has not come before"
+                >New</span>
+              </div>
+              <p
+                v-if="priceText(booking) || booking.note"
+                class="truncate text-subhead text-muted"
+              >
+                <span
+                  v-if="priceText(booking)"
+                  class="tabular-nums"
+                >{{ priceText(booking) }}</span><template v-if="priceText(booking) && booking.note">
+                  ·
+                </template>{{ booking.note }}
+              </p>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-2">
+              <!-- Came? — one tap per answer, a segmented control of glyphs -->
+              <span
+                class="grid flex-1 grid-cols-4 rounded-[9px] bg-elevated p-0.5 sm:w-40 sm:flex-none"
+                role="radiogroup"
+                :aria-label="`${booking.participant_name}: came?`"
+              >
+                <button
+                  v-for="status in STATUS_ORDER"
+                  :key="status"
+                  type="button"
+                  role="radio"
+                  :aria-checked="booking.status === status"
+                  :aria-label="BOOKING_STATUSES[status].label"
+                  :title="BOOKING_STATUSES[status].label"
+                  :disabled="!writable"
+                  class="flex h-8 items-center justify-center rounded-[7px] transition-colors duration-150 disabled:cursor-default lg:h-7"
+                  :class="booking.status === status
+                    ? ['bg-white shadow-[0_3px_8px_rgb(0_0_0/12%),0_3px_1px_rgb(0_0_0/4%)] dark:bg-[#636366]', STATUS_TEXT[status]]
+                    : 'text-dimmed'"
+                  @click="setStatus(booking, status)"
+                >
+                  <UIcon
+                    :name="BOOKING_STATUSES[status].icon"
+                    class="size-4"
+                  />
+                </button>
+              </span>
+
+              <!-- Paid — writes (or takes back) the line in Money -->
+              <button
+                type="button"
+                class="flex h-8 w-[4.25rem] shrink-0 items-center justify-center gap-1 rounded-full text-[13px] font-semibold transition-colors disabled:cursor-default lg:h-7"
+                :class="booking.paid
+                  ? 'bg-money-in/14 text-money-in'
+                  : booking.status === 'attended'
+                    ? 'bg-sys-orange/16 text-warning'
+                    : 'text-dimmed ring-1 ring-inset ring-default'"
+                :disabled="!writable || paying === booking.id || booking.status === 'cancelled'"
+                :title="booking.paid ? (booking.money_entry_id ? 'Paid — in Money. Tap to unmark.' : 'Paid (no line in Money). Tap to unmark.') : 'Mark paid — adds the line to Money'"
+                :aria-label="booking.paid ? 'Paid' : 'Mark paid'"
+                @click="togglePaid(booking)"
+              >
+                <UIcon
+                  :name="paying === booking.id ? 'i-lucide-loader-circle' : booking.paid ? 'i-lucide-check' : 'i-lucide-banknote'"
+                  class="size-4 shrink-0"
+                  :class="paying === booking.id ? 'animate-spin' : ''"
+                />
+                {{ booking.paid ? 'Paid' : 'Pay' }}
+              </button>
+
+              <UButton
+                v-if="writable"
+                icon="i-lucide-ellipsis"
+                color="neutral"
+                variant="soft"
+                size="sm"
+                square
+                class="shrink-0"
+                :aria-label="`${booking.participant_name}: price, note, take off`"
+                @click="openBooking(booking)"
               />
-            </button>
-          </span>
-
-          <span
-            class="hidden truncate text-right text-sm tabular-nums sm:block"
-            :class="booking.price === null ? 'text-dimmed' : 'text-default'"
-          >{{ priceText(booking) }}</span>
-
-          <!-- Paid — writes (or takes back) the line in Money -->
-          <button
-            type="button"
-            class="flex h-6 w-full items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors disabled:cursor-default"
-            :class="booking.paid
-              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-              : booking.status === 'attended'
-                ? 'bg-amber-400/15 text-warning hover:bg-amber-400/25'
-                : 'ring-1 ring-default text-dimmed hover:text-default'"
-            :disabled="!writable || paying === booking.id || booking.status === 'cancelled'"
-            :title="booking.paid ? (booking.money_entry_id ? 'Paid — in Money. Tap to unmark.' : 'Paid (no line in Money). Tap to unmark.') : 'Mark paid — adds the line to Money'"
-            :aria-label="booking.paid ? 'Paid' : 'Mark paid'"
-            @click="togglePaid(booking)"
-          >
-            <UIcon
-              :name="paying === booking.id ? 'i-lucide-loader-circle' : booking.paid ? 'i-lucide-check' : 'i-lucide-banknote'"
-              class="size-3.5 shrink-0"
-              :class="paying === booking.id ? 'animate-spin' : ''"
-            />
-            <span class="hidden sm:inline">{{ booking.paid ? 'Paid' : 'Pay' }}</span>
-          </button>
-
-          <UButton
-            v-if="writable"
-            icon="i-lucide-ellipsis"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            class="justify-self-center"
-            :aria-label="`${booking.participant_name}: price, note, take off`"
-            @click="openBooking(booking)"
-          />
-          <span v-else />
+            </div>
+          </div>
         </div>
-      </SheetCard>
+
+        <p
+          v-if="!roster.length"
+          class="flex min-h-11 items-center px-4 text-subhead text-dimmed shadow-[inset_0_-0.5px_0_var(--ui-border)] last:shadow-none"
+        >
+          Nobody yet{{ writable && !cancelled ? ' — type a name below.' : '.' }}
+        </p>
+
+        <StudioAddParticipant
+          v-if="writable && !cancelled"
+          :participants="participants"
+          :booked="session.bookings.map(b => b.participant_id)"
+          :busy="adding"
+          @add="add"
+        />
+      </ListSection>
+
+      <!-- Changing the session itself -->
+      <ListSection v-if="writable">
+        <ListRow
+          title="Edit Session"
+          icon="i-lucide-pencil"
+          tint
+          @click="sessionOpen = true"
+        />
+        <ListRow
+          title="Change Status"
+          icon="i-lucide-circle-dot"
+          tint
+          @click="statusOpen = true"
+        />
+      </ListSection>
+      <ListSection v-if="writable">
+        <ListRow
+          title="Delete Session"
+          destructive
+          @click="sessionForm?.remove()"
+        />
+      </ListSection>
     </template>
 
+    <ActionSheet
+      v-model:open="statusOpen"
+      :title="session ? `${SESSION_STATUSES[session.status].label} — change to` : undefined"
+      :actions="statusActions"
+    />
     <StudioBookingForm
       v-model:open="bookingOpen"
       :booking="editingBooking"
@@ -552,6 +617,7 @@ function priceText(booking: Booking) {
       @removed="bookingRemoved"
     />
     <StudioSessionForm
+      ref="sessionForm"
       v-model:open="sessionOpen"
       :session="session"
       :programs="programs"

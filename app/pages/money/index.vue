@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   Counterparty,
+  EntryKind,
   MoneyAccount,
   MoneyCategory,
   MoneyEntry,
@@ -202,7 +203,7 @@ const emptyLine = computed(() => {
     return 'Loading…'
   }
   if (!entries.value.length) {
-    return `Nothing in ${monthLabel(month.value)} yet.${can('member') ? ' Type the first line above.' : ''}`
+    return `Nothing in ${monthLabel(month.value)} yet.${can('member') ? ' Add the first line above.' : ''}`
   }
   return 'Nothing matches — change or clear the filters.'
 })
@@ -242,6 +243,27 @@ async function saved(entry: MoneyEntry) {
   await Promise.all([refreshSummary(), loadCounterparties()])
 }
 
+// --- The quick-add sheet (the "+", and "Add Line" on a phone) -------------------------
+
+const addOpen = ref(false)
+const addKind = ref<EntryKind | undefined>(undefined)
+
+function openAdd(kind?: EntryKind) {
+  addKind.value = kind
+  addOpen.value = true
+}
+
+useQuickActions().consumeAdd(['income', 'expense', 'transfer'] as const, kind => openAdd(kind))
+
+const periodItems = [
+  { label: 'Month', value: 'month' as const },
+  { label: 'Year', value: 'year' as const }
+]
+
+function setTab(value: 'month' | 'year') {
+  go({ tab: value === 'year' ? 'year' : undefined, year: undefined })
+}
+
 async function removed(entry: MoneyEntry) {
   entries.value = entries.value.filter(e => e.id !== entry.id)
   toast.add({ title: 'Line deleted', color: 'neutral', icon: 'i-lucide-trash-2' })
@@ -252,119 +274,130 @@ async function removed(entry: MoneyEntry) {
 <template>
   <AppPage
     title="Money"
-    :breadcrumb="[{ icon: 'i-lucide-house', to: '/' }, { label: 'Money' }]"
+    wide
   >
     <template #actions>
       <UButton
         to="/money/settings"
         icon="i-lucide-settings-2"
-        color="neutral"
+        color="primary"
         variant="ghost"
+        class="p-1.5"
         aria-label="Accounts and categories"
         title="Accounts and categories"
       />
     </template>
 
-    <!-- Month (or year) and the tab — sticky, so it never scrolls away -->
-    <div class="sticky -top-4 z-20 -mx-4 -mt-2 flex flex-wrap items-center gap-2 bg-(--app-canvas) px-4 py-2 sm:-top-6 sm:-mx-6 sm:px-6">
-      <div class="flex items-center gap-0.5 rounded-lg bg-elevated/70 p-0.5">
-        <UButton
-          icon="i-lucide-chevron-left"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :aria-label="tab === 'year' ? 'Previous year' : 'Previous month'"
-          @click="tab === 'year' ? go({ year: String(year - 1) }) : setMonth(shiftMonth(month, -1))"
-        />
-        <span class="min-w-32 text-center text-sm font-semibold text-highlighted tabular-nums">
-          {{ tab === 'year' ? year : monthLabel(month) }}
-        </span>
-        <UButton
-          icon="i-lucide-chevron-right"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :aria-label="tab === 'year' ? 'Next year' : 'Next month'"
-          @click="tab === 'year' ? go({ year: String(year + 1) }) : setMonth(shiftMonth(month, 1))"
-        />
-      </div>
-
-      <UButton
-        v-if="tab === 'month' && month !== thisMonth()"
-        label="This month"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        @click="setMonth(thisMonth())"
-      />
-
-      <div class="ml-auto flex items-center gap-0.5 rounded-lg bg-elevated/70 p-0.5">
-        <button
-          v-for="option in [{ value: 'month', label: 'Month', icon: 'i-lucide-calendar' }, { value: 'year', label: 'Year', icon: 'i-lucide-calendar-range' }]"
-          :key="option.value"
-          type="button"
-          class="flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
-          :class="tab === option.value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-default'"
-          @click="go({ tab: option.value === 'year' ? 'year' : undefined, year: undefined })"
-        >
-          <UIcon
-            :name="option.icon"
-            class="size-3.5"
+    <!-- The period, and month or year -->
+    <template #header>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <div class="flex min-w-0 items-center gap-1">
+          <UButton
+            icon="i-lucide-chevron-left"
+            color="primary"
+            variant="ghost"
+            class="p-1.5"
+            :aria-label="tab === 'year' ? 'Previous year' : 'Previous month'"
+            @click="tab === 'year' ? go({ year: String(year - 1) }) : setMonth(shiftMonth(month, -1))"
           />
-          {{ option.label }}
-        </button>
+          <span class="min-w-36 text-center text-headline tabular-nums text-highlighted">
+            {{ tab === 'year' ? year : monthLabel(month) }}
+          </span>
+          <UButton
+            icon="i-lucide-chevron-right"
+            color="primary"
+            variant="ghost"
+            class="p-1.5"
+            :aria-label="tab === 'year' ? 'Next year' : 'Next month'"
+            @click="tab === 'year' ? go({ year: String(year + 1) }) : setMonth(shiftMonth(month, 1))"
+          />
+          <UButton
+            v-if="tab === 'month' && month !== thisMonth()"
+            label="This Month"
+            color="primary"
+            variant="soft"
+            size="sm"
+            class="ms-1"
+            @click="setMonth(thisMonth())"
+          />
+        </div>
+
+        <SegmentedControl
+          :model-value="tab"
+          :items="periodItems"
+          label="Period"
+          class="w-full sm:ms-auto sm:w-48"
+          @update:model-value="setTab"
+        />
       </div>
-    </div>
+    </template>
 
     <template v-if="tab === 'month'">
+      <!-- Phone: the quick add opens in a sheet -->
+      <ListSection
+        v-if="can('member') && accounts.length"
+        class="lg:hidden"
+      >
+        <ListRow
+          title="Add Line"
+          icon="i-lucide-plus"
+          tint
+          @click="openAdd()"
+        />
+      </ListSection>
+
       <MoneyTotals
         :summary="summary"
         :loading="loading"
+        :active="accountFilter"
         @account="toggleAccount"
       />
 
-      <MoneyQuickAdd
+      <!-- On a wide screen the quick add stays on the page: dozens of lines a month -->
+      <div
         v-if="can('member') && accounts.length"
-        :accounts="accounts"
-        :categories="categories"
-        :counterparties="counterparties"
-        :month="month"
-        @added="added"
-      />
+        class="hidden lg:block"
+      >
+        <MoneyQuickAdd
+          :accounts="accounts"
+          :categories="categories"
+          :counterparties="counterparties"
+          :month="month"
+          @added="added"
+        />
+      </div>
 
-      <div class="grid gap-2">
+      <div class="flex flex-col gap-4">
         <!-- Filters -->
         <div class="flex flex-wrap items-center gap-2">
           <UInput
             v-model="search"
             icon="i-lucide-search"
             placeholder="Search who, note or amount"
-            size="sm"
             class="w-full sm:w-64"
+            :ui="{ base: 'bg-default' }"
           />
           <USelect
             :model-value="accountFilter ?? 'all'"
             :items="accountItems"
-            size="sm"
             class="min-w-0 flex-1 sm:w-44 sm:flex-none"
+            :ui="{ base: 'bg-default' }"
             aria-label="Account"
             @update:model-value="(value: string) => go({ account: value === 'all' ? undefined : value })"
           />
           <USelect
             :model-value="categoryFilter ?? 'all'"
             :items="categoryItems"
-            size="sm"
             class="min-w-0 flex-1 sm:w-56 sm:flex-none"
+            :ui="{ base: 'bg-default' }"
             aria-label="Category"
             @update:model-value="(value: string) => go({ category: value === 'all' ? undefined : value })"
           />
           <UButton
             v-if="filtering"
             label="Clear"
-            icon="i-lucide-x"
-            color="neutral"
+            color="primary"
             variant="ghost"
-            size="sm"
             @click="clearFilters"
           />
         </div>
@@ -401,6 +434,32 @@ async function removed(entry: MoneyEntry) {
       :loading="loadingYear"
       @month="setMonth"
     />
+
+    <!-- The quick add as an iOS form: stays open for the next line -->
+    <AppSheet
+      v-model:open="addOpen"
+      title="New Line"
+      hide-cancel
+      done-label="Done"
+      @done="addOpen = false"
+    >
+      <MoneyQuickAdd
+        v-if="accounts.length"
+        stacked
+        :kind="addKind"
+        :accounts="accounts"
+        :categories="categories"
+        :counterparties="counterparties"
+        :month="month"
+        @added="added"
+      />
+      <div
+        v-else
+        class="flex justify-center py-10"
+      >
+        <USkeleton class="h-6 w-1/2" />
+      </div>
+    </AppSheet>
 
     <MoneyEntryForm
       v-model:open="formOpen"

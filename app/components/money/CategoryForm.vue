@@ -98,98 +98,83 @@ async function remove() {
 <template>
   <FormSlideover
     v-model:open="open"
-    :title="category ? `Edit ${category.name}` : 'New category'"
+    :title="category ? 'Edit Category' : 'New Category'"
+    :submit-label="category ? 'Save' : 'Add'"
     :loading="saving"
     :disabled="!form.name.trim()"
+    :delete-label="category && can('admin') ? 'Delete Category' : undefined"
     @submit="save"
+    @delete="remove"
   >
-    <UFormField
-      label="Name"
-      required
-    >
-      <UInput
-        v-model="form.name"
-        class="w-full"
+    <div class="flex flex-col items-center gap-3 pt-2">
+      <IconTile
+        :icon="form.icon"
+        :color="category ? tileColorOf(category.color) : (form.direction === 'income' ? 'green' : 'red')"
+        size="lg"
       />
-    </UFormField>
+      <SegmentedControl
+        v-model="form.direction"
+        label="Direction"
+        :items="[
+          { value: 'income' as const, label: 'Income', icon: 'i-lucide-arrow-down-left', class: 'text-money-in' },
+          { value: 'expense' as const, label: 'Expense', icon: 'i-lucide-arrow-up-right', class: 'text-money-out' }
+        ]"
+      />
+      <p
+        v-if="category"
+        class="text-footnote text-muted"
+      >
+        Fixed once lines use it.
+      </p>
+    </div>
 
-    <UFormField
-      label="Direction"
-      :help="category ? 'Fixed once lines use it.' : undefined"
+    <ListSection>
+      <FieldRow label="Name">
+        <UInput
+          v-model="form.name"
+          variant="none"
+          placeholder="Required"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+    </ListSection>
+
+    <ListSection
+      header="Icon"
+      padded
     >
-      <div class="grid grid-cols-2 gap-0.5 rounded-lg bg-elevated/70 p-0.5">
-        <button
-          v-for="option in [{ value: 'income' as const, label: 'Income', icon: 'i-lucide-arrow-down-left' }, { value: 'expense' as const, label: 'Expense', icon: 'i-lucide-arrow-up-right' }]"
-          :key="option.value"
-          type="button"
-          class="flex h-7 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors"
-          :class="form.direction === option.value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-default'"
-          @click="form.direction = option.value"
-        >
-          <UIcon
-            :name="option.icon"
-            class="size-3.5"
-          />
-          {{ option.label }}
-        </button>
-      </div>
-    </UFormField>
-
-    <UFormField label="Icon">
-      <div class="flex flex-wrap gap-1">
+      <div
+        class="grid grid-cols-7 gap-2"
+        role="radiogroup"
+        aria-label="Icon"
+      >
         <button
           v-for="icon in ICONS"
           :key="icon"
           type="button"
-          class="flex size-8 items-center justify-center rounded-md transition-colors"
-          :class="form.icon === icon ? 'bg-primary/15 text-primary ring-1 ring-primary/40' : 'bg-elevated/60 text-muted hover:text-default'"
+          role="radio"
+          :aria-checked="form.icon === icon"
+          class="flex aspect-square items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50"
+          :class="form.icon === icon ? 'bg-primary text-white' : 'bg-elevated text-muted active:bg-accented'"
           :aria-label="icon.replace('i-lucide-', '')"
           @click="form.icon = icon"
         >
           <UIcon
             :name="icon"
-            class="size-4"
+            class="size-5"
           />
         </button>
       </div>
-    </UFormField>
+    </ListSection>
 
-    <USwitch
+    <ListSection
       v-if="category"
-      v-model="form.archived"
-      label="Archived"
-      description="Hidden from new lines; the lines that use it keep it."
-    />
-
-    <template
-      v-if="category && can('admin')"
-      #footer
+      footer="Hidden from new lines; the lines that use it keep it."
     >
-      <div class="flex w-full items-center gap-2">
-        <UButton
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          label="Delete"
-          :disabled="saving"
-          @click="remove"
-        />
-        <span class="ml-auto" />
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          :disabled="saving"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          form="form-slideover"
-          label="Save"
-          :loading="saving"
-          :disabled="!form.name.trim()"
-        />
-      </div>
-    </template>
+      <FieldRow label="Archived">
+        <USwitch v-model="form.archived" />
+      </FieldRow>
+    </ListSection>
   </FormSlideover>
 </template>

@@ -6,24 +6,24 @@ const updated = '21 September 2026'
 </script>
 
 <template>
-  <article class="space-y-8">
-    <header class="space-y-2">
-      <h1 class="text-3xl font-semibold text-highlighted">
+  <article class="space-y-7 text-body leading-relaxed text-highlighted">
+    <header class="space-y-1">
+      <h1 class="text-large-title text-highlighted">
         Privacy
       </h1>
-      <p class="text-dimmed">
+      <p class="text-subhead text-muted">
         Last updated {{ updated }}
       </p>
     </header>
 
-    <p class="text-lg text-toned">
+    <p class="text-title-3 leading-snug text-muted">
       Studio 3 tačke is a private workspace for running the ceramics studio.
       Access is by invitation: there is no public sign-up, and nobody can create
       an account here on their own.
     </p>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         What we hold
       </h2>
       <p>
@@ -42,8 +42,8 @@ const updated = '21 September 2026'
       </p>
     </section>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         What we don't do
       </h2>
       <p>
@@ -53,8 +53,8 @@ const updated = '21 September 2026'
       </p>
     </section>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         Where it lives
       </h2>
       <p>
@@ -70,8 +70,8 @@ const updated = '21 September 2026'
       </p>
     </section>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         Your say
       </h2>
       <p>
@@ -83,20 +83,20 @@ const updated = '21 September 2026'
           href="https://myaccount.google.com/permissions"
           rel="noopener"
           target="_blank"
-          class="text-primary hover:underline"
+          class="text-primary"
         >your Google account permissions</a>.
       </p>
     </section>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         Asking
       </h2>
       <p>
         Write to
         <a
           href="mailto:luka.savovic@lypta.ai"
-          class="text-primary hover:underline"
+          class="text-primary"
         >
           luka.savovic@lypta.ai</a>. A person reads it.
       </p>

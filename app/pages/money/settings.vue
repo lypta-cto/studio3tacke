@@ -28,18 +28,8 @@ onMounted(async () => {
 
 // --- Accounts -----------------------------------------------------------------------
 
-// Name · kind · opening balance · book starts · state
-const ACCOUNT_COLUMNS = 'grid items-center gap-x-3 '
-  + 'grid-cols-[minmax(0,1fr)_7rem_1.75rem] '
-  + 'sm:grid-cols-[minmax(0,1fr)_4.5rem_8rem_6.5rem_4.5rem]'
-
-const ACCOUNT_HEADERS = [
-  { label: 'Account' },
-  { label: 'Kind', align: 'center' as const },
-  { label: 'Opening', align: 'right' as const },
-  { label: 'Book starts', align: 'right' as const },
-  { label: '', align: 'center' as const }
-]
+/** The icon tile per kind: cash green, bank blue, anything else orange */
+const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
 
 const accountOpen = ref(false)
 const editingAccount = ref<MoneyAccount | null>(null)
@@ -63,8 +53,6 @@ function accountRemoved(account: MoneyAccount) {
 }
 
 // --- Categories ------------------------------------------------------------------------
-
-const CATEGORY_COLUMNS = 'grid items-center gap-x-3 grid-cols-[minmax(0,1fr)_4.5rem]'
 
 const categoryOpen = ref(false)
 const editingCategory = ref<MoneyCategory | null>(null)
@@ -90,136 +78,94 @@ function categoryRemoved(category: MoneyCategory) {
 }
 
 const GROUPS = [
-  { direction: 'income' as const, title: 'Income categories', icon: 'i-lucide-arrow-down-left' },
-  { direction: 'expense' as const, title: 'Expense categories', icon: 'i-lucide-arrow-up-right' }
+  { direction: 'income' as const, title: 'Income Categories', footer: 'What money comes in for.' },
+  { direction: 'expense' as const, title: 'Expense Categories', footer: 'What money goes out on. Archived categories stay on the lines that use them.' }
 ]
+
+/** A row opens its form only for someone who may change it */
+const onTap = (open: () => void) => (can('member') ? { click: open } : {})
+
+const sortedAccounts = computed(() => [...accounts.value]
+  .sort((a, b) => Number(a.archived) - Number(b.archived) || a.sort_order - b.sort_order))
 
 function categoriesOf(direction: Direction) {
   return categories.value
     .filter(c => c.direction === direction)
     .sort((a, b) => Number(a.archived) - Number(b.archived) || a.sort_order - b.sort_order || a.name.localeCompare(b.name))
 }
-
-const kindLabel = (kind: string) => ACCOUNT_KINDS.find(k => k.value === kind)?.label ?? kind
 </script>
 
 <template>
   <AppPage
-    title="Money settings"
+    title="Money Settings"
     description="The accounts money sits in and the categories it is sorted by."
-    :breadcrumb="[{ icon: 'i-lucide-house', to: '/' }, { label: 'Money', to: '/money' }, { label: 'Settings' }]"
-    back
+    back="Money"
+    back-to="/money"
+    :add="false"
   >
-    <SheetCard
-      title="Accounts"
-      icon="i-lucide-wallet"
-      :count="accounts.length"
-      :columns="ACCOUNT_COLUMNS"
-      :headers="ACCOUNT_HEADERS"
-      :loading="loading"
-      :is-empty="!accounts.length"
-      empty="No accounts."
+    <ListSection
+      header="Accounts"
+      footer="Each account's book starts on its own day, from its opening balance. Archived accounts take no new lines; their history stays."
     >
-      <template #actions>
-        <UButton
-          v-if="can('member')"
-          label="Add"
-          icon="i-lucide-plus"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          @click="openAccount(null)"
-        />
-      </template>
-
       <div
-        v-for="account in accounts"
-        :key="account.id"
-        class="px-4 py-2 sm:px-5"
-        :class="[ACCOUNT_COLUMNS, can('member') ? 'cursor-pointer hover:bg-elevated/60' : '']"
-        @click="openAccount(account)"
+        v-if="loading && !accounts.length"
+        class="p-4"
       >
-        <span class="flex min-w-0 items-center gap-2">
-          <UIcon
-            :name="accountIcon(account.kind)"
-            class="size-4 shrink-0 text-muted"
-          />
-          <span class="min-w-0">
-            <span
-              class="block truncate text-sm"
-              :class="account.archived ? 'text-muted line-through decoration-dimmed' : 'text-highlighted'"
-            >{{ account.name }}</span>
-            <span class="block truncate text-xs text-dimmed sm:hidden">from {{ longDate(account.opening_date) }}</span>
-          </span>
-        </span>
-        <StatePill
-          :label="kindLabel(account.kind)"
-          tone="quiet"
-          sm-up
-        />
-        <span class="truncate text-right text-sm tabular-nums text-default">{{ formatMoney(account.opening_balance, account.currency) }}</span>
-        <span class="hidden truncate text-right text-xs tabular-nums text-muted sm:block">{{ longDate(account.opening_date) }}</span>
-        <StatePill
-          :icon="account.archived ? 'i-lucide-archive' : 'i-lucide-check'"
-          :label="account.archived ? 'Archived' : null"
-          :tone="account.archived ? 'quiet' : 'done'"
-          :title="account.archived ? 'Archived — takes no new lines' : 'In use'"
-          compact
-        />
+        <USkeleton class="h-4 w-2/3" />
       </div>
-    </SheetCard>
+      <ListRow
+        v-for="account in sortedAccounts"
+        :key="account.id"
+        :title="account.name"
+        :subtitle="`${formatMoney(account.opening_balance, account.currency)} on ${longDate(account.opening_date)}`"
+        :icon="accountIcon(account.kind)"
+        :icon-color="account.archived ? 'gray' : ACCOUNT_TILE[account.kind]"
+        :value="account.archived ? 'Archived' : undefined"
+        :chevron="can('member')"
+        :class="account.archived ? 'opacity-60' : ''"
+        v-on="onTap(() => openAccount(account))"
+      />
+      <ListRow
+        v-if="can('member')"
+        title="Add Account"
+        icon="i-lucide-plus"
+        tint
+        @click="openAccount(null)"
+      />
+    </ListSection>
 
-    <div class="grid gap-4 lg:grid-cols-2">
-      <SheetCard
+    <div class="grid gap-7 lg:grid-cols-2 lg:gap-6">
+      <ListSection
         v-for="group in GROUPS"
         :key="group.direction"
-        :title="group.title"
-        :icon="group.icon"
-        :count="categoriesOf(group.direction).filter(c => !c.archived).length"
-        :columns="CATEGORY_COLUMNS"
-        :loading="loading"
-        :is-empty="!categoriesOf(group.direction).length"
-        empty="None yet."
+        :header="group.title"
+        :footer="group.footer"
       >
-        <template #actions>
-          <UButton
-            v-if="can('member')"
-            label="Add"
-            icon="i-lucide-plus"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            @click="openCategory(null, group.direction)"
-          />
-        </template>
-
         <div
+          v-if="loading && !categories.length"
+          class="p-4"
+        >
+          <USkeleton class="h-4 w-1/2" />
+        </div>
+        <ListRow
           v-for="category in categoriesOf(group.direction)"
           :key="category.id"
-          class="px-4 py-1.5 sm:px-5"
-          :class="[CATEGORY_COLUMNS, can('member') ? 'cursor-pointer hover:bg-elevated/60' : '']"
-          @click="openCategory(category)"
-        >
-          <span class="flex min-w-0 items-center gap-2">
-            <UIcon
-              :name="category.icon ?? 'i-lucide-tag'"
-              class="size-4 shrink-0 text-muted"
-            />
-            <span
-              class="truncate text-sm"
-              :class="category.archived ? 'text-muted line-through decoration-dimmed' : 'text-highlighted'"
-            >{{ category.name }}</span>
-          </span>
-          <StatePill
-            v-if="category.archived"
-            icon="i-lucide-archive"
-            label="Archived"
-            tone="quiet"
-            compact
-          />
-          <span v-else />
-        </div>
-      </SheetCard>
+          :title="category.name"
+          :icon="category.icon ?? 'i-lucide-tag'"
+          :icon-color="category.archived ? 'gray' : (category.color ? tileColorOf(category.color) : (group.direction === 'income' ? 'green' : 'red'))"
+          :value="category.archived ? 'Archived' : undefined"
+          :chevron="can('member')"
+          :class="category.archived ? 'opacity-60' : ''"
+          v-on="onTap(() => openCategory(category))"
+        />
+        <ListRow
+          v-if="can('member')"
+          title="Add Category"
+          icon="i-lucide-plus"
+          tint
+          @click="openCategory(null, group.direction)"
+        />
+      </ListSection>
     </div>
 
     <MoneyAccountForm

@@ -111,152 +111,160 @@ async function remove() {
 }
 
 const sourcesId = useId()
+
+// The profile page's own "Delete" row asks the form to do it
+defineExpose({ remove })
 </script>
 
 <template>
   <FormSlideover
     v-model:open="open"
-    :title="participant ? `Edit ${participant.name}` : 'New participant'"
-    description="A profile you keep — they do not get an account."
+    :title="participant ? 'Edit Profile' : 'New Participant'"
+    :submit-label="participant ? 'Save' : 'Add'"
     :loading="saving"
     :disabled="!form.name.trim()"
+    :delete-label="participant && can('admin') ? 'Delete Participant' : undefined"
     @submit="save"
+    @delete="remove"
   >
-    <UFormField
-      label="Name"
-      required
-    >
-      <UInput
-        v-model="form.name"
-        class="w-full"
-        autofocus
-      />
-    </UFormField>
+    <ListSection footer="A profile you keep — they do not get an account.">
+      <FieldRow label="Name">
+        <UInput
+          v-model="form.name"
+          placeholder="Required"
+          autocomplete="off"
+          variant="none"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+          autofocus
+        />
+      </FieldRow>
+    </ListSection>
 
-    <div class="grid gap-3 sm:grid-cols-2">
-      <UFormField label="Phone">
+    <ListSection header="Contact">
+      <FieldRow label="Phone">
         <UInput
           v-model="form.phone"
           type="tel"
           inputmode="tel"
-          icon="i-lucide-phone"
+          placeholder="+381…"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
         />
-      </UFormField>
-      <UFormField label="Instagram">
+      </FieldRow>
+      <FieldRow label="Instagram">
         <UInput
           v-model="form.instagram"
-          icon="i-lucide-at-sign"
           placeholder="handle"
+          autocapitalize="off"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
         />
-      </UFormField>
-    </div>
-
-    <div class="grid gap-3 sm:grid-cols-2">
-      <UFormField label="E-mail">
+      </FieldRow>
+      <FieldRow label="E-mail">
         <UInput
           v-model="form.email"
           type="email"
-          icon="i-lucide-mail"
+          placeholder="name@mail.com"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
         />
-      </UFormField>
-      <UFormField label="Birthday">
+      </FieldRow>
+      <FieldRow label="Birthday">
         <UInput
           v-model="form.birthday"
           type="date"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
         />
-      </UFormField>
-    </div>
+      </FieldRow>
+    </ListSection>
 
-    <UFormField
-      label="Tags"
-      help="Enter after each: kids, company, friend of Lara…"
+    <ListSection>
+      <FieldRow label="Found us through">
+        <UInput
+          v-model="form.source"
+          :list="sourcesId"
+          placeholder="Instagram, a friend…"
+          variant="none"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+        <datalist :id="sourcesId">
+          <option
+            v-for="source in SOURCES"
+            :key="source"
+            :value="source"
+          />
+        </datalist>
+      </FieldRow>
+    </ListSection>
+
+    <ListSection
+      header="Tags"
+      footer="Return after each: kids, company, friend of Lara…"
     >
-      <UInputTags
-        v-model="form.tags"
-        class="w-full"
-        placeholder="Add a tag"
-      />
-      <div
-        v-if="suggestedTags.length"
-        class="mt-1.5 flex flex-wrap gap-1"
+      <FieldRow
+        label="Tags"
+        stacked
       >
-        <button
-          v-for="tag in suggestedTags"
-          :key="tag"
-          type="button"
-          class="rounded-md bg-elevated/70 px-2 py-0.5 text-xs text-muted hover:text-default"
-          @click="form.tags = [...form.tags, tag]"
-        >
-          + {{ tag }}
-        </button>
-      </div>
-    </UFormField>
+        <div class="w-full">
+          <UInputTags
+            v-model="form.tags"
+            variant="none"
+            class="w-full"
+            :ui="{ root: 'px-0' }"
+            placeholder="Add a tag"
+          />
+          <div
+            v-if="suggestedTags.length"
+            class="mt-2 flex flex-wrap gap-1.5"
+          >
+            <button
+              v-for="tag in suggestedTags"
+              :key="tag"
+              type="button"
+              class="rounded-full bg-elevated px-2.5 py-1 text-subhead text-primary transition-colors active:bg-accented"
+              @click="form.tags = [...form.tags, tag]"
+            >
+              + {{ tag }}
+            </button>
+          </div>
+        </div>
+      </FieldRow>
+    </ListSection>
 
-    <UFormField label="Found the studio through">
-      <UInput
-        v-model="form.source"
-        :list="sourcesId"
-        class="w-full"
-      />
-      <datalist :id="sourcesId">
-        <option
-          v-for="source in SOURCES"
-          :key="source"
-          :value="source"
+    <ListSection>
+      <FieldRow
+        label="Notes"
+        stacked
+      >
+        <UTextarea
+          v-model="form.notes"
+          variant="none"
+          :rows="3"
+          autoresize
+          class="w-full"
+          :ui="{ base: 'px-0' }"
+          placeholder="Allergies, what they like making, who they came with"
         />
-      </datalist>
-    </UFormField>
+      </FieldRow>
+    </ListSection>
 
-    <UFormField label="Notes">
-      <UTextarea
-        v-model="form.notes"
-        :rows="3"
-        autoresize
-        class="w-full"
-        placeholder="Allergies, what they like making, who they came with"
-      />
-    </UFormField>
-
-    <USwitch
+    <ListSection
       v-if="participant"
-      v-model="form.archived"
-      label="Archived"
-      description="Hidden from the list and from new bookings; their history stays."
-    />
-
-    <template
-      v-if="participant && can('admin')"
-      #footer
+      footer="Hidden from the list and from new bookings; their history stays."
     >
-      <div class="flex w-full items-center gap-2">
-        <UButton
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          label="Delete"
-          :disabled="saving"
-          @click="remove"
+      <FieldRow label="Archived">
+        <USwitch
+          v-model="form.archived"
+          aria-label="Archived"
         />
-        <span class="ml-auto" />
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          :disabled="saving"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          form="form-slideover"
-          label="Save"
-          :loading="saving"
-          :disabled="!form.name.trim()"
-        />
-      </div>
-    </template>
+      </FieldRow>
+    </ListSection>
   </FormSlideover>
 </template>

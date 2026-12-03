@@ -5,6 +5,10 @@ import type { Participant } from '~/composables/useStudio'
  * "Add someone" on a session's roster: type a name, pick them from the
  * people already in the book (regulars first), or add the name as someone
  * new — one Enter either way. Matches the name, phone, Instagram and tags.
+ *
+ * Drawn as the last rows of the roster's inset section: a tint "+" field,
+ * and the suggestions as rows right under it (inline, not a floating list —
+ * the section clips, and on a phone inline is what iOS does).
  */
 const props = defineProps<{
   participants: Participant[]
@@ -94,24 +98,38 @@ function lastSeen(participant: Participant) {
 </script>
 
 <template>
-  <!-- z-30: the page's children each animate in (a stacking context apiece),
-       so the list has to lift its whole block over the roster below -->
-  <div class="relative z-30">
-    <UInput
-      v-model="text"
-      icon="i-lucide-user-plus"
-      placeholder="Add someone — type a name"
-      class="w-full"
-      :loading="busy"
-      autocomplete="off"
-      aria-label="Add someone to this session"
-      @focus="focused = true"
-      @blur="onBlur"
-      @keydown="onKey"
-    />
+  <div class="group/row">
+    <!-- The field, as an action row -->
+    <label class="flex min-h-11 items-center gap-3 ps-4 lg:min-h-9">
+      <UIcon
+        :name="busy ? 'i-lucide-loader-circle' : 'i-lucide-user-plus'"
+        class="size-[22px] shrink-0 text-primary lg:size-[18px]"
+        :class="busy ? 'animate-spin' : ''"
+      />
+      <span
+        class="flex min-w-0 flex-1 items-center self-stretch pe-4"
+        :class="focused && options.length ? 'shadow-[inset_0_-0.5px_0_var(--ui-border)]' : ''"
+      >
+        <input
+          v-model="text"
+          type="text"
+          enterkeyhint="done"
+          placeholder="Add someone — type a name"
+          class="w-full min-w-0 bg-transparent py-2.5 text-body text-highlighted outline-none placeholder:text-primary/80 focus:placeholder:text-dimmed"
+          autocomplete="off"
+          aria-label="Add someone to this session"
+          role="combobox"
+          :aria-expanded="focused && options.length > 0"
+          @focus="focused = true"
+          @blur="onBlur"
+          @keydown="onKey"
+        >
+      </span>
+    </label>
+
+    <!-- Suggestions: people already in the book, then "someone new" -->
     <div
       v-if="focused && options.length"
-      class="app-card absolute inset-x-0 top-full z-30 mt-1 overflow-hidden py-1 shadow-lg"
       role="listbox"
     >
       <button
@@ -120,30 +138,30 @@ function lastSeen(participant: Participant) {
         type="button"
         role="option"
         :aria-selected="index === highlight"
-        class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
-        :class="index === highlight ? 'bg-elevated' : 'hover:bg-elevated/60'"
+        class="group/opt flex w-full items-center gap-3 ps-4 text-start transition-colors"
+        :class="index === highlight ? 'bg-elevated' : ''"
         @mousedown.prevent="choose(option)"
         @mouseenter="highlight = index"
       >
-        <template v-if="option.kind === 'existing'">
-          <UIcon
-            name="i-lucide-user"
-            class="size-4 shrink-0 text-muted"
-          />
-          <span class="min-w-0 flex-1 truncate text-highlighted">{{ option.participant.name }}</span>
+        <UIcon
+          :name="option.kind === 'existing' ? 'i-lucide-user-round' : 'i-lucide-plus'"
+          class="size-[22px] shrink-0 lg:size-[18px]"
+          :class="option.kind === 'existing' ? 'text-dimmed' : 'text-primary'"
+        />
+        <span class="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2 pe-4 shadow-[inset_0_-0.5px_0_var(--ui-border)] group-last/opt:shadow-none lg:min-h-9">
+          <template v-if="option.kind === 'existing'">
+            <span class="min-w-0 flex-1 truncate text-body text-highlighted">{{ option.participant.name }}</span>
+            <span
+              v-if="option.participant.stats.regular"
+              class="shrink-0 rounded-full bg-primary/12 px-1.5 text-caption-2 font-semibold text-primary"
+            >Regular</span>
+            <span class="shrink-0 text-subhead tabular-nums text-muted">{{ lastSeen(option.participant) }}</span>
+          </template>
           <span
-            v-if="option.participant.stats.regular"
-            class="rounded bg-primary/15 px-1.5 text-[10px] font-semibold text-primary"
-          >Regular</span>
-          <span class="shrink-0 text-xs tabular-nums text-dimmed">{{ lastSeen(option.participant) }}</span>
-        </template>
-        <template v-else>
-          <UIcon
-            name="i-lucide-plus"
-            class="size-4 shrink-0 text-primary"
-          />
-          <span class="min-w-0 flex-1 truncate">Add <span class="font-medium text-highlighted">{{ option.name }}</span> as someone new</span>
-        </template>
+            v-else
+            class="min-w-0 flex-1 truncate text-body text-primary"
+          >Add “{{ option.name }}” as someone new</span>
+        </span>
       </button>
     </div>
   </div>

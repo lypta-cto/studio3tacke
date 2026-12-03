@@ -73,21 +73,6 @@ const byDay = computed(() => {
 
 // --- The rows --------------------------------------------------------------------
 
-// Time · session · led by · places · paid · status. On a phone: time ·
-// session (led by under it) · places · status icon.
-const COLUMNS = 'grid items-center gap-x-3 '
-  + 'grid-cols-[3rem_minmax(0,1fr)_3.25rem_1.75rem] '
-  + 'sm:grid-cols-[3.5rem_minmax(0,1.5fr)_minmax(0,1fr)_4.5rem_4.5rem_4.5rem]'
-
-const HEADERS = [
-  { label: 'Time', align: 'center' as const },
-  { label: 'Session' },
-  { label: 'Led by' },
-  { label: 'Places', align: 'center' as const },
-  { label: 'Paid', align: 'center' as const },
-  { label: 'Status', align: 'center' as const }
-]
-
 function paidPill(session: StudioSession) {
   if (session.unpaid) {
     return { icon: 'i-lucide-hand-coins', label: `${session.unpaid} to pay`, tone: 'attention' as const, title: `${session.unpaid} came and have not paid` }
@@ -139,203 +124,207 @@ async function created(sessions: StudioSession[]) {
   await loadHelpers()
 }
 
+// The one "+" → Session lands here as ?add=session
+useQuickActions().consumeAdd(['session'], () => newSession(false))
+
 const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p.archived))
 </script>
 
 <template>
-  <AppPage
-    title="Sessions"
-    :breadcrumb="[{ icon: 'i-lucide-house', to: '/' }, { label: 'Studio' }, { label: 'Sessions' }]"
-  >
+  <AppPage title="Sessions">
     <template
       v-if="can('member')"
       #actions
     >
-      <UButton
-        icon="i-lucide-calendar-plus"
-        label="Course schedule"
-        color="neutral"
-        variant="outline"
-        :ui="{ label: 'hidden sm:inline' }"
-        title="Create a course’s sessions at once"
-        @click="newSession(true)"
-      />
-      <UButton
-        icon="i-lucide-plus"
-        label="New session"
-        @click="newSession(false)"
-      />
+      <UTooltip text="Course schedule — create a course’s sessions at once">
+        <UButton
+          icon="i-lucide-calendar-range"
+          color="primary"
+          variant="ghost"
+          square
+          aria-label="New course schedule"
+          @click="newSession(true)"
+        />
+      </UTooltip>
     </template>
 
-    <!-- The week — sticky, so it never scrolls away -->
-    <div class="sticky -top-4 z-20 -mx-4 -mt-2 flex flex-wrap items-center gap-2 bg-(--app-canvas) px-4 py-2 sm:-top-6 sm:-mx-6 sm:px-6">
-      <div class="flex items-center gap-0.5 rounded-lg bg-elevated/70 p-0.5">
-        <UButton
-          icon="i-lucide-chevron-left"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          aria-label="Previous week"
-          @click="setWeek(addDays(week, -7))"
-        />
-        <span class="min-w-40 text-center text-sm font-semibold text-highlighted tabular-nums">
-          {{ rangeLabel(week, weekEnd) }}
-        </span>
-        <UButton
-          icon="i-lucide-chevron-right"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          aria-label="Next week"
-          @click="setWeek(addDays(week, 7))"
-        />
-      </div>
-      <UButton
-        v-if="week !== thisWeek()"
-        label="This week"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        @click="setWeek(thisWeek())"
-      />
-    </div>
-
-    <UAlert
-      v-if="noPrograms"
-      icon="i-lucide-shapes"
-      color="neutral"
-      variant="subtle"
-      title="Start with what you offer"
-      description="Add your workshops and courses in Programs — a session is one of them on a day and time."
-      :actions="[{ label: 'Programs', to: '/studio/programs', color: 'neutral', variant: 'outline' }]"
-    />
-
-    <!-- The week at a glance -->
-    <div class="app-card grid grid-cols-3 gap-3 px-4 py-3 sm:px-5">
-      <div>
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-          Sessions
-        </p>
-        <p class="text-sm font-semibold tabular-nums text-highlighted sm:text-lg">
-          {{ overview?.session_count ?? '—' }}
-        </p>
-      </div>
-      <div>
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-          Places taken
-        </p>
-        <p class="text-sm font-semibold tabular-nums text-highlighted sm:text-lg">
-          {{ overview ? (overview.capacity ? `${overview.taken}/${overview.capacity}` : overview.taken) : '—' }}
-        </p>
-      </div>
-      <div>
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-          To pay
-        </p>
-        <p
-          class="text-sm font-semibold tabular-nums sm:text-lg"
-          :class="overview?.unpaid ? 'text-warning' : 'text-highlighted'"
-          :title="'People who came and have not paid yet'"
-        >
-          {{ overview?.unpaid ?? '—' }}
-        </p>
-      </div>
-    </div>
-
-    <SheetCard
-      title="Week"
-      icon="i-lucide-calendar-days"
-      :count="overview?.sessions.length ?? null"
-      :columns="COLUMNS"
-      :headers="HEADERS"
-      :loading="loading"
-      :is-empty="false"
-    >
-      <template
-        v-for="day in days"
-        :key="day"
-      >
-        <!-- The day -->
-        <div
-          class="flex items-center gap-2 px-4 py-1.5 sm:px-5"
-          :class="day === todayIso() ? 'bg-primary/10' : 'bg-elevated/40'"
-        >
-          <span
-            class="text-xs font-semibold"
-            :class="day === todayIso() ? 'text-primary' : day < todayIso() ? 'text-muted' : 'text-highlighted'"
-          >{{ weekdayLong(day) }} <span class="font-normal tabular-nums">{{ shortDate(day) }}</span></span>
-          <span
-            v-if="relativeDay(day)"
-            class="rounded px-1.5 text-[10px] font-semibold"
-            :class="day === todayIso() ? 'bg-primary text-inverted' : 'bg-elevated text-muted'"
-          >{{ relativeDay(day) }}</span>
-          <span
-            v-if="!byDay.get(day)?.length"
-            class="text-xs text-dimmed"
-          >—</span>
+    <!-- The week: ‹ 8 – 14 Dec 2026 › -->
+    <template #header>
+      <div class="flex items-center gap-2">
+        <div class="-ms-2 flex min-w-0 items-center">
           <UButton
-            v-if="can('member')"
-            icon="i-lucide-plus"
-            color="neutral"
+            icon="i-lucide-chevron-left"
+            color="primary"
             variant="ghost"
-            size="xs"
-            class="ml-auto"
-            :aria-label="`New session on ${weekdayLong(day)}`"
-            :title="`New session on ${weekdayLong(day)}`"
-            @click="newSession(false, day)"
+            square
+            aria-label="Previous week"
+            @click="setWeek(addDays(week, -7))"
+          />
+          <span class="min-w-0 truncate px-1 text-headline tabular-nums text-highlighted">
+            {{ rangeLabel(week, weekEnd) }}
+          </span>
+          <UButton
+            icon="i-lucide-chevron-right"
+            color="primary"
+            variant="ghost"
+            square
+            aria-label="Next week"
+            @click="setWeek(addDays(week, 7))"
           />
         </div>
+        <UButton
+          v-if="week !== thisWeek()"
+          label="This Week"
+          color="primary"
+          variant="soft"
+          size="sm"
+          class="ms-auto shrink-0"
+          @click="setWeek(thisWeek())"
+        />
+      </div>
+    </template>
 
-        <!-- Its sessions -->
-        <NuxtLink
-          v-for="session in byDay.get(day) ?? []"
+    <!-- Nothing offered yet: where to start -->
+    <ListSection
+      v-if="noPrograms"
+      footer="A session is one of your workshops or courses on a day and time."
+    >
+      <ListRow
+        title="Start with what you offer"
+        subtitle="Add your workshops and courses"
+        icon="i-lucide-shapes"
+        icon-color="orange"
+        to="/studio/programs"
+      />
+    </ListSection>
+
+    <!-- The week at a glance -->
+    <ListSection>
+      <div class="grid grid-cols-3 gap-3 px-4 py-3">
+        <div class="min-w-0">
+          <p class="text-footnote text-muted">
+            Sessions
+          </p>
+          <p class="truncate text-headline tabular-nums text-highlighted">
+            {{ overview?.session_count ?? '—' }}
+          </p>
+        </div>
+        <div class="min-w-0">
+          <p class="text-footnote text-muted">
+            Places taken
+          </p>
+          <p class="truncate text-headline tabular-nums text-highlighted">
+            {{ overview ? (overview.capacity ? `${overview.taken}/${overview.capacity}` : overview.taken) : '—' }}
+          </p>
+        </div>
+        <div
+          class="min-w-0"
+          title="People who came and have not paid yet"
+        >
+          <p class="text-footnote text-muted">
+            To pay
+          </p>
+          <p
+            class="truncate text-headline tabular-nums"
+            :class="overview?.unpaid ? 'text-warning' : 'text-highlighted'"
+          >
+            {{ overview?.unpaid ?? '—' }}
+          </p>
+        </div>
+      </div>
+    </ListSection>
+
+    <!-- The agenda: a section a day -->
+    <ListSection
+      v-for="day in days"
+      :key="day"
+    >
+      <template #header>
+        <span :class="day === todayIso() ? 'text-primary' : day < todayIso() ? 'text-dimmed' : ''">
+          {{ weekdayLong(day) }} {{ shortDate(day) }}<template v-if="relativeDay(day)"> · {{ relativeDay(day) }}</template>
+        </span>
+      </template>
+      <template
+        v-if="can('member')"
+        #actions
+      >
+        <UButton
+          icon="i-lucide-plus"
+          color="primary"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="`New session on ${weekdayLong(day)}`"
+          :title="`New session on ${weekdayLong(day)}`"
+          @click="newSession(false, day)"
+        />
+      </template>
+
+      <div
+        v-if="loading && !overview"
+        class="px-4 py-3.5"
+      >
+        <USkeleton class="h-4 w-1/2" />
+      </div>
+
+      <template v-else-if="byDay.get(day)?.length">
+        <ListRow
+          v-for="session in byDay.get(day)"
           :key="session.id"
           :to="`/studio/sessions/${session.id}`"
-          class="border-l-4 py-2 pr-4 pl-3 hover:bg-elevated/60 sm:pr-5 sm:pl-4"
-          :class="[COLUMNS, programColor(session.program.color).edge, session.status === 'cancelled' ? 'opacity-60' : '']"
+          :class="session.status === 'cancelled' ? 'opacity-60' : ''"
         >
-          <span
-            class="rounded-md bg-elevated px-1 py-1 text-center text-xs font-semibold tabular-nums text-highlighted"
-            :title="`${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`"
-          >{{ timeOf(session.starts_at) }}</span>
-
-          <span class="min-w-0">
-            <span
-              class="block truncate text-sm text-highlighted"
-              :class="session.status === 'cancelled' ? 'line-through decoration-dimmed' : ''"
-            >{{ sessionName(session) }}</span>
-            <span class="block truncate text-xs text-dimmed">
-              <span v-if="session.title">{{ session.program.name }} · </span>until {{ timeOf(session.ends_at) }}<span
-                v-if="session.led_by"
-                class="sm:hidden"
-              > · {{ session.led_by }}</span>
+          <template #leading>
+            <!-- Start over end, then the program's colour as a thin capsule -->
+            <span class="flex w-11 shrink-0 flex-col tabular-nums">
+              <span class="text-subhead font-semibold text-highlighted">{{ timeOf(session.starts_at) }}</span>
+              <span class="text-caption-1 text-muted">{{ timeOf(session.ends_at) }}</span>
             </span>
+            <span
+              class="h-9 w-1 shrink-0 rounded-full"
+              :class="programColor(session.program.color).dot"
+              aria-hidden="true"
+            />
+          </template>
+
+          <span
+            class="block truncate text-body"
+            :class="session.status === 'cancelled' ? 'text-muted line-through decoration-dimmed' : 'text-highlighted'"
+          >{{ sessionName(session) }}</span>
+          <span class="mt-0.5 block truncate text-subhead text-muted">
+            {{ [session.title ? session.program.name : PROGRAM_KINDS.find(k => k.value === session.program.kind)?.label, session.led_by].filter(Boolean).join(' · ') }}
           </span>
 
-          <span class="hidden truncate text-xs text-muted sm:block">{{ session.led_by ?? '—' }}</span>
-
-          <StatePill
-            icon="i-lucide-users"
-            :label="fillLabel(session)"
-            :tone="fillTone(session)"
-            :title="fillTitle(session)"
-          />
-
-          <StatePill
-            v-bind="paidPill(session)"
-            sm-up
-          />
-
-          <StatePill
-            :icon="SESSION_STATUSES[session.status].icon"
-            :label="SESSION_STATUSES[session.status].label"
-            :color="SESSION_STATUSES[session.status].pill"
-            :title="SESSION_STATUSES[session.status].label"
-            compact
-          />
-        </NuxtLink>
+          <template #trailing>
+            <span class="hidden w-[4.5rem] shrink-0 sm:block">
+              <StatePill v-bind="paidPill(session)" />
+            </span>
+            <span class="w-14 shrink-0">
+              <StatePill
+                icon="i-lucide-users"
+                :label="fillLabel(session)"
+                :tone="fillTone(session)"
+                :title="fillTitle(session)"
+              />
+            </span>
+            <UIcon
+              v-if="session.status !== 'planned'"
+              :name="SESSION_STATUSES[session.status].icon"
+              class="size-4 shrink-0"
+              :class="session.status === 'done' ? 'text-money-in' : 'text-money-out'"
+              :title="SESSION_STATUSES[session.status].label"
+            />
+          </template>
+        </ListRow>
       </template>
-    </SheetCard>
+
+      <div
+        v-else
+        class="flex min-h-11 items-center px-4 text-subhead text-dimmed lg:min-h-9"
+      >
+        No sessions
+      </div>
+    </ListSection>
 
     <StudioSessionForm
       v-model:open="formOpen"

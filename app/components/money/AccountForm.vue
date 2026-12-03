@@ -59,6 +59,9 @@ const problem = computed(() => {
 
 const saving = ref(false)
 
+/** The icon tile per kind: cash green, bank blue, anything else orange */
+const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
+
 async function save() {
   if (problem.value) {
     return
@@ -110,113 +113,82 @@ async function remove() {
 <template>
   <FormSlideover
     v-model:open="open"
-    :title="account ? `Edit ${account.name}` : 'New account'"
-    description="Where money sits: the cash jar, the bank account, a wallet."
+    :title="account ? 'Edit Account' : 'New Account'"
+    :submit-label="account ? 'Save' : 'Add'"
     :loading="saving"
     :disabled="!!problem"
+    :delete-label="account && can('admin') ? 'Delete Account' : undefined"
     @submit="save"
+    @delete="remove"
   >
-    <UFormField
-      label="Name"
-      required
-    >
-      <UInput
-        v-model="form.name"
-        class="w-full"
-        placeholder="Wallet"
+    <div class="flex flex-col items-center gap-3 pt-2">
+      <IconTile
+        :icon="accountIcon(form.kind)"
+        :color="ACCOUNT_TILE[form.kind]"
+        size="lg"
       />
-    </UFormField>
+      <SegmentedControl
+        v-model="form.kind"
+        label="Kind"
+        :items="ACCOUNT_KINDS.map(kind => ({ label: kind.label, value: kind.value, icon: kind.icon }))"
+      />
+    </div>
 
-    <UFormField label="Kind">
-      <div class="grid grid-cols-3 gap-0.5 rounded-lg bg-elevated/70 p-0.5">
-        <button
-          v-for="kind in ACCOUNT_KINDS"
-          :key="kind.value"
-          type="button"
-          class="flex h-7 items-center justify-center gap-1 rounded-md text-xs font-medium transition-colors"
-          :class="form.kind === kind.value ? 'bg-default text-highlighted shadow-sm' : 'text-muted hover:text-default'"
-          @click="form.kind = kind.value"
-        >
-          <UIcon
-            :name="kind.icon"
-            class="size-3.5"
-          />
-          {{ kind.label }}
-        </button>
-      </div>
-    </UFormField>
+    <ListSection footer="Where money sits: the cash jar, the bank account, a wallet.">
+      <FieldRow label="Name">
+        <UInput
+          v-model="form.name"
+          variant="none"
+          placeholder="Wallet"
+          class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+    </ListSection>
 
-    <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
-      <UFormField
-        label="Opening balance"
-        help="What was in it on the day its book starts."
-      >
+    <ListSection footer="What was in it on the day its book starts. Lines before that day are refused — move it back to enter older ones.">
+      <FieldRow label="Opening balance">
         <UInput
           v-model="form.opening_balance"
           inputmode="decimal"
-          class="w-full"
-          :ui="{ base: 'text-right tabular-nums' }"
+          variant="none"
+          class="min-w-0 flex-1"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
-      </UFormField>
-      <UFormField
-        label="Currency"
-        help="Its main one."
-      >
         <USelect
           v-model="form.currency"
           :items="CURRENCIES"
+          variant="none"
+          aria-label="Currency"
+          class="shrink-0"
+          :ui="{ base: 'pe-6 ps-2 text-muted' }"
+        />
+      </FieldRow>
+      <FieldRow label="Book starts on">
+        <UInput
+          v-model="form.opening_date"
+          type="date"
+          variant="none"
           class="w-full"
+          :ui="{ base: 'px-0 text-end' }"
         />
-      </UFormField>
-    </div>
+      </FieldRow>
+    </ListSection>
 
-    <UFormField
-      label="Book starts on"
-      help="Lines before this day are refused — move it back to enter older ones."
-    >
-      <UInput
-        v-model="form.opening_date"
-        type="date"
-        class="w-full"
-      />
-    </UFormField>
-
-    <USwitch
+    <ListSection
       v-if="account"
-      v-model="form.archived"
-      label="Archived"
-      description="No new lines go to it; its history and balance stay."
-    />
-
-    <template
-      v-if="account && can('admin')"
-      #footer
+      footer="No new lines go to it; its history and balance stay."
     >
-      <div class="flex w-full items-center gap-2">
-        <UButton
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          label="Delete"
-          :disabled="saving"
-          @click="remove"
-        />
-        <span class="ml-auto" />
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          :disabled="saving"
-          @click="open = false"
-        />
-        <UButton
-          type="submit"
-          form="form-slideover"
-          label="Save"
-          :loading="saving"
-          :disabled="!!problem"
-        />
-      </div>
-    </template>
+      <FieldRow label="Archived">
+        <USwitch v-model="form.archived" />
+      </FieldRow>
+    </ListSection>
+
+    <p
+      v-if="problem && form.name"
+      class="-mt-2 px-4 text-footnote text-warning"
+    >
+      {{ problem }}
+    </p>
   </FormSlideover>
 </template>

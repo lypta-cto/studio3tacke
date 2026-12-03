@@ -136,16 +136,16 @@ export const ENTRY_KINDS: Record<EntryKind, { label: string, short: string, icon
     label: 'Money in',
     short: 'In',
     icon: 'i-lucide-arrow-down-left',
-    pill: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-    amount: 'text-emerald-600 dark:text-emerald-400',
+    pill: 'bg-money-in/14 text-money-in',
+    amount: 'text-money-in',
     sign: '+'
   },
   expense: {
     label: 'Money out',
     short: 'Out',
     icon: 'i-lucide-arrow-up-right',
-    pill: 'bg-red-500/15 text-red-500 dark:text-red-400',
-    amount: 'text-red-500 dark:text-red-400',
+    pill: 'bg-money-out/12 text-money-out',
+    amount: 'text-money-out',
     sign: '−'
   },
   transfer: {

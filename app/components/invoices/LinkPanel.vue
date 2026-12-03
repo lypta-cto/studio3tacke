@@ -2,7 +2,7 @@
 import type { Invoice, InvoiceMatch, LinkedEntry } from '~/composables/useInvoices'
 
 /**
- * One invoice in a slideover: what Fakturify says about it, its PDF, and
+ * One invoice in a sheet: what Fakturify says about it, its PDF, and
  * the Money income line it covers — linked, or the lines the API suggests
  * (same amount, the client's name, paid that day), one tap to link.
  */
@@ -98,155 +98,131 @@ const facts = computed(() => {
 </script>
 
 <template>
-  <USlideover
+  <AppSheet
     v-model:open="open"
     :title="invoice ? `Invoice ${invoice.number}` : 'Invoice'"
     :description="invoice?.client_name ?? undefined"
-    :ui="{ content: 'max-w-lg', body: 'flex-1 overflow-y-auto' }"
+    hide-cancel
+    done-label="Done"
+    @done="open = false"
   >
-    <template #body>
-      <div
-        v-if="invoice"
-        class="space-y-6"
-      >
-        <!-- What Fakturify says -->
-        <div class="space-y-3">
-          <div class="flex items-center gap-3">
-            <span class="text-2xl font-semibold tabular-nums text-highlighted">
-              {{ formatMoney(invoice.total, invoice.currency) }}
-            </span>
-            <span class="w-24">
-              <StatePill
-                :icon="invoiceStatus(invoice.status).icon"
-                :label="invoiceStatus(invoice.status).label"
-                :color="invoiceStatus(invoice.status).pill"
-              />
-            </span>
-          </div>
-          <dl class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-            <template
-              v-for="fact in facts"
-              :key="fact.label"
-            >
-              <dt class="text-muted">
-                {{ fact.label }}
-              </dt>
-              <dd class="truncate tabular-nums text-default">
-                {{ fact.value }}
-              </dd>
-            </template>
-          </dl>
-          <UButton
-            v-if="invoice.pdf_available && connected"
-            label="Open the PDF"
-            icon="i-lucide-file-text"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            @click="emit('pdf', invoice)"
+    <div
+      v-if="invoice"
+      class="flex flex-col gap-6"
+    >
+      <!-- What Fakturify says -->
+      <div class="flex flex-col items-center gap-2 pt-2 text-center">
+        <IconTile
+          icon="i-lucide-receipt-text"
+          color="indigo"
+          size="lg"
+        />
+        <p class="mt-1 text-title-1 font-bold tabular-nums text-highlighted">
+          {{ formatMoney(invoice.total, invoice.currency) }}
+        </p>
+        <span class="w-28">
+          <StatePill
+            :icon="invoiceStatus(invoice.status).icon"
+            :label="invoiceStatus(invoice.status).label"
+            :color="invoiceStatus(invoice.status).pill"
           />
-        </div>
+        </span>
+      </div>
 
-        <!-- The Money line it covers -->
-        <section class="space-y-2">
-          <h3 class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-            Money line
-          </h3>
+      <ListSection v-if="facts.length || (invoice.pdf_available && connected)">
+        <ListRow
+          v-for="fact in facts"
+          :key="fact.label"
+          :title="fact.label"
+          :value="fact.value"
+          numeric
+        />
+        <ListRow
+          v-if="invoice.pdf_available && connected"
+          title="Open the PDF"
+          icon="i-lucide-file-text"
+          tint
+          @click="emit('pdf', invoice)"
+        />
+      </ListSection>
 
-          <div
-            v-if="invoice.money_entry"
-            class="flex items-center gap-3 rounded-lg bg-emerald-500/10 px-3 py-2"
+      <!-- The Money line it covers -->
+      <ListSection
+        header="Money Line"
+        :footer="!invoice.money_entry && can('member') && !loadingMatches && !matches.length
+          ? `No income line fits — none in ${invoice.currency} with the same amount or the client's name, from two weeks before the invoice to four months after.`
+          : undefined"
+      >
+        <template v-if="invoice.money_entry">
+          <ListRow
+            :to="moneyMonth(invoice.money_entry)"
+            :title="who(invoice.money_entry)"
+            :subtitle="`${longDate(invoice.money_entry.date)} · ${formatMoney(invoice.money_entry.amount, invoice.money_entry.currency)}`"
+            icon="i-lucide-link"
+            icon-color="green"
+          />
+          <ListRow
+            v-if="can('member')"
+            title="Unlink"
+            :disabled="saving === 'unlink'"
+            destructive
+            @click="link(null)"
+          />
+        </template>
+
+        <template v-else>
+          <p
+            v-if="!can('member')"
+            class="px-4 py-3 text-subhead text-muted"
           >
-            <UIcon
-              name="i-lucide-link"
-              class="size-4 shrink-0 text-emerald-500"
-            />
-            <NuxtLink
-              :to="moneyMonth(invoice.money_entry)"
-              class="min-w-0 flex-1 hover:underline"
-            >
-              <span class="block truncate text-sm text-highlighted">{{ who(invoice.money_entry) }}</span>
-              <span class="block text-xs tabular-nums text-muted">
-                {{ longDate(invoice.money_entry.date) }} · {{ formatMoney(invoice.money_entry.amount, invoice.money_entry.currency) }}
-              </span>
-            </NuxtLink>
-            <UButton
-              v-if="can('member')"
-              label="Unlink"
-              icon="i-lucide-unlink"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              :loading="saving === 'unlink'"
-              @click="link(null)"
-            />
+            Not linked to a Money line.
+          </p>
+          <div
+            v-else-if="loadingMatches"
+            class="space-y-3 p-4"
+          >
+            <USkeleton class="h-4 w-2/3" />
+            <USkeleton class="h-4 w-1/2" />
           </div>
-
+          <ListRow
+            v-else-if="!matches.length && invoice.issue_date"
+            :to="`/money?month=${invoice.issue_date.slice(0, 7)}`"
+            title="Open Money"
+            icon="i-lucide-banknote"
+            icon-color="green"
+          />
           <template v-else>
-            <p
-              v-if="!can('member')"
-              class="text-xs text-muted"
+            <ListRow
+              v-for="match in matches"
+              :key="match.entry.id"
+              :title="who(match.entry)"
+              icon="i-lucide-arrow-down-left"
+              icon-color="green"
             >
-              Not linked to a Money line.
-            </p>
-            <div
-              v-else-if="loadingMatches"
-              class="space-y-2"
-            >
-              <USkeleton class="h-10 w-full" />
-              <USkeleton class="h-10 w-full" />
-            </div>
-            <p
-              v-else-if="!matches.length"
-              class="text-xs text-muted"
-            >
-              No income line fits — none in {{ invoice.currency }} with the same amount or the
-              client's name, from two weeks before the invoice to four months after.
-              <NuxtLink
-                v-if="invoice.issue_date"
-                :to="`/money?month=${invoice.issue_date.slice(0, 7)}`"
-                class="text-primary hover:underline"
-              >Open Money</NuxtLink>
-            </p>
-            <ul
-              v-else
-              class="divide-y divide-default overflow-hidden rounded-lg ring-1 ring-default"
-            >
-              <li
-                v-for="match in matches"
-                :key="match.entry.id"
-                class="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2"
-              >
-                <span
-                  class="rounded-md bg-elevated px-1 py-1 text-center text-xs font-semibold tabular-nums text-highlighted"
-                  :title="longDate(match.entry.date) ?? undefined"
-                >{{ dayOf(match.entry.date) }}</span>
-                <span class="min-w-0">
-                  <span class="block truncate text-sm text-highlighted">{{ who(match.entry) }}</span>
-                  <span class="block truncate text-xs tabular-nums text-muted">
-                    {{ shortDate(match.entry.date) }} · {{ formatMoney(match.entry.amount, match.entry.currency) }}
-                  </span>
-                  <span class="mt-0.5 flex flex-wrap gap-1">
-                    <span
-                      v-for="reason in match.reasons"
-                      :key="reason"
-                      class="rounded bg-elevated px-1 text-[10px] text-muted"
-                    >{{ reason }}</span>
-                  </span>
+              <template #subtitle>
+                <span class="tabular-nums">{{ shortDate(match.entry.date) }} · {{ formatMoney(match.entry.amount, match.entry.currency) }}</span>
+                <span class="mt-1 flex flex-wrap gap-1">
+                  <span
+                    v-for="reason in match.reasons"
+                    :key="reason"
+                    class="rounded-full bg-elevated px-2 text-caption-2 text-muted"
+                  >{{ reason }}</span>
                 </span>
+              </template>
+              <template #trailing>
                 <UButton
                   label="Link"
-                  icon="i-lucide-link"
-                  size="xs"
+                  size="sm"
+                  variant="soft"
                   :loading="saving === match.entry.id"
                   :disabled="!!saving"
                   @click="link(match.entry.id)"
                 />
-              </li>
-            </ul>
+              </template>
+            </ListRow>
           </template>
-        </section>
-      </div>
-    </template>
-  </USlideover>
+        </template>
+      </ListSection>
+    </div>
+  </AppSheet>
 </template>

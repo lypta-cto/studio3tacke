@@ -6,23 +6,23 @@ const updated = '21 September 2026'
 </script>
 
 <template>
-  <article class="space-y-8">
-    <header class="space-y-2">
-      <h1 class="text-3xl font-semibold text-highlighted">
+  <article class="space-y-7 text-body leading-relaxed text-highlighted">
+    <header class="space-y-1">
+      <h1 class="text-large-title text-highlighted">
         Terms
       </h1>
-      <p class="text-dimmed">
+      <p class="text-subhead text-muted">
         Last updated {{ updated }}
       </p>
     </header>
 
-    <p class="text-lg text-toned">
+    <p class="text-title-3 leading-snug text-muted">
       Studio 3 tačke is a private tool for running the ceramics studio, used by
       invitation. These terms are short because the arrangement is simple.
     </p>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         Using it
       </h2>
       <p>
@@ -32,8 +32,8 @@ const updated = '21 September 2026'
       </p>
     </section>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         What you put in
       </h2>
       <p>
@@ -43,8 +43,8 @@ const updated = '21 September 2026'
       </p>
     </section>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         What we promise
       </h2>
       <p>
@@ -58,14 +58,14 @@ const updated = '21 September 2026'
       </p>
     </section>
 
-    <section class="space-y-3">
-      <h2 class="text-xl font-semibold text-highlighted">
+    <section class="space-y-2.5">
+      <h2 class="text-title-3 font-semibold text-highlighted">
         Asking
       </h2>
       <p>
         <a
           href="mailto:luka.savovic@lypta.ai"
-          class="text-primary hover:underline"
+          class="text-primary"
         >
           luka.savovic@lypta.ai</a>.
       </p>

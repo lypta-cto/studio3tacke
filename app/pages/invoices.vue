@@ -171,11 +171,22 @@ function clearFilters() {
 
 // --- The sheet -----------------------------------------------------------------------
 
-// Number · date · client · amount · status · linked · PDF. On a phone:
-// number · client (date and the link under it) · amount · status icon.
-const COLUMNS = 'grid items-center gap-x-2 sm:gap-x-3 '
-  + 'grid-cols-[3.75rem_minmax(0,1fr)_5.75rem_1.75rem] '
-  + 'sm:grid-cols-[5rem_3.75rem_minmax(0,1fr)_7.5rem_5.5rem_1.5rem_2rem]'
+// Number · date · client · amount · status · linked · PDF (sm and up; a phone gets rows)
+const COLUMNS = 'grid items-center gap-x-3 '
+  + 'grid-cols-[5rem_3.75rem_minmax(0,1fr)_7.5rem_5.5rem_1.5rem_2rem]'
+
+/** "No. 12 · 3 Dec · Linked" — the phone row's second line */
+function rowSubtitle(invoice: Invoice) {
+  return [
+    `No. ${invoice.number}`,
+    shortDate(invoice.issue_date),
+    invoice.money_entry_id ? 'Linked to Money' : null
+  ].filter(Boolean).join(' · ')
+}
+
+const syncedLine = computed(() =>
+  connected.value && status.value?.last_synced_at ? `Synced from Fakturify ${ago(status.value.last_synced_at)}` : undefined
+)
 
 const HEADERS = [
   { label: 'No.', align: 'center' as const },
@@ -239,84 +250,76 @@ function updated(invoice: Invoice) {
 <template>
   <AppPage
     title="Invoices"
-    :breadcrumb="[{ icon: 'i-lucide-house', to: '/' }, { label: 'Invoices' }]"
+    :description="syncedLine"
+    wide
   >
-    <template #actions>
-      <span
-        v-if="connected && status?.last_synced_at"
-        class="hidden text-xs text-muted sm:inline"
-        :title="new Date(status.last_synced_at).toLocaleString('en-GB')"
-      >Synced {{ ago(status.last_synced_at) }}</span>
+    <template
+      v-if="canSync"
+      #actions
+    >
       <UButton
-        v-if="canSync"
-        label="Sync from Fakturify"
         icon="i-lucide-refresh-cw"
-        size="sm"
+        color="primary"
+        variant="ghost"
+        class="p-1.5"
         :loading="syncing"
-        :ui="{ label: 'hidden sm:inline' }"
         aria-label="Sync from Fakturify"
+        title="Sync from Fakturify"
         @click="sync"
       />
     </template>
 
     <!-- Not connected: what it is and what the server needs -->
-    <section
+    <ListSection
       v-if="status && !status.configured"
-      class="app-card flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:px-5"
+      footer="Nothing is ever changed in Fakturify. The settings are secret and live on the server only — see docs/deploy.md."
     >
-      <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-elevated text-muted">
+      <div class="flex flex-col items-center gap-2 px-6 py-8 text-center">
         <UIcon
           name="i-lucide-plug-zap"
-          class="size-5"
+          class="size-11 text-dimmed"
         />
-      </span>
-      <div class="min-w-0 space-y-2 text-sm">
-        <p class="font-medium text-highlighted">
-          Connect Fakturify
+        <p class="text-headline text-highlighted">
+          Fakturify is not connected yet
         </p>
-        <p class="text-muted">
-          Milica's invoices live in Fakturify. Once the server knows her account, this page shows
-          every invoice she issued, keeps it in step with one tap, opens the PDF, and links each
-          invoice to the Money line it was paid with. Nothing is ever changed in Fakturify.
+        <p class="max-w-sm text-pretty text-subhead text-muted">
+          Once the server knows her account, every invoice she issues shows up here, with its PDF and the Money line it was paid with.
         </p>
-        <p class="text-muted">
-          The API needs these settings (secret, on the server only — see
-          <span class="font-mono text-xs">docs/deploy.md</span>):
-        </p>
-        <ul class="flex flex-wrap gap-1.5">
+        <ul
+          v-if="status.missing?.length"
+          class="mt-2 flex flex-wrap justify-center gap-1.5"
+        >
           <li
             v-for="name in status.missing"
             :key="name"
-            class="rounded-md bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-default"
+            class="rounded-full bg-elevated px-2.5 py-0.5 font-mono text-caption-1 text-muted"
           >
             {{ name }}
           </li>
         </ul>
+        <UButton
+          to="/money"
+          label="Open Money"
+          variant="soft"
+          class="mt-3"
+        />
       </div>
-    </section>
+    </ListSection>
 
     <!-- Connected, but Fakturify said no -->
-    <section
-      v-else-if="status?.configured && status.account_found === false"
-      class="app-card flex items-start gap-3 px-4 py-3 text-sm sm:px-5"
-    >
-      <UIcon
-        name="i-lucide-triangle-alert"
-        class="mt-0.5 size-4 shrink-0 text-warning"
+    <ListSection v-else-if="status?.configured && status.account_found === false">
+      <ListRow
+        title="Fakturify can't be read right now"
+        :subtitle="status.error ?? 'Her account was not found.'"
+        icon="i-lucide-triangle-alert"
+        icon-color="orange"
+        wrap
       />
-      <div class="min-w-0">
-        <p class="font-medium text-highlighted">
-          Fakturify can't be read right now
-        </p>
-        <p class="text-muted">
-          {{ status.error ?? 'Her account was not found.' }}
-        </p>
-      </div>
-    </section>
+    </ListSection>
 
     <div
       v-if="invoices.length || connected"
-      class="grid gap-2"
+      class="flex flex-col gap-4"
     >
       <!-- Filters -->
       <div class="flex flex-wrap items-center gap-2">
@@ -324,22 +327,22 @@ function updated(invoice: Invoice) {
           v-model="search"
           icon="i-lucide-search"
           placeholder="Search number, client or amount"
-          size="sm"
           class="w-full sm:w-64"
+          :ui="{ base: 'bg-default' }"
         />
         <USelect
           :model-value="yearFilter ?? 'all'"
           :items="yearItems"
-          size="sm"
           class="w-[calc(50%-0.25rem)] sm:w-32"
+          :ui="{ base: 'bg-default' }"
           aria-label="Year"
           @update:model-value="(value: string) => go({ year: value === 'all' ? undefined : value, month: undefined })"
         />
         <USelect
           :model-value="monthFilter ?? 'all'"
           :items="monthItems"
-          size="sm"
           class="w-[calc(50%-0.25rem)] sm:w-32"
+          :ui="{ base: 'bg-default' }"
           aria-label="Month"
           :disabled="!yearFilter"
           @update:model-value="(value: string) => go({ month: value === 'all' ? undefined : value })"
@@ -347,119 +350,150 @@ function updated(invoice: Invoice) {
         <USelect
           :model-value="statusFilter ?? 'all'"
           :items="statusItems"
-          size="sm"
           class="w-[calc(50%-0.25rem)] sm:w-36"
+          :ui="{ base: 'bg-default' }"
           aria-label="Status"
           @update:model-value="(value: string) => go({ status: value === 'all' ? undefined : value })"
         />
         <USelect
           :model-value="linkedFilter ?? 'all'"
           :items="linkedItems"
-          size="sm"
           class="w-[calc(50%-0.25rem)] sm:w-44"
+          :ui="{ base: 'bg-default' }"
           aria-label="Linked to Money"
           @update:model-value="(value: string) => go({ linked: value === 'all' ? undefined : value })"
         />
         <UButton
           v-if="filtering"
           label="Clear"
-          icon="i-lucide-x"
-          color="neutral"
+          color="primary"
           variant="ghost"
-          size="sm"
           @click="clearFilters"
         />
       </div>
 
-      <SheetCard
-        title="Invoices"
-        icon="i-lucide-receipt-text"
-        :count="visible.length"
-        :hint="totals || undefined"
-        :columns="COLUMNS"
-        :headers="HEADERS"
-        :loading="loading"
-        :is-empty="!visible.length"
-        :empty="emptyLine"
+      <!-- Phone: a row per invoice -->
+      <ListSection
+        class="sm:hidden"
+        :header="`Invoices · ${visible.length}`"
+        :footer="totals ? `Total ${totals}` : undefined"
       >
         <div
+          v-if="loading && !visible.length"
+          class="p-4"
+        >
+          <USkeleton class="h-4 w-2/3" />
+        </div>
+        <p
+          v-else-if="!visible.length"
+          class="px-4 py-3 text-subhead text-muted"
+        >
+          {{ emptyLine }}
+        </p>
+        <ListRow
           v-for="invoice in visible"
           :key="invoice.id"
-          class="cursor-pointer px-4 py-2 hover:bg-elevated/60 sm:px-5"
-          :class="COLUMNS"
-          role="button"
-          tabindex="0"
+          :title="invoice.client_name ?? '—'"
+          :subtitle="rowSubtitle(invoice)"
+          icon="i-lucide-receipt-text"
+          icon-color="indigo"
+          numeric
           @click="openInvoice(invoice)"
-          @keydown.enter="openInvoice(invoice)"
         >
-          <span
-            class="truncate rounded-md bg-elevated px-1 py-1 text-center text-xs font-semibold tabular-nums text-highlighted"
-            :title="`Invoice ${invoice.number}`"
-          >{{ invoice.number }}</span>
+          <template #value>
+            <span :class="invoice.status === 'cancelled' ? 'text-dimmed line-through' : 'text-highlighted'">{{ formatMoney(invoice.total, invoice.currency) }}</span>
+          </template>
+          <template #trailing>
+            <span class="w-7 shrink-0">
+              <StatePill
+                :icon="invoiceStatus(invoice.status).icon"
+                :color="invoiceStatus(invoice.status).pill"
+                :title="invoiceStatus(invoice.status).label"
+              />
+            </span>
+          </template>
+        </ListRow>
+      </ListSection>
 
-          <span
-            class="hidden text-center text-xs tabular-nums text-muted sm:block"
-            :title="longDate(invoice.issue_date) ?? undefined"
-          >{{ shortDate(invoice.issue_date) ?? '—' }}</span>
-
-          <span class="min-w-0">
+      <!-- sm and up: the table -->
+      <div class="hidden sm:block">
+        <SheetCard
+          title="Invoices"
+          :count="visible.length"
+          :hint="totals || undefined"
+          :columns="COLUMNS"
+          :headers="HEADERS"
+          :loading="loading"
+          :is-empty="!visible.length"
+          :empty="emptyLine"
+        >
+          <div
+            v-for="invoice in visible"
+            :key="invoice.id"
+            class="s3t-pressable cursor-pointer px-4 py-2"
+            :class="COLUMNS"
+            role="button"
+            tabindex="0"
+            @click="openInvoice(invoice)"
+            @keydown.enter="openInvoice(invoice)"
+          >
             <span
-              class="block truncate text-sm"
+              class="truncate text-center text-subhead font-medium tabular-nums text-highlighted"
+              :title="`Invoice ${invoice.number}`"
+            >{{ invoice.number }}</span>
+
+            <span
+              class="text-center text-subhead tabular-nums text-muted"
+              :title="longDate(invoice.issue_date) ?? undefined"
+            >{{ shortDate(invoice.issue_date) ?? '—' }}</span>
+
+            <span
+              class="truncate text-body"
               :class="invoice.client_name ? 'text-highlighted' : 'text-muted'"
             >{{ invoice.client_name ?? '—' }}</span>
-            <!-- Phone: the date and the link fold under the client -->
-            <span class="flex min-w-0 items-center gap-1 text-xs text-dimmed sm:hidden">
-              <span class="tabular-nums">{{ shortDate(invoice.issue_date) ?? '—' }}</span>
+
+            <span
+              class="truncate text-right text-body font-medium tabular-nums"
+              :class="invoice.status === 'cancelled' ? 'text-dimmed line-through' : 'text-highlighted'"
+            >{{ formatMoney(invoice.total, invoice.currency) }}</span>
+
+            <StatePill
+              :icon="invoiceStatus(invoice.status).icon"
+              :label="invoiceStatus(invoice.status).label"
+              :color="invoiceStatus(invoice.status).pill"
+              :title="`${invoiceStatus(invoice.status).label}${invoice.paid_date ? ` on ${longDate(invoice.paid_date)}` : ''}`"
+            />
+
+            <span class="flex justify-center">
               <UIcon
                 v-if="invoice.money_entry_id"
                 name="i-lucide-link"
-                class="size-3 shrink-0 text-emerald-500"
+                class="size-4 text-money-in"
+                :title="linkTitle(invoice)"
+              />
+              <span
+                v-else
+                class="text-subhead text-dimmed"
+                :title="linkTitle(invoice)"
+              >—</span>
+            </span>
+
+            <span class="flex justify-center">
+              <UButton
+                v-if="invoice.pdf_available && connected"
+                icon="i-lucide-file-text"
+                color="primary"
+                variant="ghost"
+                size="xs"
+                :loading="opening === invoice.id"
+                :aria-label="`Open the PDF of ${invoice.number}`"
+                title="Open the PDF"
+                @click.stop="openPdf(invoice)"
               />
             </span>
-          </span>
-
-          <span
-            class="truncate text-right text-sm font-medium tabular-nums"
-            :class="invoice.status === 'cancelled' ? 'text-dimmed line-through' : 'text-default'"
-          >{{ formatMoney(invoice.total, invoice.currency) }}</span>
-
-          <StatePill
-            :icon="invoiceStatus(invoice.status).icon"
-            :label="invoiceStatus(invoice.status).label"
-            :color="invoiceStatus(invoice.status).pill"
-            :title="`${invoiceStatus(invoice.status).label}${invoice.paid_date ? ` on ${longDate(invoice.paid_date)}` : ''}`"
-            compact
-          />
-
-          <span class="hidden justify-center sm:flex">
-            <UIcon
-              v-if="invoice.money_entry_id"
-              name="i-lucide-link"
-              class="size-4 text-emerald-500"
-              :title="linkTitle(invoice)"
-            />
-            <span
-              v-else
-              class="text-xs text-dimmed"
-              :title="linkTitle(invoice)"
-            >—</span>
-          </span>
-
-          <span class="hidden justify-center sm:flex">
-            <UButton
-              v-if="invoice.pdf_available && connected"
-              icon="i-lucide-file-text"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              :loading="opening === invoice.id"
-              :aria-label="`Open the PDF of ${invoice.number}`"
-              title="Open the PDF"
-              @click.stop="openPdf(invoice)"
-            />
-          </span>
-        </div>
-      </SheetCard>
+          </div>
+        </SheetCard>
+      </div>
     </div>
 
     <InvoicesLinkPanel

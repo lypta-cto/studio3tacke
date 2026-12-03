@@ -78,19 +78,44 @@ const visible = computed(() => {
 
 const regulars = computed(() => people.value.filter(p => p.stats.regular).length)
 
-// Name · visits · last visit · next · regular. On a phone: name (last visit
-// under it) · visits · regular icon.
-const COLUMNS = 'grid items-center gap-x-3 '
-  + 'grid-cols-[minmax(0,1fr)_3.25rem_1.75rem] '
-  + 'sm:grid-cols-[minmax(0,1fr)_3.75rem_6.5rem_6.5rem_4.5rem]'
+/** All / Regulars — the filter under the search field */
+const filter = computed<'all' | 'regulars'>({
+  get: () => (onlyRegulars.value ? 'regulars' : 'all'),
+  set: value => go({ regulars: value === 'regulars' ? '1' : undefined })
+})
 
-const HEADERS = [
-  { label: 'Who' },
-  { label: 'Visits', align: 'center' as const },
-  { label: 'Last visit', align: 'right' as const },
-  { label: 'Next', align: 'right' as const },
-  { label: '', align: 'center' as const }
-]
+/** Sort and archived, in the nav bar's menu (as iOS Mail / Files do) */
+const viewMenu = computed(() => [
+  SORTS.map(option => ({
+    label: option.label,
+    type: 'checkbox' as const,
+    checked: sort.value === option.value,
+    onUpdateChecked: () => go({ sort: option.value === 'last_visit' ? undefined : option.value })
+  })),
+  [{
+    label: 'Show Archived',
+    icon: 'i-lucide-archive',
+    type: 'checkbox' as const,
+    checked: showArchived.value,
+    onUpdateChecked: (value: boolean) => go({ archived: value ? '1' : undefined })
+  }]
+])
+
+/** "JB" for Jovana Bokić — the monogram */
+function initialsOf(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('')
+}
+
+/** "5 visits · last 3 Dec · next Sat 6 Dec" */
+function factsOf(p: Participant) {
+  const visits = p.stats.visits ? `${p.stats.visits} ${p.stats.visits === 1 ? 'visit' : 'visits'}` : null
+  const last = lastVisit(p)
+  return [
+    visits,
+    last ? `last ${last}` : 'not yet came',
+    p.stats.next_session ? `next ${shortDate(dayOfIso(p.stats.next_session))}` : null
+  ].filter(Boolean).join(' · ')
+}
 
 function lastVisit(p: Participant) {
   const last = p.stats.last_visit
@@ -124,126 +149,117 @@ const emptyLine = computed(() => {
 </script>
 
 <template>
-  <AppPage
-    title="Participants"
-    :breadcrumb="[{ icon: 'i-lucide-house', to: '/' }, { label: 'Studio' }, { label: 'Participants' }]"
-  >
-    <template
-      v-if="can('member')"
-      #actions
-    >
-      <UButton
-        icon="i-lucide-user-plus"
-        label="New"
-        @click="formOpen = true"
-      />
+  <AppPage title="People">
+    <template #actions>
+      <UDropdownMenu
+        :items="viewMenu"
+        :content="{ align: 'end', sideOffset: 8 }"
+      >
+        <UButton
+          icon="i-lucide-arrow-down-up"
+          color="primary"
+          variant="ghost"
+          square
+          aria-label="Sort and show archived"
+        />
+      </UDropdownMenu>
     </template>
 
-    <!-- Search and sort — sticky, so they never scroll away -->
-    <div class="sticky -top-4 z-20 -mx-4 -mt-2 flex flex-wrap items-center gap-2 bg-(--app-canvas) px-4 py-2 sm:-top-6 sm:-mx-6 sm:px-6">
-      <UInput
-        v-model="search"
-        icon="i-lucide-search"
-        placeholder="Name, phone, Instagram or tag"
-        size="sm"
-        class="w-full sm:w-72"
-      />
-      <USelect
-        :model-value="sort"
-        :items="SORTS"
-        size="sm"
-        class="min-w-0 flex-1 sm:w-40 sm:flex-none"
-        aria-label="Sort"
-        @update:model-value="(value: string) => go({ sort: value === 'last_visit' ? undefined : value })"
-      />
-      <UButton
-        :label="`Regulars${regulars ? ` (${regulars})` : ''}`"
-        icon="i-lucide-star"
-        size="sm"
-        :color="onlyRegulars ? 'primary' : 'neutral'"
-        :variant="onlyRegulars ? 'soft' : 'ghost'"
-        @click="go({ regulars: onlyRegulars ? undefined : '1' })"
-      />
-      <UButton
-        label="Archived"
-        icon="i-lucide-archive"
-        size="sm"
-        :color="showArchived ? 'primary' : 'neutral'"
-        :variant="showArchived ? 'soft' : 'ghost'"
-        @click="go({ archived: showArchived ? undefined : '1' })"
-      />
-    </div>
+    <!-- Search, then All / Regulars -->
+    <template #header>
+      <div class="flex flex-col gap-3">
+        <UInput
+          v-model="search"
+          icon="i-lucide-search"
+          placeholder="Name, phone, Instagram or tag"
+          class="w-full"
+          type="search"
+          enterkeyhint="search"
+          aria-label="Search people"
+        />
+        <SegmentedControl
+          v-model="filter"
+          label="Who"
+          :items="[{ label: 'All', value: 'all' }, { label: regulars ? `Regulars (${regulars})` : 'Regulars', value: 'regulars' }]"
+        />
+      </div>
+    </template>
 
-    <SheetCard
-      title="People"
-      icon="i-lucide-users"
-      :count="visible.length"
-      :hint="visible.length === people.length ? undefined : `of ${people.length}`"
-      :columns="COLUMNS"
-      :headers="HEADERS"
-      :loading="loading"
-      :is-empty="!visible.length"
-      :empty="emptyLine"
+    <ListSection v-if="can('member')">
+      <ListRow
+        title="Add Participant"
+        icon="i-lucide-user-plus"
+        tint
+        @click="formOpen = true"
+      />
+    </ListSection>
+
+    <ListSection
+      :footer="showArchived ? 'Archived people are shown, crossed out.' : undefined"
     >
-      <NuxtLink
-        v-for="person in visible"
-        :key="person.id"
-        :to="`/studio/participants/${person.id}`"
-        class="px-4 py-2 hover:bg-elevated/60 sm:px-5"
-        :class="COLUMNS"
+      <template #header>
+        {{ visible.length === people.length ? `${people.length} ${people.length === 1 ? 'person' : 'people'}` : `${visible.length} of ${people.length}` }}
+        · {{ SORTS.find(s => s.value === sort)?.label }}
+      </template>
+
+      <div
+        v-if="loading && !people.length"
+        class="px-4 py-3.5"
       >
-        <span class="min-w-0">
+        <USkeleton class="h-4 w-1/2" />
+      </div>
+
+      <EmptyState
+        v-else-if="!visible.length"
+        compact
+        :icon="people.length ? 'i-lucide-search-x' : 'i-lucide-users'"
+        :title="emptyLine"
+      />
+
+      <template v-else>
+        <ListRow
+          v-for="person in visible"
+          :key="person.id"
+          :to="`/studio/participants/${person.id}`"
+        >
+          <template #leading>
+            <span
+              class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white lg:size-8"
+              :class="person.archived ? 'opacity-50' : ''"
+              aria-hidden="true"
+            >{{ initialsOf(person.name) }}</span>
+          </template>
+
           <span
-            class="block truncate text-sm"
+            class="block truncate text-body"
             :class="person.archived ? 'text-muted line-through decoration-dimmed' : 'text-highlighted'"
           >{{ person.name }}</span>
-          <span class="flex min-w-0 items-center gap-1 truncate text-xs text-dimmed">
+          <span
+            class="mt-0.5 block truncate text-subhead tabular-nums text-muted"
+            :title="lastVisitTitle(person)"
+          >{{ factsOf(person) }}</span>
+
+          <template #trailing>
             <span
-              v-for="tag in person.tags.slice(0, 3)"
-              :key="tag"
-              class="shrink-0 rounded bg-elevated px-1 text-[10px] text-muted"
-            >{{ tag }}</span>
-            <span class="truncate sm:hidden">{{ lastVisit(person) ? `last ${lastVisit(person)}` : 'not yet came' }}</span>
-            <span class="hidden truncate sm:inline">{{ person.stats.programs.join(', ') }}</span>
-          </span>
-        </span>
-
-        <span
-          class="rounded-md px-1 py-1 text-center text-xs font-semibold tabular-nums"
-          :class="person.stats.visits ? 'bg-elevated text-highlighted' : 'ring-1 ring-default text-dimmed'"
-          :title="`${person.stats.visits} ${person.stats.visits === 1 ? 'visit' : 'visits'}${person.stats.no_shows ? `, ${person.stats.no_shows} no-show` : ''}`"
-        >{{ person.stats.visits }}</span>
-
-        <span
-          class="hidden truncate text-right text-xs tabular-nums sm:block"
-          :class="lastVisit(person) ? 'text-default' : 'text-dimmed'"
-          :title="lastVisitTitle(person)"
-        >{{ lastVisit(person) ?? '—' }}</span>
-
-        <span
-          class="hidden truncate text-right text-xs tabular-nums sm:block"
-          :class="person.stats.next_session ? 'text-primary' : 'text-dimmed'"
-        >{{ person.stats.next_session ? shortDate(dayOfIso(person.stats.next_session)) : '—' }}</span>
-
-        <StatePill
-          v-if="person.stats.regular"
-          icon="i-lucide-star"
-          label="Regular"
-          tone="done"
-          :title="`${person.stats.visits} visits — a regular`"
-          compact
-        />
-        <StatePill
-          v-else-if="person.stats.no_shows"
-          icon="i-lucide-user-x"
-          :label="person.stats.no_shows"
-          tone="attention"
-          :title="`${person.stats.no_shows} no-show`"
-          compact
-        />
-        <span v-else />
-      </NuxtLink>
-    </SheetCard>
+              v-if="person.stats.regular"
+              class="shrink-0 rounded-full bg-primary/12 px-2 py-0.5 text-caption-1 font-semibold text-primary"
+              :title="`${person.stats.visits} visits — a regular`"
+            >Regular</span>
+            <span
+              v-else-if="person.stats.no_shows"
+              class="flex shrink-0 items-center gap-1 rounded-full bg-sys-orange/16 px-2 py-0.5 text-caption-1 font-semibold text-warning"
+              :title="`${person.stats.no_shows} no-show`"
+            >
+              <UIcon
+                name="i-lucide-user-x"
+                class="size-3.5"
+              />
+              {{ person.stats.no_shows }}
+            </span>
+          </template>
+        </ListRow>
+      </template>
+    </ListSection>
 
     <StudioParticipantForm
       v-model:open="formOpen"

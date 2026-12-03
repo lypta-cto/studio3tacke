@@ -15,21 +15,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{ category: [string] }>()
 
-// Category · bar · amount · share. On a phone the bar sits under the name.
-const COLUMNS = 'grid items-center gap-x-3 '
-  + 'grid-cols-[minmax(0,1fr)_6.5rem_2.5rem] '
-  + 'sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_7.5rem_3rem]'
-
-const HEADERS = [
-  { label: 'Category' },
-  { label: '' },
-  { label: 'Amount', align: 'right' as const },
-  { label: 'Share', align: 'right' as const }
-]
-
-const GROUPS: { direction: Direction, title: string, icon: string, bar: string }[] = [
-  { direction: 'income', title: 'Income by category', icon: 'i-lucide-arrow-down-left', bar: 'bg-emerald-500/70' },
-  { direction: 'expense', title: 'Expenses by category', icon: 'i-lucide-arrow-up-right', bar: 'bg-red-400/70' }
+const GROUPS: { direction: Direction, title: string, bar: string, tile: 'green' | 'red', empty: string }[] = [
+  { direction: 'income', title: 'Income by Category', bar: 'bg-sys-green', tile: 'green', empty: 'No income this month.' },
+  { direction: 'expense', title: 'Expenses by Category', bar: 'bg-sys-red', tile: 'red', empty: 'No expenses this month.' }
 ]
 
 function rowsOf(direction: Direction): CategoryMonth[] {
@@ -47,56 +35,60 @@ function hintOf(direction: Direction) {
 </script>
 
 <template>
-  <div class="grid gap-4 xl:grid-cols-2">
-    <SheetCard
+  <div class="grid gap-7 xl:grid-cols-2 xl:gap-6">
+    <ListSection
       v-for="group in GROUPS"
       :key="group.direction"
-      :title="group.title"
-      :icon="group.icon"
-      :hint="hintOf(group.direction)"
-      :columns="COLUMNS"
-      :headers="HEADERS"
-      :loading="loading"
-      :is-empty="!rowsOf(group.direction).length"
-      :empty="group.direction === 'income' ? 'No income this month.' : 'No expenses this month.'"
+      :header="group.title"
+      footer="Tap a category to see only its lines."
     >
-      <button
+      <template
+        v-if="hintOf(group.direction)"
+        #actions
+      >
+        <span class="text-footnote tabular-nums text-muted">{{ hintOf(group.direction) }}</span>
+      </template>
+
+      <div
+        v-if="loading && !rowsOf(group.direction).length"
+        class="p-4"
+      >
+        <USkeleton class="h-4 w-1/2" />
+      </div>
+      <p
+        v-else-if="!rowsOf(group.direction).length"
+        class="px-4 py-3 text-subhead text-muted"
+      >
+        {{ group.empty }}
+      </p>
+
+      <ListRow
         v-for="row in rowsOf(group.direction)"
         :key="`${row.category_id}-${row.currency}`"
-        type="button"
-        class="w-full px-4 py-2 text-left hover:bg-elevated/60 sm:px-5"
-        :class="[COLUMNS, active === row.category_id ? 'bg-elevated/60' : '']"
-        :title="`${row.count} ${row.count === 1 ? 'line' : 'lines'} — show only these`"
+        :icon="row.icon ?? 'i-lucide-tag'"
+        :icon-color="row.color ? tileColorOf(row.color) : group.tile"
+        :selected="active === row.category_id"
+        numeric
         @click="emit('category', row.category_id)"
       >
-        <span class="min-w-0">
-          <span class="flex min-w-0 items-center gap-2">
-            <UIcon
-              :name="row.icon ?? 'i-lucide-tag'"
-              class="size-4 shrink-0 text-muted"
-            />
-            <span class="truncate text-sm text-highlighted">{{ row.name }}</span>
-            <span class="shrink-0 text-[11px] tabular-nums text-dimmed">{{ row.count }}</span>
-          </span>
-          <!-- Phone: the bar under the name -->
-          <span class="mt-1 block h-1.5 overflow-hidden rounded-full bg-elevated sm:hidden">
-            <span
-              class="block h-full rounded-full"
-              :class="group.bar"
-              :style="{ width: `${Math.max(2, row.share * 100)}%` }"
-            />
-          </span>
+        <span class="flex min-w-0 items-baseline gap-2">
+          <span class="truncate text-body text-highlighted">{{ row.name }}</span>
+          <span class="shrink-0 text-footnote tabular-nums text-muted">{{ row.count }}</span>
         </span>
-        <span class="hidden h-2 overflow-hidden rounded-full bg-elevated sm:block">
+        <!-- The share as a thin capsule -->
+        <span class="mt-1.5 block h-1 overflow-hidden rounded-full bg-elevated">
           <span
             class="block h-full rounded-full"
             :class="group.bar"
             :style="{ width: `${Math.max(2, row.share * 100)}%` }"
           />
         </span>
-        <span class="truncate text-right text-sm tabular-nums text-default">{{ formatMoney(row.amount, row.currency) }}</span>
-        <span class="text-right text-xs tabular-nums text-muted">{{ formatShare(row.share) }}</span>
-      </button>
-    </SheetCard>
+
+        <template #value>
+          <span class="text-highlighted">{{ formatMoney(row.amount, row.currency) }}</span>
+          <span class="block text-footnote text-muted">{{ formatShare(row.share) }}</span>
+        </template>
+      </ListRow>
+    </ListSection>
   </div>
 </template>

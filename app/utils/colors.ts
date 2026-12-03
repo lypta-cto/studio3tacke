@@ -47,10 +47,11 @@ export const ICON_TILE_TEXT: Record<IconTileColor, string> = {
  * nearest system colour, so data-driven colours sit in the same family.
  */
 export function tileColorOf(name: string | null | undefined): IconTileColor {
+  // Same mapping as useStudio's PROGRAM_COLORS, so a program wears one colour everywhere
   const map: Record<string, IconTileColor> = {
-    red: 'red', rose: 'pink', pink: 'pink', fuchsia: 'purple', purple: 'purple', violet: 'indigo',
-    indigo: 'indigo', blue: 'blue', sky: 'cyan', cyan: 'cyan', teal: 'teal', emerald: 'green',
-    green: 'green', lime: 'green', yellow: 'yellow', amber: 'orange', orange: 'orange',
+    red: 'red', rose: 'red', pink: 'pink', fuchsia: 'purple', purple: 'purple', violet: 'purple',
+    indigo: 'indigo', blue: 'blue', sky: 'cyan', cyan: 'cyan', teal: 'teal', emerald: 'mint',
+    green: 'green', lime: 'green', yellow: 'yellow', amber: 'yellow', orange: 'orange',
     stone: 'brown', brown: 'brown', gray: 'gray', neutral: 'gray', slate: 'gray', zinc: 'gray'
   }
   return map[name ?? ''] ?? 'gray'

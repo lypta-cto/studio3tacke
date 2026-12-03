@@ -14,9 +14,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{ month: [string] }>()
 
+// Month · bars · in · out · net; the bars drop out on a phone
 const COLUMNS = 'grid items-center gap-x-3 '
-  + 'grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] '
-  + 'sm:grid-cols-[4rem_minmax(0,1fr)_8rem_8rem_8rem]'
+  + 'grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] '
+  + 'sm:grid-cols-[3.5rem_minmax(0,1fr)_8rem_8rem_8rem]'
 
 const HEADERS = [
   { label: 'Month' },
@@ -46,12 +47,11 @@ const current = thisMonth()
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <div class="grid gap-7">
     <SheetCard
       v-for="currency in currencies"
       :key="currency"
       :title="`${year?.year ?? ''} in ${currency}`"
-      icon="i-lucide-calendar-range"
       :columns="COLUMNS"
       :headers="HEADERS"
       :loading="loading"
@@ -61,53 +61,57 @@ const current = thisMonth()
         v-for="month in year?.months ?? []"
         :key="month.month"
         type="button"
-        class="w-full px-4 py-1.5 text-left hover:bg-elevated/60 sm:px-5"
+        class="s3t-pressable w-full px-4 py-2.5 text-left lg:py-2"
         :class="COLUMNS"
         :title="`Open ${monthLabel(month.month)}`"
         @click="emit('month', month.month)"
       >
         <span
-          class="rounded-md px-1 py-0.5 text-center text-xs font-semibold"
-          :class="month.month === current ? 'bg-primary/15 text-primary' : 'bg-elevated text-highlighted'"
+          class="text-body"
+          :class="month.month === current ? 'font-semibold text-primary' : 'text-highlighted'"
         >{{ monthLabel(month.month, 'short') }}</span>
 
-        <span class="hidden flex-col gap-0.5 sm:flex">
+        <span class="hidden flex-col gap-1 sm:flex">
           <template v-if="flowOf(month.totals, currency)">
-            <span
-              class="block h-1.5 rounded-full bg-emerald-500/70"
-              :style="{ width: `${(flowOf(month.totals, currency)!.income / maxOf(currency)) * 100}%` }"
-            />
-            <span
-              class="block h-1.5 rounded-full bg-red-400/70"
-              :style="{ width: `${(flowOf(month.totals, currency)!.expense / maxOf(currency)) * 100}%` }"
-            />
+            <span class="block h-1 overflow-hidden rounded-full bg-elevated">
+              <span
+                class="block h-full rounded-full bg-sys-green"
+                :style="{ width: `${(flowOf(month.totals, currency)!.income / maxOf(currency)) * 100}%` }"
+              />
+            </span>
+            <span class="block h-1 overflow-hidden rounded-full bg-elevated">
+              <span
+                class="block h-full rounded-full bg-sys-red"
+                :style="{ width: `${(flowOf(month.totals, currency)!.expense / maxOf(currency)) * 100}%` }"
+              />
+            </span>
           </template>
         </span>
         <template v-if="flowOf(month.totals, currency)">
-          <span class="truncate text-right text-xs tabular-nums text-emerald-600 sm:text-sm dark:text-emerald-400">{{ formatNumber(flowOf(month.totals, currency)!.income) }}</span>
-          <span class="truncate text-right text-xs tabular-nums text-red-500 sm:text-sm dark:text-red-400">{{ formatNumber(flowOf(month.totals, currency)!.expense) }}</span>
+          <span class="truncate text-right text-subhead tabular-nums text-money-in">{{ formatNumber(flowOf(month.totals, currency)!.income) }}</span>
+          <span class="truncate text-right text-subhead tabular-nums text-money-out">{{ formatNumber(flowOf(month.totals, currency)!.expense) }}</span>
           <span
-            class="truncate text-right text-xs font-medium tabular-nums sm:text-sm"
-            :class="flowOf(month.totals, currency)!.net < 0 ? 'text-red-500 dark:text-red-400' : 'text-highlighted'"
+            class="truncate text-right text-subhead font-medium tabular-nums"
+            :class="flowOf(month.totals, currency)!.net < 0 ? 'text-money-out' : 'text-highlighted'"
           >{{ formatSigned(flowOf(month.totals, currency)!.net) }}</span>
         </template>
         <template v-else>
-          <span class="text-right text-xs text-dimmed">—</span>
-          <span class="text-right text-xs text-dimmed">—</span>
-          <span class="text-right text-xs text-dimmed">—</span>
+          <span class="text-right text-subhead text-dimmed">—</span>
+          <span class="text-right text-subhead text-dimmed">—</span>
+          <span class="text-right text-subhead text-dimmed">—</span>
         </template>
       </button>
 
       <div
         v-if="year && flowOf(year.totals, currency)"
-        class="bg-elevated/40 px-4 py-2 sm:px-5"
+        class="px-4 py-3"
         :class="COLUMNS"
       >
-        <span class="text-xs font-semibold uppercase tracking-wide text-dimmed">Year</span>
+        <span class="text-headline text-highlighted">Year</span>
         <span class="hidden sm:block" />
-        <span class="truncate text-right text-xs font-semibold tabular-nums text-emerald-600 sm:text-sm dark:text-emerald-400">{{ formatNumber(flowOf(year.totals, currency)!.income) }}</span>
-        <span class="truncate text-right text-xs font-semibold tabular-nums text-red-500 sm:text-sm dark:text-red-400">{{ formatNumber(flowOf(year.totals, currency)!.expense) }}</span>
-        <span class="truncate text-right text-xs font-semibold tabular-nums text-highlighted sm:text-sm">{{ formatSigned(flowOf(year.totals, currency)!.net) }}</span>
+        <span class="truncate text-right text-headline tabular-nums text-money-in">{{ formatNumber(flowOf(year.totals, currency)!.income) }}</span>
+        <span class="truncate text-right text-headline tabular-nums text-money-out">{{ formatNumber(flowOf(year.totals, currency)!.expense) }}</span>
+        <span class="truncate text-right text-headline tabular-nums text-highlighted">{{ formatSigned(flowOf(year.totals, currency)!.net) }}</span>
       </div>
     </SheetCard>
   </div>

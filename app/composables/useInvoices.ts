@@ -81,10 +81,10 @@ export interface InvoiceQuery {
 
 /** How each Fakturify status reads: one icon and one colour per answer (docs/style.md) */
 export const INVOICE_STATUSES: Record<string, { label: string, icon: string, pill: string }> = {
-  paid: { label: 'Paid', icon: 'i-lucide-check', pill: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' },
-  sent: { label: 'Sent', icon: 'i-lucide-send', pill: 'bg-amber-400/15 text-warning' },
-  draft: { label: 'Draft', icon: 'i-lucide-pencil-line', pill: 'ring-1 ring-default text-dimmed' },
-  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'bg-elevated text-dimmed line-through' }
+  paid: { label: 'Paid', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in' },
+  sent: { label: 'Sent', icon: 'i-lucide-send', pill: 'bg-sys-orange/16 text-warning' },
+  draft: { label: 'Draft', icon: 'i-lucide-pencil-line', pill: 'ring-1 ring-inset ring-default text-muted' },
+  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'bg-elevated text-muted line-through' }
 }
 
 export function invoiceStatus(status: string | null) {
