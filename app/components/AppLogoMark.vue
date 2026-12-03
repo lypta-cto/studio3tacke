@@ -1,38 +1,21 @@
 <script setup lang="ts">
 /**
- * The brand mark: three dots — "3 tačke".
+ * The studio's logo: "tri tačke" in script over three overlapping circles on
+ * olive (`public/logo.png`, from Milica, 2026-12-03). It is a full square
+ * tile: callers set the size (`size-8`, `size-20`, …) and it rounds itself
+ * like an app icon (22 % corners), so it needs no coloured tile behind it.
  *
- * Inline SVG painted with `currentColor`, so `text-primary`, `text-white` or any
- * other colour on the parent tints it, and one mark serves the light theme, the
- * dark theme and the coloured panels. The dots are slightly uneven on purpose,
- * like three drops of slip on a wheel.
- *
- * Callers set the size (`size-7`, `size-10`, …). A real logo from the studio
- * replaces this file and `public/favicon.svg`.
+ * The source is 150 px; a larger original should replace `public/logo.png`
+ * and the icons made from it (favicon-32, apple-touch-icon, icon-192/512).
  */
 </script>
 
 <template>
-  <svg
-    viewBox="0 0 48 48"
-    fill="currentColor"
-    role="img"
+  <img
+    src="/logo.png"
+    alt=""
     aria-hidden="true"
+    draggable="false"
+    class="shrink-0 rounded-[22%] object-cover select-none"
   >
-    <circle
-      cx="9"
-      cy="27"
-      r="6.5"
-    />
-    <circle
-      cx="24"
-      cy="21"
-      r="7.5"
-    />
-    <circle
-      cx="39"
-      cy="27"
-      r="6.5"
-    />
-  </svg>
 </template>

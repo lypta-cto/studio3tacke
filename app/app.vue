@@ -29,7 +29,7 @@ useHead({
       v-else
       class="flex min-h-svh items-center justify-center bg-grouped"
     >
-      <AppLogoMark class="size-10 animate-pulse text-primary" />
+      <AppLogoMark class="size-12 animate-pulse" />
     </div>
   </UApp>
 </template>

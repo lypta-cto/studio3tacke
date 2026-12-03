@@ -9,7 +9,7 @@ const { name } = useWorkspace()
 </script>
 
 <template>
-  <!-- The mark on its tint tile heads the sidebar; collapsed, it sits on the rail's centre line.
+  <!-- The logo heads the sidebar; collapsed, it sits on the rail's centre line.
        The studio's name is never cut to an ellipsis on one line: it wraps
        onto a second (14px, tight) when it doesn't fit, as a macOS sidebar
        title does -->
@@ -19,9 +19,7 @@ const { name } = useWorkspace()
     :class="collapsed && 'justify-center px-0!'"
     :aria-label="name || 'Home'"
   >
-    <span class="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-primary text-white">
-      <AppLogoMark class="size-5" />
-    </span>
+    <AppLogoMark class="size-8" />
 
     <span
       v-if="!collapsed"

@@ -79,10 +79,8 @@ async function onSubmit() {
 
 <template>
   <div class="flex flex-col items-center text-center">
-    <!-- The mark on its tile, like an app icon -->
-    <span class="flex size-20 items-center justify-center rounded-[22px] bg-primary text-white shadow-[0_8px_24px_-8px_color-mix(in_oklab,var(--s3t-tint)_60%,transparent)]">
-      <AppLogoMark class="size-14" />
-    </span>
+    <!-- The logo, like an app icon -->
+    <AppLogoMark class="size-20 shadow-[0_8px_24px_-8px_rgb(0_0_0/35%)]" />
 
     <h1 class="mt-6 text-title-1 font-bold text-highlighted">
       {{ appName }}

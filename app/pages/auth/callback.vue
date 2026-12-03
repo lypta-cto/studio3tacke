@@ -16,6 +16,6 @@ onMounted(async () => {
 
 <template>
   <div class="flex min-h-[60svh] items-center justify-center">
-    <AppLogoMark class="size-10 animate-pulse text-primary" />
+    <AppLogoMark class="size-12 animate-pulse" />
   </div>
 </template>
