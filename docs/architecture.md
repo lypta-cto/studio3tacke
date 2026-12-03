@@ -51,6 +51,6 @@ as a replay, and the session is killed.
    `alembic revision --autogenerate`, review, `alembic upgrade head`.
 2. Frontend: a composable per domain (`useX.ts`) that talks to `useApi()`, a
    page under `app/pages/`, one line in `useNavigation.ts`.
-3. Lists follow `docs/style.md` — `SheetCard`, one grid template, badges and
-   pills, icons over words.
+3. Screens follow `docs/style.md` (Apple's HIG) — `AppPage`, inset grouped
+   `ListSection`s of `ListRow`s, forms in sheets, the one "+".
 4. A line in `docs/changelog.md`.

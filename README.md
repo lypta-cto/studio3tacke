@@ -28,13 +28,18 @@ Checks before anything is pushed: `npm run lint`, `npm run typecheck`,
 
 ## What's in the shell
 
-- **Collapsible sidebar** — resizable, collapses to an icon rail, slideover
-  below `lg`; state persists.
-- **Top bar** — breadcrumb, ⌘K search, notifications bell, light/dark toggle,
-  user menu.
-- **Live theming** — Settings → Appearance changes primary colour, neutral
-  colour, font and corner radius for the whole app, instantly and persisted.
-- **Rebrandable at runtime** — Settings → Workspace renames the app everywhere
+Apple's Human Interface Guidelines are the design guide (`docs/style.md`).
+
+- **Mac / iPad landscape** — a macOS sidebar (translucent, Studio / Economy
+  sections that fold, the current page on an accent pill), collapses to an
+  icon rail; ⌘K search.
+- **Phone** — a tab bar (Home · Sessions · People · Money · More), large
+  titles that collapse into the navigation bar, forms in bottom sheets.
+  Add it to the Home Screen: it runs standalone with its own icon.
+- **The one "+"** — in every navigation bar: *what happened?* Payment in ·
+  Expense · Transfer · Session · Voucher.
+- **Light and dark** — Settings → Appearance (Automatic / Light / Dark).
+- **Rebrandable at runtime** — Settings → Studio renames the app everywhere
   (sidebar, browser tab, sign-in screen) without a redeploy. Admins only.
 - **Sign-in with Google** — the front door. The email form stays folded behind
   it for the first owner. No public sign-up: accounts are created by an admin
@@ -44,16 +49,19 @@ Checks before anything is pushed: `npm run lint`, `npm run typecheck`,
 
 ## Building blocks
 
+All in `app/components/`, with usage in `docs/style.md`.
+
 | Block | For |
 | --- | --- |
-| [`SheetCard`](app/components/SheetCard.vue) | The house list style — one grid template, badges, pills ([`docs/style.md`](docs/style.md)) |
-| [`ContentCard`](app/components/ContentCard.vue) | Titled surface with header actions, footer and a loading state |
-| [`DataTable`](app/components/DataTable.vue) | Search, sorting, pagination, loading and empty states over any row shape |
-| [`StatCard`](app/components/StatCard.vue) | KPI tile with an optional delta badge |
-| [`FormSlideover`](app/components/FormSlideover.vue) | Create/edit panel; fields in the default slot, footer buttons built in |
-| [`EmptyState`](app/components/EmptyState.vue) | Placeholder for pages and panels with nothing in them |
-| [`useConfirm()`](app/composables/useConfirm.ts) | `await confirm({ … })` before destructive actions |
-| [`useCommandPalette()`](app/composables/useCommandPalette.ts) | `register()` your own ⌘K groups alongside Navigation |
+| `AppPage` | Every screen: navigation bar, large title, back button, the "+" |
+| `ListSection` + `ListRow` + `IconTile` | Inset grouped lists — the main building block |
+| `FormSlideover` / `AppSheet` + `FieldRow` | Forms in a sheet: Cancel · title · Save, fields as rows |
+| `SegmentedControl` | 2–5 peer choices (In / Out / Transfer, Month / Year) |
+| `ActionSheet`, `useConfirm()` | Choices and confirmations (iOS action sheet and alert) |
+| `AddButton` + `useQuickActions()` | The one "+" and what it offers |
+| `StatePill`, `EmptyState` | A state capsule; a quiet empty screen |
+| `SheetCard` | A dense table on a wide screen (the Money ledger) |
+| `useCommandPalette()` | `register()` your own ⌘K groups alongside Go to |
 
 ## Docs
 

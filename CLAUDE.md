@@ -33,7 +33,9 @@ running app in the browser.
 ## Layout
 
 - `app/pages/`
-  - `index.vue` — Home, empty on purpose
+  - `index.vue` — Home: the balance, this month, this week's sessions, the
+    latest money lines (read-only, from `useMoney` / `useStudio`)
+  - `more.vue` — the phone's More tab (Programs, Invoices, Settings, Sign out)
   - `money/index.vue` — Money: the cash book a month at a time (`?month=`,
     `?tab=year`, filters in the query); `money/settings.vue` — accounts and
     categories. Pieces in `components/money/`, API in `useMoney.ts`
@@ -47,18 +49,24 @@ running app in the browser.
   - `invoices.vue` — Invoices: her Fakturify invoices, mirrored read-only
     (sync, filters in the query, PDF, link to a Money line in
     `components/invoices/LinkPanel.vue`). API in `useInvoices.ts`
-  - `settings.vue` — profile, workspace name/tagline, appearance
+  - `settings.vue` — profile, studio name/tagline, appearance (light/dark)
   - `login.vue` — Google first, email form folded behind it
   - `auth/callback.vue` — where Google sign-in lands
 - `app/utils/` — `format.ts` (`formatMoney`, `parseAmount`, `parseQuickAmount`),
   `dates.ts` (Belgrade's today, months), `api-error.ts`
 - `app/composables/` — `useApi` (fetch + one retry through `/auth/refresh`),
   `useAuth` (`can(role)` mirrors the backend's `Role.can` — keep them in step),
-  `useNavigation` (the sidebar), `useThemeSettings`, `useWorkspace`,
-  `useConfirm`, `useCommandPalette`, `useNotifications` (empty stub feed)
-- `app/components/` — the shell and its building blocks: `AppPage`,
-  `AppSidebar`, `ContentCard`, `DataTable`, `SheetCard`, `FormSlideover`,
-  `StatCard`, `StatePill`, `EmptyState`, `ConfirmDialog`, `AvatarUpload`
+  `useNavigation` (sidebar sections, phone tabs, ⌘K links), `useQuickActions`
+  (the one "+" and `?add=`), `usePhone`, `useThemeSettings` (only light/dark
+  is applied now), `useWorkspace`, `useConfirm`, `useCommandPalette`,
+  `useNotifications` (empty stub feed)
+- `app/components/` — the design system (`docs/style.md`): `AppPage`,
+  `AppSidebar` + `AppSidebarLink` (Mac), `TabBar` (phone), `AddButton`,
+  `ListSection`, `ListRow`, `IconTile`, `FieldRow`, `SegmentedControl`,
+  `AppSheet`, `FormSlideover`, `ActionSheet`, `ConfirmDialog` (iOS alert),
+  `StatePill`, `EmptyState`, `SheetCard` (dense tables only), `AvatarUpload`,
+  `UserMenu`. Tokens in `assets/css/main.css`, Nuxt UI theme in `app.config.ts`;
+  `utils/colors.ts` maps names to system-colour classes
 - **The mark** — `AppLogoMark.vue` is an inline SVG of three dots painted
   with `currentColor`, so `text-primary` / `text-white` tint it. A real logo
   from the studio replaces that file and `public/favicon.svg`.
@@ -72,9 +80,13 @@ running app in the browser.
   (`npm run lint && npm run typecheck && npm run build`, each on its own line —
   chaining with `&&` in one shell call has hidden a failing exit code before).
 - Adding a section: page under `app/pages/`, one line in `useNavigation.ts`
-  (in its group: Studio, Economy — each group opens with a `type: 'label'` line).
-- Lists follow `docs/style.md` (the ledger sheet) — `SheetCard`, one shared
-  grid template, badges and pills, icons over words.
+  (`sections`: in its group, Studio or Economy; `tabs` only if it earns one of
+  the phone's five tabs — otherwise it shows in More).
+- The UI follows `docs/style.md` — **Apple's Human Interface Guidelines**:
+  `AppPage` + inset grouped `ListSection`s of `ListRow`s, forms in sheets
+  (`FormSlideover`), tokens instead of raw colours, the one "+" (a new
+  form registers in `useQuickActions` and reads `?add=`). Check every screen
+  at 375 px and on a wide screen, light and dark.
 - Never fire `/auth/refresh` twice in parallel: refresh tokens rotate and the
   second call logs the user out.
 - When a piece of work lands, add a line to `docs/changelog.md`.
@@ -83,8 +95,8 @@ running app in the browser.
 
 `docs/vision.md` (what this is becoming, and the questions still open),
 `domain.md` (the modules' model, the decisions and the questions for Milica),
-`architecture.md` (the two-repo shape), `style.md` (the UI style the owner
-signed off), `deploy.md` (the runbook: Vercel ×2 + Azure), `changelog.md`.
+`architecture.md` (the two-repo shape), `style.md` (the design guide:
+Apple's HIG, tokens, components), `deploy.md` (the runbook: Vercel ×2 + Azure), `changelog.md`.
 
 ## Deploy
 

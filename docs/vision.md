@@ -48,6 +48,6 @@ is due this week.
 
 - All UI text in English unless she asks otherwise (decide with her — the
   studio's customers are Serbian).
-- Lists follow `docs/style.md` — the ledger sheet.
+- The UI follows `docs/style.md` — Apple's Human Interface Guidelines.
 - Private workspace: no public sign-up, Google sign-in only, accounts by
   invitation.

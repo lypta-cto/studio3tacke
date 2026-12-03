@@ -4,6 +4,26 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-03
 
+- **Apple redesign** — the whole frontend follows Apple's Human Interface
+  Guidelines (`docs/style.md`, rewritten as the design guide; the ledger
+  sheet is retired). Tokens in `main.css` (grouped backgrounds, label greys,
+  hairlines, the terracotta tint lifted for dark mode, money green / red,
+  system colours, an iOS type scale that turns macOS-dense from `lg`) mapped
+  onto Nuxt UI, which is themed iOS-like in `app.config.ts` (pill buttons,
+  filled fields, green switches, floating menus). Shell: the CTO app's
+  sidebar made macOS (vibrancy, foldable sections, accent pill) on a Mac, a
+  tab bar with a More tab on phones, `AppPage` with a large title that
+  collapses into the bar and a "‹ Back" with the previous title. The one "+"
+  opens *What happened?* (Payment in, Expense, Transfer → Money's quick add
+  in a sheet; Session → a new session; Voucher coming). New components:
+  ListSection, ListRow, IconTile, FieldRow, SegmentedControl, AppSheet,
+  ActionSheet, iOS alert. Every page restyled: Home is now a dashboard
+  (balance, month, this week, recent lines), Money, Studio, Invoices,
+  Settings (appearance is light / dark only — the font, corners and colour
+  are the system's), sign-in (black "Sign in with Google" pill), legal.
+  Home Screen ready: `viewport-fit=cover`, safe areas, touch icon, manifest.
+  No behaviour or API changes.
+
 - **Studio** — workshops, courses and who comes. Programs (workshop or
   course, price, places, length, colour), sessions on Belgrade's clock with a
   "course schedule" that makes N weekly sessions at once, participants as
