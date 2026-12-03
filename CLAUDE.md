@@ -5,8 +5,9 @@ lives in the sibling repo `../studio3tacke-backend` (FastAPI, **port 8006**)
 and must be running for anything past the login screen to work.
 
 Created on 2026-12-03 from Positive Vibes' shell (`lypta-cto/positivevibes`
-@ `6d148a4`, itself from `admin-dashboard-template-front`), stripped to **Home** and **Settings**. The first module is
-**Money** (the cash book); every module is defined from her documents first
+@ `6d148a4`, itself from `admin-dashboard-template-front`), stripped to **Home** and **Settings**. The modules are
+**Money** (the cash book) and **Studio** (programs, sessions, participants,
+bookings); every module is defined from her documents first
 (`docs/vision.md`, `docs/domain.md`).
 
 ## Stack
@@ -36,6 +37,13 @@ running app in the browser.
   - `money/index.vue` — Money: the cash book a month at a time (`?month=`,
     `?tab=year`, filters in the query); `money/settings.vue` — accounts and
     categories. Pieces in `components/money/`, API in `useMoney.ts`
+  - `studio/index.vue` — Sessions: the week's agenda (`?week=` its Monday),
+    new session / course schedule; `studio/sessions/[id].vue` — the roster
+    (add by name, came / no-show / cancelled, paid → a Money line);
+    `studio/programs.vue`; `studio/participants/index.vue` + `[id].vue` —
+    the people, their visits and history. Pieces in `components/studio/`,
+    API and labels in `useStudio.ts`; session times are read off the API's
+    string (`timeOf`, `dayOfIso` in `utils/dates.ts`), never through `Date`
   - `settings.vue` — profile, workspace name/tagline, appearance
   - `login.vue` — Google first, email form folded behind it
   - `auth/callback.vue` — where Google sign-in lands
@@ -60,7 +68,8 @@ running app in the browser.
 - Never `git push` unless explicitly asked; verify locally first
   (`npm run lint && npm run typecheck && npm run build`, each on its own line —
   chaining with `&&` in one shell call has hidden a failing exit code before).
-- Adding a section: page under `app/pages/`, one line in `useNavigation.ts`.
+- Adding a section: page under `app/pages/`, one line in `useNavigation.ts`
+  (in its group: Studio, Economy — each group opens with a `type: 'label'` line).
 - Lists follow `docs/style.md` (the ledger sheet) — `SheetCard`, one shared
   grid template, badges and pills, icons over words.
 - Never fire `/auth/refresh` twice in parallel: refresh tokens rotate and the

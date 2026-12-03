@@ -124,3 +124,112 @@ per currency; income and expense by category with share; to invoice),
 10. **Categories** — do the seeded ones match how you think? (E.g. is "kurs
     vaučer" a Course or a Voucher; "peć" — a kiln firing for someone, its own
     income category?)
+
+## Studio — programs, sessions, participants
+
+**Source:** the brief for the first version (2026-12-03): Milica runs one-off
+**workshops** ("radionice", ~3500–4000 RSD a person; also kids' birthdays
+and team buildings) and multi-week **courses** ("kurs", ~8000–9000 RSD a
+month); Tijana and Stefan lead some sessions. She wants to see who comes, how
+often, when they last came, and who is a regular. A first version to refine
+with her — no data seeded; she adds her own programs.
+
+### The model
+
+| Table | What it is |
+|---|---|
+| `studio_programs` | What she offers: name, kind `workshop` / `course`, price per person (a course's is per month) + currency, places, length in minutes, description, colour, archived, sort order. The defaults a session and a booking start from. |
+| `studio_sessions` | One occurrence of a program: start and end (stored in UTC, shown on Belgrade's clock), an optional name of its own ("Lena's 7th birthday"), places (null: the program's), led by (free text, suggested: Milica, Tijana, Stefan, then whoever was typed before), note, status `planned` / `done` / `cancelled`. Not called `sessions` — that word already means a database session and a sign-in session in the code (the model is `ClassSession`). |
+| `studio_participants` | Someone who comes — **a profile she keeps, never an account**: name, phone, e-mail, Instagram handle, birthday, notes, tags (a list of lower-case words: "kids", "company"), how they found the studio, archived. |
+| `studio_bookings` | A participant on a session, once (unique together): status `booked` / `attended` / `no_show` / `cancelled`, price (starts from the program's), currency, paid, **`money_entry_id`** → the Money line the payment became (`SET NULL`), note. |
+
+A participant's stats are worked out on every read, never stored:
+**visits** (attended), bookings (not cancelled), no-shows, first and last
+visit, the next session they are booked on, the programs they came to, what
+they paid (per currency), and **regular** = 3 visits or more.
+
+### Decisions
+
+- **A course is a program with many sessions.** "New course schedule" makes
+  them at once: the first session's day and time, how many, on which
+  weekdays, every week or every other week. Each keeps the first one's time
+  on Belgrade's clock, so 18:00 stays 18:00 across summer time.
+- **Over capacity warns, never blocks.** Places taken = every booking that is
+  not cancelled; past the limit the booking is made and the API says
+  "Over capacity: 9 people for 8 places". She decides who squeezes in.
+- **Adding someone to a session** picks a participant already in the book or
+  makes a new profile from the name typed. The API never matches names by
+  itself (two Anas are two people); the page offers the existing ones as you
+  type, regulars and closest matches first.
+- **"Everyone came"** marks every booking still `booked` as attended and the
+  session `done`; no-shows and cancellations stay.
+- **Paid → Money.** Marking a booking paid writes an **income line in Money**
+  and links it: the booking's price, category **Workshop** or **Course** by the
+  program's kind (found by name; the first income category if renamed or
+  archived), account **Cash jar** (or the first account in use), dated on the
+  session's day, the participant as counterparty, note "Studio · Wheel
+  throwing · Thu 10 Dec 18:00". The line follows Money's own rules (an
+  account's opening date, archived accounts). The API also takes another
+  amount, account or date, or `record: false` to mark it paid with no new line
+  (paid with a voucher already in the book) — the page uses the defaults for
+  now.
+- **Unmarking paid deletes the line it wrote.** The toggle is how a wrong tap
+  is undone, and a line left behind would be counted again the next time it
+  is marked paid. The page asks first and says the line goes. While the line
+  exists the booking's price is fixed and the booking cannot be taken off the
+  session. Deleting the line in Money instead leaves the booking paid, with
+  no line.
+- **Archive, don't delete** — as in Money. A program with sessions and a
+  participant with bookings are archived; deleting is admin-only and refused
+  (409) while anything hangs off them. A session can be deleted by a member
+  while nobody is booked on it; otherwise it is cancelled (it stays on the
+  agenda, crossed out). Taking someone off a roster is for mistakes; someone
+  who cancelled is a status and stays in their history.
+- **Times are Belgrade's.** The API sends every time with Belgrade's offset
+  and reads a time without one as Belgrade's; the page shows the wall-clock
+  time straight off the string.
+- **Calendar later.** Google Calendar sync (a session ↔ an event in her
+  calendar) will add a nullable external event id to `studio_sessions` in its
+  own migration; nothing in the model stands in its way.
+
+### API
+
+`/api/v1/studio/…` — `programs` (CRUD, with session counts), `sessions`
+(`GET ?from=&to=&program_id=&status=`, `POST`, `POST sessions/series`,
+`GET/PATCH/DELETE sessions/{id}` — the GET carries the roster,
+`POST sessions/{id}/attended`), `sessions/{id}/bookings` (`POST`: a
+`participant_id` or a new `name`), `bookings/{id}` (`PATCH` status / price /
+note, `DELETE`), `bookings/{id}/pay` (`POST` marks paid and writes the Money
+line, `DELETE` unmarks it), `participants` (`GET ?q=&sort=last_visit|visits|name&include_archived=`
+with stats, CRUD; `GET participants/{id}` adds the visit history),
+`overview?from=&to=` (the agenda's week: sessions with fill, places taken of
+places, came but unpaid), `leaders`, `tags`. Rules and stats:
+`studio3tacke-backend/app/services/studio.py`.
+
+### Questions for Milica
+
+1. **Vouchers** — when someone comes with a gift voucher, the money came in
+   when the voucher was sold. Should a booking say "paid by voucher" (and
+   which voucher), so it is paid without a second line in Money? Do you want
+   to track vouchers (sold, used, left)?
+2. **Course fees** — a course is paid by the month (~9000 RSD), not per
+   session. Is it one payment for the month (on the first session?), or per
+   session? Do people pay for the whole course up front, and what happens
+   with a missed lesson?
+3. **Kids and adults** — kids' workshops and birthdays: is the participant
+   the child, the parent, or both (who do you call, who pays)? Should a
+   birthday party be one booking for the whole group at one price?
+4. **Team buildings** — a company books a whole session. One booking for the
+   company (with the invoice from Fakturify), or every person by name?
+5. **Who leads** — do you want to see per person (Tijana, Stefan) how many
+   sessions they led in a month, to work out what you owe them?
+6. **Reminders** — would SMS / WhatsApp / e-mail reminders the day before
+   help, or confirmations after booking? (Not built; it would need their
+   consent and a sending service.)
+7. **Waiting list** — when a workshop is full, do you keep a list of who to
+   call if someone cancels?
+8. **What counts as a regular** — three visits now. Is that right, or is it
+   "came in the last two months"?
+9. **Privacy** — participants' phones and birthdays are personal data. Is
+   "archive" enough when someone asks to be forgotten, or should there be a
+   real delete that also removes their history?

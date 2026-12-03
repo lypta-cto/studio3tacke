@@ -10,7 +10,8 @@ const searchGroups = computed(() => [
   {
     id: 'navigation',
     label: 'Navigation',
-    items: [...mainNav.value.flat(), ...footerNav.value].map(({ label, icon, to }) => ({
+    // Group labels are not places to go
+    items: [...mainNav.value.flat(), ...footerNav.value].filter(item => item.to).map(({ label, icon, to }) => ({
       label,
       icon,
       to

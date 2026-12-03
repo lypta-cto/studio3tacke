@@ -4,6 +4,18 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-03
 
+- **Studio** — workshops, courses and who comes. Programs (workshop or
+  course, price, places, length, colour), sessions on Belgrade's clock with a
+  "course schedule" that makes N weekly sessions at once, participants as
+  profiles (never accounts) with their visits, last visit and a regular badge
+  worked out from their bookings, and bookings with booked / came / no-show /
+  cancelled and a paid toggle that writes the income line in Money (Workshop
+  or Course, the cash jar) and takes it back when unmarked. `/studio` is the
+  week's agenda (fill `5/8`, who still has to pay), `/studio/sessions/:id` the
+  roster (type a name to add someone, "Everyone came"), `/studio/programs`,
+  `/studio/participants` and a profile page. Over capacity warns, never
+  blocks. The sidebar is grouped: Studio, Economy. Model, decisions and
+  questions for Milica in `domain.md`.
 - **Money** — the first module, a cash book built from Milica's Notes
   (Jul 2025 → Dec 2026): accounts (Cash jar, Bank account), categories
   seeded in English, entries in / out / transfer with a counterparty and a
