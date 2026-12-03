@@ -25,3 +25,7 @@ Newest first. One line per piece of work that lands.
   connection pool there (shared B1ms server), uploads in `/tmp` until Azure Blob
   Storage, migrations from a laptop. The front's rewrites point at
   `studio3tacke-backend.vercel.app`; `deploy.md` rewritten for it.
+- **API live on Vercel** (`studio3tacke-backend.vercel.app`, fra1): database
+  `studio3tacke` created on Azure, migrations run, Milica and Luka invited as
+  owners. The script now also hands over the `public` schema, which Azure
+  gives to `azure_pg_admin`. Google sign-in and `app.tritacke.com` still to do.

@@ -1,8 +1,12 @@
 # Deploy
 
-**Not live yet** (2026-12-03). Domain `tritacke.com` bought 2026-12-03; the
-app lives on **`app.tritacke.com`**, the bare domain stays free for a public
-studio site.
+**State on 2026-12-03:** database `studio3tacke` created on Azure (with the
+schema fix, see step 1), migrations run, both owners invited; the API is live
+at `studio3tacke-backend.vercel.app` (`/health` ok, database ok). **Left:** the
+Google OAuth client (step 5) and the `app.tritacke.com` domain + DNS (step 4).
+
+Domain `tritacke.com` bought 2026-12-03; the app lives on
+**`app.tritacke.com`**, the bare domain stays free for a public studio site.
 
 | Part | Where | Address |
 |---|---|---|
@@ -57,8 +61,10 @@ into a second project.
 
 `../studio3tacke-backend/scripts/azure-create-db.sql` does it in one go (role
 `studio3tacke`, database `studio3tacke` owned by it, CONNECT revoked from
-everyone else). Run it once, from the backend folder; psql asks for the admin
-password:
+everyone else, and the `public` schema handed to `studio3tacke` — on Azure it
+belongs to `azure_pg_admin`, which made the first migration fail with
+"permission denied for schema public"). Run it once, from the backend folder;
+psql asks for the admin password (twice — once more after `\connect`):
 
 ```bash
 export S3T_DB_PASSWORD="$(openssl rand -hex 24)"
