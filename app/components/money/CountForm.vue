@@ -147,7 +147,7 @@ async function save() {
       </FieldRow>
     </ListSection>
 
-    <ListSection :footer="`${difference ? 'Confirm writes the difference as one line in Count difference, so the book matches the jar. ' : ''}A count is the jar at the end of that day: put the day's payments in first — a line added later for the same day ends up in the difference.`">
+    <ListSection :footer="`${difference ? 'Confirm writes the difference as one line in Count difference, so the book matches the jar. ' : ''}A count made today is the jar right now — payments you add later today still count. A count for an earlier day is the jar at the end of that day.`">
       <ListRow
         title="The book says"
         :value="loading ? '…' : formatMoney(expected, form.currency)"
