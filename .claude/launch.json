@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "s3t-api",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/lukasavovic/Personal/studio3tacke-backend && exec .venv/bin/python -m app.cli dev"
+      ],
+      "port": 8006,
+      "url": "http://localhost:8006",
+      "autoPort": false
+    },
+    {
+      "name": "s3t-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "nuxt",
+        "dev",
+        "--port",
+        "3600"
+      ],
+      "port": 3600,
+      "url": "http://localhost:3600"
+    }
+  ]
+}
