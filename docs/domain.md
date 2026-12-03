@@ -59,7 +59,11 @@ first time a count needs it.
   balance is in it, new lines start in it) but can hold others — the jar with
   "15000 + 50e" shows two lines, RSD and EUR. A transfer moves one currency;
   changing euros into dinars would be an expense in EUR and an income in RSD
-  (not modelled further until she needs it).
+  (not modelled further until she needs it). **A bank (or "other") account
+  holds only its own currency**: a card charge in EUR on the RSD account is
+  the RSD that left it, with the 40 EUR kept as `original_amount` /
+  `original_currency` (shown, never summed). The cash jar and wallets may
+  hold EUR. An account's currency is fixed once it has lines.
 - **The book of an account starts on its opening date.** Entries before it
   are refused (they would be counted on top of an opening balance that
   already includes them), and the opening date cannot be moved past existing
@@ -114,14 +118,29 @@ first time a count needs it.
 - **Payouts name the person.** A payout line (any expense, usually in the
   Payouts group) can point at a team member; the month lists payouts per
   person, and `/team?month=` shows sessions run and what was paid out.
-  "We took 30 000 each" is three lines in **Profit split**, one per person.
-- **Counting the jar writes the difference.** She enters what she counted;
-  the app compares it with what the book expected at the end of that day and
-  writes the difference as an income (more there) or expense (missing) line
-  in "Count difference", in the studio's book, pointing at the count. Its
-  amount, account and currency stay (they are the count's); its category and
-  note can change when she finds out what it was. Deleting the count deletes
-  the line. The month shows these as `adjustments`.
+  "We took 30 000 each" is three lines in **Profit split**, one per person
+  (the import's "Owner draw" was merged into it). The month shows `payouts`
+  and `net_before_payouts`, so a month they split the profit does not read
+  as a loss.
+- **A payment line must fit what it pays for**: in the studio's book, in
+  its currency, at most what was paid when it is a refund; a course class is
+  paid on its block. Paying more than it costs is allowed and said
+  (`warning`). A payment category she renamed or deleted is made again
+  rather than falling into another category.
+- **Counting the jar writes the difference — and it is not income or
+  expense.** She enters what she counted; the app compares it with what the
+  book expected at the end of that day and writes the difference as a line
+  in "Count difference" pointing at the count. That line moves the balance
+  (so the jar reads what she counted) but is **left out of income, expense,
+  net and the categories**: a missing 500 is not a cost, a found 500 is not
+  a sale. The month and the year show it on its own as `adjustments`
+  (signed). **Counts follow the book**: expected = opening + every line up
+  to that day + earlier differences, worked out again whenever an earlier
+  line or count changes, so counts entered in any order (or a forgotten
+  line added later) read right. The line is locked — kind, date, book,
+  amount, account, currency are the count's; only its category, note and
+  counterparty change when she finds out what it was; it is removed by
+  deleting the count.
 - **The balance first.** `GET /money/balance` answers "how much is in cash,
   how much in the bank, in total" on any day, every book together, with the
   last count of each account.
@@ -217,8 +236,8 @@ came as the payer or named on a booking —, bookings, no-shows, cancelled,
 moved, upcoming, first / last visit, next session, programs, paid per
 currency, vouchers bought / received, course blocks, **regular** = 3 visits
 or more); a booking's subtotal, **payment state** (total, paid, refunded,
-vouchers, due, `unpaid` / `partly_paid` / `paid` / `in_block`); a block's
-classes **used / left / to schedule** per member; an event's **result**.
+vouchers, due, `unpaid` / `partly_paid` / `paid` / `no_price`; a course
+class carries its block's); a block's classes **used / left / to schedule** per member; an event's **result**.
 
 ### Decisions
 
@@ -226,10 +245,14 @@ classes **used / left / to schedule** per member; an event's **result**.
   the others by name when she has them (named people must fit the seats).
   Total = adults × adult price + children × child price − discount; a
   discount is an amount or a percent. Given a **total** with a seat price,
-  the discount is what it takes to get there (never above the subtotal);
-  with **no seat price at all** (an event at one price) the total is the
-  agreed lump sum. The payer is one of the adult seats unless she says not
-  (a parent booking a kids' party).
+  the discount is what it takes to get there; with **no seat price at all** (an event at one price) the total is the
+  agreed lump sum. A total **above** what the seats cost raises the seat
+  price (total ÷ seats, rounded up; the paras over are the discount) — she
+  agreed a higher price, the app does not refuse it. The payer is one of the
+  adult seats unless she says not (a parent booking a kids' party; an event
+  for children with the payer not attending has no adult seat by default).
+- **Payment status**: unpaid, partly paid, paid, or **no price** (nothing
+  agreed — an advance with no total is not "paid"). Marked paid reads due 0.
 - **The common flows are one request**: book a group with its payment and
   vouchers; sell a voucher with its payment; record an event (session,
   booking, team, advance); record a sale with its payment; cancel part of a
@@ -253,7 +276,11 @@ classes **used / left / to schedule** per member; an event's **result**.
 - **A course block** is bought by a payer for one or more members: N classes
   (the program's, 4 by default) at a price per member, less a discount ("25
   000 instead of 27 000" is a total). Each class is a booking of one member
-  pointing at the block, paid by it (`in_block`). **Used** = attended +
+  pointing at the block and showing the **block's** payment state (an
+  unpaid block makes its classes unpaid). Someone can join a block later
+  (`/members`: booked on its classes ahead, the total grows by the price per
+  member). Cancelling a block cancels its classes still booked and frees its
+  vouchers. **Used** = attended +
   no-shows; a class **cancelled** in time is not used and can be **made up**
   on any other session of the same course while the member has classes left
   to schedule. Pay the block, never its classes.
@@ -268,7 +295,17 @@ classes **used / left / to schedule** per member; an event's **result**.
   expired one is refused; a voucher for another kind of program is allowed
   and said. The recipient's profile is filled from the booking when the
   voucher only had a name. Expiry is set by hand (`status: expired`), not by
-  a date passing.
+  a date passing. **Only a paid voucher can be used** (a partly paid one
+  neither). Refunding all of it makes it `refunded` (never usable; a used one
+  is taken off first); paying it again brings it back. Cancelling the booking
+  or block it was used on frees it (back to sold).
+- **A session's date can be "to be set"** (a birthday booked before the day
+  is agreed): no start, listed under "to schedule" on the agenda, setting the
+  date later is not a reschedule. A course's sessions always have a date;
+  bookings do not move to or from an undated session.
+- **Cancelling a session cancels its bookings** still booked (classes can be
+  made up, vouchers are freed). Money never goes back by itself: the app
+  says which bookings hold money, and she refunds each.
 - **Sales store what they sold for.** A product sold at a shop carries the
   sales point and the price it sold for (prices differ per point; the
   catalogue price is a default). Commissions: not v1. A kiln firing is a
@@ -287,10 +324,12 @@ classes **used / left / to schedule** per member; an event's **result**.
 - **Over capacity warns, never blocks** — counted in seats.
 - **"Everyone came"** marks every booking still `booked` (and every named
   attendee still `booked`) as attended and the session `done`.
-- **The first version's "mark paid" still works** (`/bookings/{id}/pay`):
-  the income line for what is due, dated on the session's day, or
-  `record: false` to settle it with no line; unmarking deletes the lines it
-  wrote.
+- **The first version's "mark paid" still works** (`/bookings/{id}/pay`, a
+  thin alias of `/studio/payments`): the income line for what is due, dated
+  **today** (when the money came, not the session's day), or `record: false`
+  to settle it with no line; unmarking deletes the lines it wrote.
+- **A regular** has 3 or more distinct visits; all the classes of a course
+  block are one visit.
 - **Archive, don't delete** — as in Money. Programs, clients, products and
   sales points with anything hanging off them are archived; deleting a
   booking, a block, a voucher or a sale is for mistakes and refused while
