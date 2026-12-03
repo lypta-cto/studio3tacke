@@ -65,15 +65,15 @@ running app in the browser.
 
 `docs/vision.md` (what this is becoming, and the questions still open),
 `architecture.md` (the two-repo shape), `style.md` (the UI style the owner
-signed off), `deploy.md` (the runbook for Vercel + Render), `changelog.md`.
+signed off), `deploy.md` (the runbook: Vercel ×2 + Azure), `changelog.md`.
 
 ## Deploy
 
 Vercel static site on **app.tritacke.com**; `vercel.json` rewrites `/api/*`
-and `/uploads/*` to the Render backend so the refresh cookie stays first-party
+and `/uploads/*` to the backend (`studio3tacke-backend.vercel.app`) so the refresh cookie stays first-party
 (Safari kills `SameSite=None`). Database is Azure Postgres (Flexible
 Server, Germany West Central).
 
 Everything the browser touches is one origin, **including Google sign-in** —
-the backend's `BACKEND_URL` is the app's own domain, not the `onrender.com`
+the backend's `BACKEND_URL` is the app's own domain, not the `vercel.app`
 host. Details and the reason in `docs/deploy.md`.

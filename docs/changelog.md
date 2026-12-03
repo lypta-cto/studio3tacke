@@ -21,3 +21,7 @@ Newest first. One line per piece of work that lands.
   non-superuser admin, then Alembic as the new login). Not run on Azure yet.
 - Domain: `tritacke.com` bought; the app goes on `app.tritacke.com`
   (Render URLs, Google redirect URI, the Vercel + DNS step in `deploy.md`).
+- The API runs on **Vercel**, not Render: region fra1 next to the database, no
+  connection pool there (shared B1ms server), uploads in `/tmp` until Azure Blob
+  Storage, migrations from a laptop. The front's rewrites point at
+  `studio3tacke-backend.vercel.app`; `deploy.md` rewritten for it.

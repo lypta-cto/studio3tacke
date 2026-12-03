@@ -3,11 +3,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://studio3tacke-backend.onrender.com/api/:path*"
+      "destination": "https://studio3tacke-backend.vercel.app/api/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://studio3tacke-backend.onrender.com/uploads/:path*"
+      "destination": "https://studio3tacke-backend.vercel.app/uploads/:path*"
     }
   ]
 }

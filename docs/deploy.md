@@ -1,105 +1,142 @@
 # Deploy
 
-**Not deployed yet.** This runbook is Positive Vibes' (live since 2026-09-21),
-adapted for Studio 3 tačke on 2026-12-03. Every `<…>` is a value still to be
-decided. Domain `tritacke.com` bought 2026-12-03; the app lives on
-`app.tritacke.com`.
+**Not live yet** (2026-12-03). Domain `tritacke.com` bought 2026-12-03; the
+app lives on **`app.tritacke.com`**, the bare domain stays free for a public
+studio site.
 
 | Part | Where | Address |
 |---|---|---|
-| Front (this repo) | **Vercel**, static site | `app.tritacke.com` |
-| API (`studio3tacke-backend`) | **Render**, docker, Frankfurt, starter | `studio3tacke-backend.onrender.com`, reached through the app domain |
-| Database | **Azure Postgres**, Flexible Server — **Positive Vibes' server** | `positivevibesdb.postgres.database.azure.com`, database `studio3tacke`, login `studio3tacke` |
+| Front (this repo) | **Vercel** project `studio3tacke`, static site | `app.tritacke.com` (and `studio3tacke.vercel.app`) |
+| API (`studio3tacke-backend`) | **Vercel** project `studio3tacke-backend`, Python function, region **fra1** | `studio3tacke-backend.vercel.app`, reached through the app domain |
+| Database | **Azure Postgres** Flexible Server `positivevibesdb` (Positive Vibes'), West Europe, B1ms, PG 18 | database `studio3tacke`, login `studio3tacke` |
 | Google sign-in | Google Cloud project **Studio 3 tačke** (`<project-id>`) | client "Studio 3 tačke web" |
 
-Azure because the account is already there and this app sits next to the others
-on it. Nothing in the app depends on the provider — the day it stops fitting,
-the only thing that changes is `DATABASE_URL`.
+Both halves are on Vercel (team "Lypta Innovation", Hobby), not Vercel + Render
+as Positive Vibes is. `fp-atelier-backend` runs FastAPI on Vercel the same way.
 
 ## The one rule: everything goes through `app.tritacke.com`
 
-`NUXT_PUBLIC_API_BASE` is `/api/v1` — no host. Vercel rewrites `/api/*` and
-`/uploads/*` to the Render service, so the browser only ever sees one origin
-and the refresh cookie stays first-party (`SameSite=Lax`; Safari discards
-`SameSite=None` by default).
+`NUXT_PUBLIC_API_BASE` is `/api/v1` — no host. The front's `vercel.json`
+rewrites `/api/*` and `/uploads/*` to `studio3tacke-backend.vercel.app`, so the
+browser only ever sees one origin and the refresh cookie stays first-party
+(`SameSite=Lax`; Safari discards `SameSite=None` by default).
 
-**This includes Google sign-in.** `BACKEND_URL` on Render is
-`https://app.tritacke.com`, *not* the `onrender.com` host, because
-`BACKEND_URL` is what the Google callback URL is built from. Point it at Render
-directly and the callback sets the refresh cookie on `studio3tacke-backend.
-onrender.com` — a domain the frontend never talks to. The browser keeps the
-cookie, the app never sees it, and sign-in fails silently with no error
-anywhere. Same origin, always.
+**This includes Google sign-in.** The API's `BACKEND_URL` is
+`https://app.tritacke.com`, *not* `studio3tacke-backend.vercel.app`, because
+`BACKEND_URL` is what the Google callback URL is built from. Point it at the
+API's own host and the callback sets the refresh cookie on a domain the
+frontend never talks to: sign-in fails silently, with no error anywhere.
 
-Both frontend values are read **at build time** (a static site has no server to
-read them later), so changing one needs a redeploy, not a restart.
+The front's `NUXT_PUBLIC_*` values are read **at build time**, so changing one
+needs a redeploy. The API reads its variables at start, so changing one needs
+a redeploy too (Vercel does not restart functions on its own).
 
-The host in `vercel.json` has to match the Render service name in `render.yaml`
-(`studio3tacke-backend`). Change one, change the other.
+## What being on Vercel changes for the API
+
+- **Region `fra1`** (`vercel.json`). Vercel's default is the US; the database
+  is in Amsterdam, and every query would pay a transatlantic round trip.
+- **No connection pool** when `VERCEL` is set (`app/core/database.py`). The
+  server is a B1ms shared with Positive Vibes, about 35 usable connections;
+  per-instance pools would eat them.
+- **Migrations do not run on deploy.** There is no container boot. Run them
+  from a laptop (step 2) before pushing code that needs them.
+- **No durable disk.** Only `/tmp` is writable and it goes with the instance;
+  `UPLOAD_DIR` defaults to `/tmp/uploads` there. An uploaded avatar will not
+  last — the Google picture is what shows anyway. Before any module stores her
+  files (invoices, photos), uploads move to **Azure Blob Storage**.
 
 ## Order of operations
 
 ### 1. Database — Azure
 
 **Decided 2026-12-03:** a new database on **Positive Vibes' Flexible Server**
-(`positivevibesdb`), not a server of its own — no extra monthly cost. It gets
-its own login, so this app's `DATABASE_URL` cannot reach PV's data and PV's
-admin password never goes into a second Render service.
+(`positivevibesdb`, resource group `dashboards`, admin login `minjasavovic`),
+not a server of its own — no extra monthly cost. It gets its own login, so this
+app's `DATABASE_URL` cannot reach PV's data and PV's admin password never goes
+into a second project.
 
-`../studio3tacke-backend/scripts/azure-create-db.sql` does it in one go
-(role `studio3tacke`, database `studio3tacke` owned by it, CONNECT revoked from
-everyone else). Run it once, as the server admin, from the backend folder:
+`../studio3tacke-backend/scripts/azure-create-db.sql` does it in one go (role
+`studio3tacke`, database `studio3tacke` owned by it, CONNECT revoked from
+everyone else). Run it once, from the backend folder; psql asks for the admin
+password:
 
 ```bash
 export S3T_DB_PASSWORD="$(openssl rand -hex 24)"
-psql "host=positivevibesdb.postgres.database.azure.com port=5432 dbname=postgres user=<admin> sslmode=require" \
+psql "host=positivevibesdb.postgres.database.azure.com port=5432 dbname=postgres user=minjasavovic sslmode=require" \
      -v app_password="$S3T_DB_PASSWORD" -f scripts/azure-create-db.sql
 ```
 
 The password is hex, so nothing in it needs URL-escaping (Positive Vibes lost an
-hour to a `%`). The connection string for Render is then:
+hour to a `%`). The connection string is then:
 
 ```
 postgresql://studio3tacke:<S3T_DB_PASSWORD>@positivevibesdb.postgres.database.azure.com:5432/studio3tacke?sslmode=require
 ```
 
-Paste it into `DATABASE_URL` exactly like that, `sslmode=require` and all.
-`Settings` rewrites `postgresql://` → `postgresql+asyncpg://` and `sslmode=` →
-`ssl=` on the way in.
+Use it exactly like that, `sslmode=require` and all: `Settings` rewrites
+`postgresql://` → `postgresql+asyncpg://` and `sslmode=` → `ssl=` itself.
 
-**The firewall** is the server's, shared with Positive Vibes. A Flexible Server
-refuses every address it hasn't been told about, and the failure looks like a
-hang rather than a refusal. The new Render service's outbound ranges (Render →
-**Connect → Outbound**) must be allowed there — if they are the same Frankfurt
-ranges PV already uses, nothing to add.
+**Firewall:** the server has an `AllowAll 0.0.0.0–255.255.255.255` rule (since
+PV's setup), which is what lets Vercel in — Vercel functions have no fixed
+outbound IPs, so a narrower rule is not possible without a paid Vercel feature.
+The logins are therefore the only lock; keep both passwords long and random.
 
-**Shared server, shared limits:** both apps share its CPU, connections and
-backups, and a server restart or upgrade takes both down together. Fine at this
-size; the day one of them outgrows it, `pg_dump` the database to a server of its
-own and change `DATABASE_URL`.
+**Shared server, shared limits:** CPU, memory, connections and backups are
+shared with PV, and a restart or upgrade takes both down together. The day one
+outgrows it, `pg_dump` the database to its own server and change `DATABASE_URL`.
 
-### 2. Render
+### 2. Migrations
 
-New → Blueprint → the `studio3tacke-backend` repo. `render.yaml` sets
-everything except the secrets, which Render asks for once:
+From the backend folder, in the same shell as step 1:
 
-| | |
-|---|---|
-| `DATABASE_URL` | the Azure connection string from step 1 |
-| `SECRET_KEY` | `python -m app.cli secret` |
-| `FRONTEND_URL` | `https://app.tritacke.com` |
-| `CORS_ORIGINS` | `https://app.tritacke.com` |
-| `BACKEND_URL` | `https://app.tritacke.com` — read the rule above |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from step 3 |
-| `GOOGLE_ALLOWED_EMAILS` | `milicasavovic29@gmail.com,luka.savovic@lypta.ai` |
+```bash
+DATABASE_URL="postgresql://studio3tacke:$S3T_DB_PASSWORD@positivevibesdb.postgres.database.azure.com:5432/studio3tacke?sslmode=require" .venv/bin/alembic upgrade head
+```
 
-Migrations run on container boot; `/health` reports the database and the live
-commit hash.
+Again for every migration that lands, before (or right after) the push.
 
-### 3. Google OAuth
+### 3. Vercel — the API (`studio3tacke-backend`)
 
-Google Cloud project **Studio 3 tačke** (`<project-id>`), Google Auth
-Platform → Clients → **Web application**, named "Studio 3 tačke web".
+Settings → Environment Variables, **Production**:
+
+| Name | Value | |
+|---|---|---|
+| `ENVIRONMENT` | `production` | |
+| `DEBUG` | `false` | |
+| `COOKIE_SECURE` | `true` | |
+| `COOKIE_SAMESITE` | `lax` | |
+| `FRONTEND_URL` | `https://app.tritacke.com` | |
+| `CORS_ORIGINS` | `https://app.tritacke.com` | |
+| `BACKEND_URL` | `https://app.tritacke.com` | read the rule above |
+| `GOOGLE_ALLOWED_EMAILS` | `milicasavovic29@gmail.com,luka.savovic@lypta.ai` | |
+| `DATABASE_URL` | the string from step 1 | **secret** |
+| `SECRET_KEY` | `.venv/bin/python -m app.cli secret` | **secret** |
+| `GOOGLE_CLIENT_ID` | from step 5 | **secret** |
+| `GOOGLE_CLIENT_SECRET` | from step 5 | **secret** |
+
+Then Deployments → the latest → **Redeploy**. `/health` reports the database
+and the live commit.
+
+### 4. Vercel — the front (`studio3tacke`)
+
+1. Environment variable `NUXT_PUBLIC_API_BASE` = `/api/v1`, as a plain
+   variable — *not* "Sensitive". Vercel refuses to store a secret under a
+   `NUXT_PUBLIC_` name and leaves it empty without saying so; that is the bug
+   that killed Positive Vibes' sign-in on day one. (`useApiBase()` falls back
+   to `/api/v1` anyway.)
+2. Settings → **Domains** → add `app.tritacke.com`. Vercel prints the record to
+   create; at the registrar's DNS it is a **CNAME**:
+
+   | Type | Name | Value |
+   |---|---|---|
+   | CNAME | `app` | the target Vercel shows (`cname.vercel-dns.com` or a project-specific `…vercel-dns-0xx.com`) |
+
+   The certificate follows by itself once the record resolves.
+
+### 5. Google OAuth
+
+Google Cloud project **Studio 3 tačke**, Google Auth Platform → Clients →
+**Web application**, named "Studio 3 tačke web".
 
 Authorised redirect URIs — both, exactly:
 
@@ -108,74 +145,46 @@ https://app.tritacke.com/api/v1/auth/google/callback
 http://localhost:8006/api/v1/auth/google/callback
 ```
 
-The audience is **External**, not Internal: Milica's address is a personal
-Gmail, so Internal — which means "lypta.ai accounts only" — would lock out the
-person the app is for.
+Branding → Authorised domains: `tritacke.com`.
 
-Publishing status is **Testing**, and a Testing app only admits addresses
-listed as test users. Both are listed. The cost of staying in Testing is the
-"Google hasn't verified this app" interstitial on first sign-in: click
-*Advanced → Go to Studio 3 tačke* and it never asks again. Publishing removes
-it, and needs no verification review because the app asks only for `openid`,
-`email` and `profile` — but the Branding page has to be filled in first.
+The audience is **External**: Milica's address is a personal Gmail, so Internal
+(lypta.ai accounts only) would lock out the person the app is for. Keep it in
+**Testing** with both addresses as test users. Later Gmail access (a
+"restricted" scope) works for test users without Google's verification review;
+publishing with it would need one.
 
-### 4. Accounts
+### 6. Accounts
 
-There is no public sign-up. Create the account first, then the person claims it
-with Google — the callback links the two by email:
+There is no public sign-up. Create the accounts first, then each person claims
+theirs with Google — the callback links the two by email:
 
 ```bash
-DATABASE_URL="<the studio3tacke string>" python -m app.cli invite milicasavovic29@gmail.com owner
-DATABASE_URL="<the studio3tacke string>" python -m app.cli invite luka.savovic@lypta.ai owner
+DATABASE_URL="<the studio3tacke string>" .venv/bin/python -m app.cli invite milicasavovic29@gmail.com owner
+DATABASE_URL="<the studio3tacke string>" .venv/bin/python -m app.cli invite luka.savovic@lypta.ai owner
 ```
-
-Your own address has to be in the Azure firewall for this to reach the server —
-see step 1.
 
 No password is set, so there is nothing to send and nothing to guess.
 `GOOGLE_ALLOWED_EMAILS` covers the same ground from the other side: an address
 listed there gets an account created on first sign-in, with the default
 `member` role. Both together means Milica gets in either way, as owner.
 
-### 5. Vercel and the domain
-
-`tritacke.com` was bought on 2026-12-03; the app is **`app.tritacke.com`**,
-which leaves the bare domain free for a public studio site later.
-
-1. Vercel → New Project → `lypta-cto/studio3tacke`. Framework preset **Nuxt**,
-   build command the default (`nuxt build`; `ssr: false` makes it static).
-2. Environment variable `NUXT_PUBLIC_API_BASE` = `/api/v1`, as a plain
-   **Config** variable — *not* a Secret. Vercel refuses to store a Secret under
-   a `NUXT_PUBLIC_` name and leaves it empty without saying so; that is the
-   bug that killed Positive Vibes' sign-in on day one.
-3. Project → Settings → **Domains** → add `app.tritacke.com`. Vercel prints the
-   record to create; at the registrar's DNS it is a **CNAME**:
-
-   | Type | Name | Value |
-   |---|---|---|
-   | CNAME | `app` | the target Vercel shows (`cname.vercel-dns.com` or a project-specific `…vercel-dns-0xx.com`) |
-
-   The certificate follows by itself once the record resolves.
-4. Google Auth Platform → **Branding** → Authorised domains: add
-   `tritacke.com`, or the `https://app.tritacke.com/…` redirect URI is refused.
-
 ## Verifying a deploy
 
-- API, direct: `curl https://studio3tacke-backend.onrender.com/health` —
-  `status`, `database`, `commit` (first seven characters of the live commit).
-- API, through Vercel: `curl https://app.tritacke.com/api/v1/workspace` —
+- API, direct: `curl https://studio3tacke-backend.vercel.app/health` —
+  `status`, `database`, `commit`.
+- API, through the front: `curl https://app.tritacke.com/api/v1/workspace` —
   proves the rewrite, which is the half that actually matters.
-- Front: `curl https://app.tritacke.com/_nuxt/builds/latest.json` — the
-  `id` changes with every build, so it says whether the new bundle is live.
-- Sign-in: open `app.tritacke.com`, press Google. The address bar should
-  never show `onrender.com`.
+- Front: `curl https://app.tritacke.com/_nuxt/builds/latest.json` — the `id`
+  changes with every build.
+- Sign-in: open `app.tritacke.com`, press Google. The address bar should never
+  show `vercel.app`.
 
 ## Known rough edges
 
-- **Render starter sleeps.** The first request after an idle spell waits for a
-  cold container. It looks like a hang on the login screen; it isn't.
-- **The Azure firewall is the first thing to check** when the API answers
-  `"database": "unavailable"` and the logs show a timeout rather than a refusal.
-  A rule is missing, or Render's outbound IPs changed under you.
-- **Uploads live on the Render disk** (`/var/data/uploads`, 1 GB). They survive
-  deploys; they do not survive deleting the service.
+- **`FUNCTION_INVOCATION_FAILED` on every request** means the API could not
+  start — almost always a missing `DATABASE_URL` or `SECRET_KEY`. Runtime Logs
+  show the pydantic error.
+- **`"database": "unavailable"`** with a timeout in the logs: the firewall
+  rule, or the server is stopped. With a refusal: the login or password.
+- **Hobby plan.** Vercel's Hobby tier is meant for non-commercial use; a
+  business app belongs on Pro when the team moves there.

@@ -5,7 +5,7 @@ Two repos, one app.
 | Part | Repo | Runs on |
 |---|---|---|
 | Frontend (this repo) | `lypta-cto/studio3tacke` | Vercel, static site |
-| API | `studio3tacke-backend` (sibling folder) | Render, docker service |
+| API | `studio3tacke-backend` (sibling folder) | Vercel, Python function (fra1) |
 | Database | — | Azure Postgres — database `studio3tacke` on Positive Vibes' Flexible Server |
 
 Locally: API on **8006**, Postgres on **5438** (db `studio3tacke`), dev server
