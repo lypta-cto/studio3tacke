@@ -73,7 +73,7 @@ export function useNavigation() {
       items: [
         { label: 'Sessions', icon: 'i-lucide-calendar-days', to: '/studio', color: 'red' },
         { label: 'Programs', icon: 'i-lucide-shapes', to: '/studio/programs', color: 'orange' },
-        { label: 'Participants', icon: 'i-lucide-users', to: '/studio/participants', color: 'blue' }
+        { label: 'People', icon: 'i-lucide-users', to: '/studio/participants', color: 'blue' }
       ]
     },
     {

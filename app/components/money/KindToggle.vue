@@ -10,7 +10,6 @@ const KINDS: EntryKind[] = ['income', 'expense', 'transfer']
 const items = KINDS.map(value => ({
   value,
   label: value === 'transfer' ? 'Transfer' : ENTRY_KINDS[value].short,
-  icon: ENTRY_KINDS[value].icon,
   title: ENTRY_KINDS[value].label,
   class: ENTRY_KINDS[value].amount
 }))

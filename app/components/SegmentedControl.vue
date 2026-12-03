@@ -64,7 +64,7 @@ function onKey(event: KeyboardEvent) {
       :aria-checked="item.value === model"
       :tabindex="item.value === model ? 0 : -1"
       :title="item.title"
-      class="flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] px-3 font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/50"
+      class="flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] px-2 font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/50"
       :class="[
         size === 'sm' ? 'h-7 text-[13px]' : 'h-8 text-[13px] pointer-coarse:h-9 pointer-coarse:text-[14px]',
         item.value === model ? (item.class ?? 'text-highlighted') : 'text-highlighted/80'

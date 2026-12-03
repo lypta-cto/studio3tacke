@@ -161,22 +161,22 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
         v-for="total in flows.length ? flows : totals.slice(0, 1)"
         :key="total.currency"
         to="/money"
-        class="s3t-pressable grid grid-cols-3 gap-3 px-4 py-3"
+        class="s3t-pressable grid grid-cols-3 gap-2 px-4 py-3"
       >
         <span class="min-w-0">
           <span class="block text-footnote text-muted">In</span>
-          <span class="block truncate text-headline tabular-nums text-money-in">{{ formatMoney(total.income, total.currency) }}</span>
+          <span class="block truncate text-callout font-semibold tabular-nums text-money-in sm:text-headline">{{ formatNumber(total.income) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span></span>
         </span>
         <span class="min-w-0">
           <span class="block text-footnote text-muted">Out</span>
-          <span class="block truncate text-headline tabular-nums text-money-out">{{ formatMoney(total.expense, total.currency) }}</span>
+          <span class="block truncate text-callout font-semibold tabular-nums text-money-out sm:text-headline">{{ formatNumber(total.expense) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span></span>
         </span>
         <span class="min-w-0">
           <span class="block text-footnote text-muted">Net</span>
           <span
-            class="block truncate text-headline tabular-nums"
+            class="block truncate text-callout font-semibold tabular-nums sm:text-headline"
             :class="total.net < 0 ? 'text-money-out' : 'text-highlighted'"
-          >{{ formatSigned(total.net, total.currency) }}</span>
+          >{{ formatSigned(total.net) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span></span>
         </span>
       </NuxtLink>
     </ListSection>

@@ -54,7 +54,7 @@ defineSlots<{
       </h2>
       <div
         v-if="$slots.actions"
-        class="-mb-1 flex shrink-0 items-center gap-1 text-footnote normal-case"
+        class="flex shrink-0 items-center gap-1 text-footnote normal-case"
       >
         <slot name="actions" />
       </div>

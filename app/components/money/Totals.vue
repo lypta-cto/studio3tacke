@@ -51,22 +51,22 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
       <div
         v-for="total in totals"
         :key="total.currency"
-        class="grid grid-cols-3 gap-3 px-4 py-3"
+        class="grid grid-cols-3 gap-2 px-4 py-3"
       >
         <div class="min-w-0">
           <p class="text-footnote text-muted">
             In
           </p>
-          <p class="truncate text-headline tabular-nums text-money-in">
-            {{ formatMoney(total.income, total.currency) }}
+          <p class="truncate text-callout font-semibold tabular-nums text-money-in sm:text-headline">
+            {{ formatNumber(total.income) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span>
           </p>
         </div>
         <div class="min-w-0">
           <p class="text-footnote text-muted">
             Out
           </p>
-          <p class="truncate text-headline tabular-nums text-money-out">
-            {{ formatMoney(total.expense, total.currency) }}
+          <p class="truncate text-callout font-semibold tabular-nums text-money-out sm:text-headline">
+            {{ formatNumber(total.expense) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span>
           </p>
         </div>
         <div class="min-w-0">
@@ -74,10 +74,10 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
             Net
           </p>
           <p
-            class="truncate text-headline tabular-nums"
+            class="truncate text-callout font-semibold tabular-nums sm:text-headline"
             :class="total.net < 0 ? 'text-money-out' : 'text-highlighted'"
           >
-            {{ formatSigned(total.net, total.currency) }}
+            {{ formatSigned(total.net) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span>
           </p>
         </div>
       </div>
@@ -106,7 +106,7 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
         v-for="row in summary.accounts"
         :key="`${row.account_id}-${row.currency}`"
         :title="row.name"
-        :subtitle="`Opened the month at ${formatMoney(row.opening, row.currency)}`"
+        :subtitle="`From ${formatMoney(row.opening, row.currency)}`"
         :icon="accountIcon(row.kind)"
         :icon-color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
         :selected="active === row.account_id"
