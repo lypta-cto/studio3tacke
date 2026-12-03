@@ -199,157 +199,162 @@ async function remove() {
     </div>
 
     <template v-else-if="block">
-      <!-- Each member: used, left, to schedule -->
-      <ListSection
-        header="Classes per member"
-        :footer="`A block is ${block.classes_per_block} classes. Used = came or no-show; a class cancelled in time can be made up.`"
-      >
-        <ListRow
-          v-for="member in block.members"
-          :key="member.client_id"
-          :title="member.name"
-          :subtitle="[`${member.used} used`, `${member.booked} booked`, member.cancelled ? `${member.cancelled} cancelled` : null, member.no_shows ? `${member.no_shows} no-show` : null].filter(Boolean).join(' · ')"
-          :to="`/studio/clients/${member.client_id}`"
-        >
-          <template #trailing>
-            <span class="w-24 shrink-0">
-              <StatePill
-                :label="member.to_schedule ? `${member.to_schedule} to book` : `${member.left} left`"
-                :icon="member.to_schedule ? 'i-lucide-calendar-plus' : 'i-lucide-layers'"
-                :tone="member.to_schedule ? 'attention' : member.left ? 'neutral' : 'quiet'"
+      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <!-- Each member: used, left, to schedule -->
+          <ListSection
+            header="Classes per member"
+            :footer="`A block is ${block.classes_per_block} classes. Used = came or no-show; a class cancelled in time can be made up.`"
+          >
+            <ListRow
+              v-for="member in block.members"
+              :key="member.client_id"
+              :title="member.name"
+              :subtitle="[`${member.used} used`, `${member.booked} booked`, member.cancelled ? `${member.cancelled} cancelled` : null, member.no_shows ? `${member.no_shows} no-show` : null].filter(Boolean).join(' · ')"
+              :to="`/studio/clients/${member.client_id}`"
+            >
+              <template #trailing>
+                <span class="w-24 shrink-0">
+                  <StatePill
+                    :label="member.to_schedule ? `${member.to_schedule} to book` : `${member.left} left`"
+                    :icon="member.to_schedule ? 'i-lucide-calendar-plus' : 'i-lucide-layers'"
+                    :tone="member.to_schedule ? 'attention' : member.left ? 'neutral' : 'quiet'"
+                  />
+                </span>
+              </template>
+            </ListRow>
+            <ListRow
+              v-if="writable && block.status === 'active'"
+              title="Book a Make-up"
+              icon="i-lucide-calendar-plus"
+              tint
+              @click="openMakeup()"
+            />
+            <ListRow
+              v-if="writable && block.status === 'active'"
+              title="Add a Member"
+              subtitle="A brother or sister joins the block"
+              icon="i-lucide-user-plus"
+              tint
+              @click="openMember"
+            />
+          </ListSection>
+
+          <!-- Every class -->
+          <ListSection :header="`Classes · ${classes.length}`">
+            <ListRow
+              v-for="c in classes"
+              :key="c.booking_id"
+              :title="sessionWhen(c.starts_at)"
+              :subtitle="[block.members.length > 1 ? memberName(c.client_id) : null, c.is_makeup ? 'Make-up' : null].filter(Boolean).join(' · ') || undefined"
+              :to="`/studio/bookings/${c.booking_id}`"
+              :class="c.status === 'cancelled' ? 'opacity-60' : ''"
+            >
+              <template #trailing>
+                <span class="w-24 shrink-0">
+                  <StatePill
+                    :icon="BOOKING_STATUSES[c.status].icon"
+                    :label="BOOKING_STATUSES[c.status].short"
+                    :color="BOOKING_STATUSES[c.status].pill"
+                  />
+                </span>
+              </template>
+            </ListRow>
+            <p
+              v-if="!classes.length"
+              class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
+            >
+              No class booked yet.
+            </p>
+          </ListSection>
+        </div>
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <!-- Money -->
+          <ListSection header="Payment">
+            <template #actions>
+              <span class="w-24">
+                <StatePill v-bind="paymentPill(block.payment, block.currency)" />
+              </span>
+            </template>
+            <ListRow
+              title="Total"
+              :subtitle="block.price !== null ? `${formatMoney(block.price, block.currency)} × ${block.members.length}${block.discount_amount ? ` − ${formatMoney(block.discount_amount, block.currency)}` : ''}` : undefined"
+              :value="block.total === null ? 'No price' : formatMoney(block.total, block.currency)"
+              numeric
+            />
+            <ListRow
+              v-if="block.payment.due !== null"
+              title="Due"
+              :value="formatMoney(block.payment.due, block.currency)"
+              numeric
+            />
+            <MoneyEntryRows :entries="block.payments" />
+            <ListRow
+              v-for="voucher in block.vouchers"
+              :key="voucher.id"
+              :title="`Voucher ${voucher.code}`"
+              icon="i-lucide-gift"
+              icon-color="purple"
+              :to="`/studio/vouchers/${voucher.id}`"
+              :value="formatMoney(voucher.value, voucher.currency)"
+              numeric
+            />
+            <template v-if="writable">
+              <ListRow
+                v-if="block.payment.status !== 'paid'"
+                title="Take Payment"
+                icon="i-lucide-banknote"
+                tint
+                @click="payOpen = true"
               />
-            </span>
-          </template>
-        </ListRow>
-        <ListRow
-          v-if="writable && block.status === 'active'"
-          title="Book a Make-up"
-          icon="i-lucide-calendar-plus"
-          tint
-          @click="openMakeup()"
-        />
-        <ListRow
-          v-if="writable && block.status === 'active'"
-          title="Add a Member"
-          subtitle="A brother or sister joins the block"
-          icon="i-lucide-user-plus"
-          tint
-          @click="openMember"
-        />
-      </ListSection>
-
-      <!-- Every class -->
-      <ListSection :header="`Classes · ${classes.length}`">
-        <ListRow
-          v-for="c in classes"
-          :key="c.booking_id"
-          :title="sessionWhen(c.starts_at)"
-          :subtitle="[block.members.length > 1 ? memberName(c.client_id) : null, c.is_makeup ? 'Make-up' : null].filter(Boolean).join(' · ') || undefined"
-          :to="`/studio/bookings/${c.booking_id}`"
-          :class="c.status === 'cancelled' ? 'opacity-60' : ''"
-        >
-          <template #trailing>
-            <span class="w-24 shrink-0">
-              <StatePill
-                :icon="BOOKING_STATUSES[c.status].icon"
-                :label="BOOKING_STATUSES[c.status].short"
-                :color="BOOKING_STATUSES[c.status].pill"
+              <ListRow
+                title="Redeem Voucher"
+                icon="i-lucide-gift"
+                tint
+                @click="redeemOpen = true"
               />
-            </span>
-          </template>
-        </ListRow>
-        <p
-          v-if="!classes.length"
-          class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
-        >
-          No class booked yet.
-        </p>
-      </ListSection>
+              <ListRow
+                v-if="block.payment.paid > 0"
+                title="Refund"
+                icon="i-lucide-undo-2"
+                tint
+                @click="refundOpen = true"
+              />
+            </template>
+          </ListSection>
 
-      <!-- Money -->
-      <ListSection header="Payment">
-        <template #actions>
-          <span class="w-24">
-            <StatePill v-bind="paymentPill(block.payment, block.currency)" />
-          </span>
-        </template>
-        <ListRow
-          title="Total"
-          :subtitle="block.price !== null ? `${formatMoney(block.price, block.currency)} × ${block.members.length}${block.discount_amount ? ` − ${formatMoney(block.discount_amount, block.currency)}` : ''}` : undefined"
-          :value="block.total === null ? 'No price' : formatMoney(block.total, block.currency)"
-          numeric
-        />
-        <ListRow
-          v-if="block.payment.due !== null"
-          title="Due"
-          :value="formatMoney(block.payment.due, block.currency)"
-          numeric
-        />
-        <MoneyEntryRows :entries="block.payments" />
-        <ListRow
-          v-for="voucher in block.vouchers"
-          :key="voucher.id"
-          :title="`Voucher ${voucher.code}`"
-          icon="i-lucide-gift"
-          icon-color="purple"
-          :to="`/studio/vouchers/${voucher.id}`"
-          :value="formatMoney(voucher.value, voucher.currency)"
-          numeric
-        />
-        <template v-if="writable">
-          <ListRow
-            v-if="block.payment.status !== 'paid'"
-            title="Take Payment"
-            icon="i-lucide-banknote"
-            tint
-            @click="payOpen = true"
-          />
-          <ListRow
-            title="Redeem Voucher"
-            icon="i-lucide-gift"
-            tint
-            @click="redeemOpen = true"
-          />
-          <ListRow
-            v-if="block.payment.paid > 0"
-            title="Refund"
-            icon="i-lucide-undo-2"
-            tint
-            @click="refundOpen = true"
-          />
-        </template>
-      </ListSection>
+          <ListSection
+            v-if="block.note"
+            header="Note"
+            padded
+          >
+            <p class="whitespace-pre-line text-body text-highlighted">
+              {{ block.note }}
+            </p>
+          </ListSection>
 
-      <ListSection
-        v-if="block.note"
-        header="Note"
-        padded
-      >
-        <p class="whitespace-pre-line text-body text-highlighted">
-          {{ block.note }}
-        </p>
-      </ListSection>
-
-      <ListSection v-if="writable">
-        <ListRow
-          title="Edit Block"
-          icon="i-lucide-pencil"
-          tint
-          @click="openEdit"
-        />
-        <ListRow
-          title="Who pays"
-          :value="block.client.name"
-          :to="`/studio/clients/${block.client.id}`"
-        />
-      </ListSection>
-      <ListSection v-if="writable">
-        <ListRow
-          title="Delete Block"
-          destructive
-          @click="remove"
-        />
-      </ListSection>
+          <ListSection v-if="writable">
+            <ListRow
+              title="Edit Block"
+              icon="i-lucide-pencil"
+              tint
+              @click="openEdit"
+            />
+            <ListRow
+              title="Who pays"
+              :value="block.client.name"
+              :to="`/studio/clients/${block.client.id}`"
+            />
+          </ListSection>
+          <ListSection v-if="writable">
+            <ListRow
+              title="Delete Block"
+              destructive
+              @click="remove"
+            />
+          </ListSection>
+        </div>
+      </div>
     </template>
 
     <FormSlideover

@@ -94,8 +94,9 @@ async function remove() {
   >
     <div
       v-if="loading && !team.length"
-      class="p-4"
+      class="flex items-center gap-3 px-4 py-3"
     >
+      <USkeleton class="size-[29px] rounded-full lg:size-6" />
       <USkeleton class="h-4 w-1/2" />
     </div>
     <ListRow
@@ -107,9 +108,10 @@ async function remove() {
       :chevron="can('member')"
       v-on="can('member') ? { click: () => openMember(member) } : {}"
     >
+      <!-- The size of an icon tile, so the names line up with the rows around them -->
       <template #leading>
         <span
-          class="flex size-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold text-white"
+          class="flex size-[29px] shrink-0 items-center justify-center rounded-full text-[12px] font-semibold text-white lg:size-6 lg:text-[10px]"
           :class="ICON_TILE_BG[member.color ? tileColorOf(member.color) : 'teal']"
           aria-hidden="true"
         >{{ initialsOf(member.name) }}</span>

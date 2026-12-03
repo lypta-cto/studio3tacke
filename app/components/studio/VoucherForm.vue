@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Channel, ProgramKind } from '~/composables/useStudio'
+import type { Channel, Client, ProgramKind } from '~/composables/useStudio'
 import type { VoucherCreate, VoucherResult } from '~/composables/useSales'
 
 /**
@@ -9,6 +9,13 @@ import type { VoucherCreate, VoucherResult } from '~/composables/useSales'
  * (cash or bank, today). The money is income now; redeeming it later brings
  * no new money.
  */
+const props = withDefaults(defineProps<{
+  /** The buyer, already chosen (opened from their profile) */
+  client?: Pick<Client, 'id' | 'name' | 'kind'> | null
+}>(), {
+  client: null
+})
+
 const emit = defineEmits<{ saved: [VoucherResult] }>()
 
 const open = defineModel<boolean>('open', { default: false })
@@ -38,7 +45,7 @@ watch(open, (isOpen) => {
   }
   ensure('programs')
   Object.assign(form, {
-    buyer: emptyClient(),
+    buyer: props.client ? { ...emptyClient(props.client.kind), client_id: props.client.id, name: props.client.name } : emptyClient(),
     channel: 'instagram',
     recipient: '',
     kind: 'workshop',

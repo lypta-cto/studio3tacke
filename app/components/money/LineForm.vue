@@ -21,12 +21,15 @@ const props = withDefaults(defineProps<{
   teamMemberId?: string
   /** Shown under the title: what it is for ("Cost of 4U team building") */
   description?: string
+  /** Whose money it is (opened from a profile): the counterparty, and the line is theirs */
+  client?: { id: string, name: string } | null
 }>(), {
   kind: 'expense',
   lockKind: false,
   sessionId: undefined,
   teamMemberId: undefined,
-  description: undefined
+  description: undefined,
+  client: null
 })
 
 const emit = defineEmits<{ added: [MoneyEntry] }>()
@@ -74,7 +77,7 @@ watch(open, async (isOpen) => {
     category_id: undefined,
     account_id: undefined,
     to_account_id: undefined,
-    counterparty: '',
+    counterparty: props.client?.name ?? '',
     date: todayIso(),
     session_id: props.sessionId,
     team_member_id: props.teamMemberId,
@@ -190,6 +193,8 @@ async function save() {
     note: form.note.trim() || null,
     needs_invoice: form.kind === 'income' && form.needs_invoice,
     ...(form.kind !== 'transfer' ? { book: form.book } : {}),
+    // Opened from a profile and still their name: the line is theirs
+    ...(props.client && form.kind !== 'transfer' && form.counterparty.trim() === props.client.name ? { client_id: props.client.id } : {}),
     ...(form.kind === 'expense' && form.session_id ? { session_id: form.session_id } : {}),
     ...(form.kind === 'expense' && form.team_member_id ? { team_member_id: form.team_member_id } : {}),
     ...(form.original_amount.trim() && originalAmount.value ? { original_amount: originalAmount.value, original_currency: form.original_currency } : {})

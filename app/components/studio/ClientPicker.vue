@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
   exclude?: string[]
   header?: string
   footer?: string
+  /** Focus the name field when it appears (the walk-in: type straight away) */
+  autofocus?: boolean
 }>(), {
   label: 'Name',
   placeholder: 'Type a name',
@@ -30,7 +32,8 @@ const props = withDefaults(defineProps<{
   contacts: true,
   exclude: () => [],
   header: undefined,
-  footer: undefined
+  footer: undefined,
+  autofocus: false
 })
 
 const model = defineModel<ClientDraft>({ required: true })
@@ -75,9 +78,13 @@ function onInput(value: string) {
   model.value = { ...model.value, client_id: undefined, name: value }
 }
 
-function onBlur() {
+function onBlur(event: FocusEvent) {
+  const field = event.target
   setTimeout(() => {
-    focused.value = false
+    // A sheet opening can take the focus and hand it straight back: still typing
+    if (document.activeElement !== field) {
+      focused.value = false
+    }
   }, 150)
 }
 
@@ -138,6 +145,7 @@ function facts(client: Client) {
           class="w-full"
           :ui="{ base: 'px-0 text-end' }"
           :aria-label="label"
+          :autofocus="autofocus"
           @update:model-value="onInput(String($event))"
           @focus="focused = true"
           @blur="onBlur"

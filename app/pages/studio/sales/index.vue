@@ -56,6 +56,19 @@ const byPoint = computed(() => {
   return [...sums.values()].sort((a, b) => b.amount - a.amount)
 })
 
+/** The month's sales: how many, for how much, how much is still to come in */
+const summary = computed(() => {
+  const currency = sales.value[0]?.currency ?? 'RSD'
+  const mine = sales.value.filter(sale => sale.currency === currency)
+  const total = mine.reduce((sum, sale) => sum + sale.total, 0)
+  const due = mine.reduce((sum, sale) => sum + Math.max(sale.payment.due ?? 0, 0), 0)
+  return [
+    { label: 'Sold', value: sales.value.length, detail: sales.value.length === 1 ? 'sale' : 'sales' },
+    { label: 'Total', value: formatNumber(total), detail: currency, tone: 'in' as const },
+    { label: 'Not paid', value: formatNumber(due), detail: currency, tone: due > 0 ? 'warning' as const : undefined }
+  ]
+})
+
 const formOpen = ref(false)
 const formKind = ref<SaleKind>('product')
 
@@ -113,70 +126,80 @@ useQuickActions().consumeAdd(['sale', 'service'] as const, (which) => {
       </div>
     </template>
 
-    <ListSection v-if="can('member')">
-      <ListRow
-        title="Sell Product"
+    <StudioSplit>
+      <template #side>
+        <ListSection v-if="can('member')">
+          <ListRow
+            title="Sell Product"
+            icon="i-lucide-shopping-bag"
+            tint
+            @click="sell('product')"
+          />
+          <ListRow
+            title="Sell Service"
+            subtitle="Kiln firing…"
+            icon="i-lucide-flame"
+            tint
+            @click="sell('service')"
+          />
+        </ListSection>
+
+        <StudioSummaryTiles
+          v-if="sales.length"
+          :header="monthLabel(month)"
+          :items="summary"
+        />
+
+        <ListSection
+          v-if="byPoint.length"
+          header="Where it sold"
+        >
+          <ListRow
+            v-for="p in byPoint"
+            :key="`${p.name}|${p.currency}`"
+            :title="p.name"
+            :subtitle="`${p.count} sold`"
+            :value="formatMoney(p.amount, p.currency)"
+            numeric
+          />
+        </ListSection>
+      </template>
+
+      <ListSection v-if="loading && !sales.length">
+        <div class="p-4">
+          <USkeleton class="h-4 w-2/3" />
+        </div>
+      </ListSection>
+      <EmptyState
+        v-else-if="!sales.length"
         icon="i-lucide-shopping-bag"
-        tint
-        @click="sell('product')"
+        title="Nothing sold this month"
       />
-      <ListRow
-        title="Sell Service"
-        subtitle="Kiln firing…"
-        icon="i-lucide-flame"
-        tint
-        @click="sell('service')"
-      />
-    </ListSection>
-
-    <ListSection
-      v-if="byPoint.length"
-      header="This month"
-    >
-      <ListRow
-        v-for="p in byPoint"
-        :key="`${p.name}|${p.currency}`"
-        :title="p.name"
-        :subtitle="`${p.count} sold`"
-        :value="formatMoney(p.amount, p.currency)"
-        numeric
-      />
-    </ListSection>
-
-    <ListSection v-if="loading && !sales.length">
-      <div class="p-4">
-        <USkeleton class="h-4 w-2/3" />
-      </div>
-    </ListSection>
-    <EmptyState
-      v-else-if="!sales.length"
-      icon="i-lucide-shopping-bag"
-      title="Nothing sold this month"
-    />
-    <ListSection
-      v-else
-      header="Sales"
-    >
-      <ListRow
-        v-for="sale in sales"
-        :key="sale.id"
-        :to="`/studio/sales/${sale.id}`"
-        :title="sale.quantity > 1 ? `${sale.quantity} × ${sale.description}` : sale.description"
-        :subtitle="[shortDate(sale.date), sale.kind === 'service' ? 'Service' : sale.sales_point_name, sale.client_name].filter(Boolean).join(' · ')"
-        :icon="sale.kind === 'service' ? 'i-lucide-flame' : 'i-lucide-shopping-bag'"
-        :icon-color="sale.kind === 'service' ? 'orange' : 'indigo'"
-        numeric
+      <ListSection
+        v-else
+        header="Sales"
       >
-        <template #value>
-          <span class="text-highlighted">{{ formatMoney(sale.total, sale.currency) }}</span>
-        </template>
-        <template #trailing>
-          <span class="hidden w-24 shrink-0 sm:block">
-            <StatePill v-bind="paymentPill(sale.payment, sale.currency)" />
-          </span>
-        </template>
-      </ListRow>
-    </ListSection>
+        <ListRow
+          v-for="sale in sales"
+          :key="sale.id"
+          :to="`/studio/sales/${sale.id}`"
+          :title="sale.quantity > 1 ? `${sale.quantity} × ${sale.description}` : sale.description"
+          :subtitle="[shortDate(sale.date), sale.kind === 'service' ? 'Service' : sale.sales_point_name, sale.client_name].filter(Boolean).join(' · ')"
+          :icon="sale.kind === 'service' ? 'i-lucide-flame' : 'i-lucide-shopping-bag'"
+          :icon-color="sale.kind === 'service' ? 'orange' : 'indigo'"
+          numeric
+        >
+          <template #value>
+            <span class="text-highlighted">{{ formatMoney(sale.total, sale.currency) }}</span>
+          </template>
+          <template #trailing>
+            <span class="hidden w-24 shrink-0 sm:block">
+              <StatePill v-bind="paymentPill(sale.payment, sale.currency)" />
+            </span>
+          </template>
+        </ListRow>
+      </ListSection>
+    </StudioSplit>
 
     <StudioSaleForm
       v-model:open="formOpen"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AttendeeIn, Booking, BookingCreate, BookingResult, StudioSession } from '~/composables/useStudio'
+import type { AttendeeIn, Booking, BookingCreate, BookingResult, Client, StudioSession } from '~/composables/useStudio'
 
 /**
  * A group booking — "Jovana came with 3 friends, paid 20 000": who pays,
@@ -20,11 +20,14 @@ const props = withDefaults(defineProps<{
   exclude?: string[]
   /** Start with "Paid now" on (the "+" → Payment in → Workshop booking) */
   payNow?: boolean
+  /** The payer, already chosen (opened from their profile) */
+  client?: Pick<Client, 'id' | 'name' | 'kind'> | null
 }>(), {
   session: null,
   booking: null,
   exclude: () => [],
-  payNow: false
+  payNow: false,
+  client: null
 })
 
 const emit = defineEmits<{ saved: [BookingResult] }>()
@@ -81,7 +84,7 @@ watch(open, (isOpen) => {
   }
   const b = props.booking
   Object.assign(form, {
-    payer: emptyClient(),
+    payer: props.client ? { ...emptyClient(props.client.kind), client_id: props.client.id, name: props.client.name } : emptyClient(),
     payer_attends: b?.payer_attends ?? true,
     adults: b?.adults ?? 1,
     children: b?.children ?? 0,

@@ -102,61 +102,64 @@ function sessionsTitle(program: Program) {
       />
     </ListSection>
 
-    <ListSection
-      v-for="group in GROUPS"
-      :key="group.kind"
-      :footer="!loading && !listOf(group.kind).length ? group.empty : undefined"
-    >
-      <template #header>
-        {{ group.title }}<template v-if="listOf(group.kind).length">
-          · {{ listOf(group.kind).filter(p => !p.archived).length }}
-        </template>
-      </template>
-
-      <div
-        v-if="loading"
-        class="px-4 py-3.5"
+    <!-- The four kinds side by side on a Mac -->
+    <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
+      <ListSection
+        v-for="group in GROUPS"
+        :key="group.kind"
+        :footer="!loading && !listOf(group.kind).length ? group.empty : undefined"
       >
-        <USkeleton class="h-4 w-1/2" />
-      </div>
-
-      <ListRow
-        v-for="program in listOf(group.kind)"
-        :key="program.id"
-        v-on="can('member') ? { click: () => open(program) } : {}"
-      >
-        <template #leading>
-          <StudioProgramDot
-            :color="program.color"
-            :icon="group.icon"
-            :class="program.archived ? 'opacity-40' : ''"
-          />
+        <template #header>
+          {{ group.title }}<template v-if="listOf(group.kind).length">
+            · {{ listOf(group.kind).filter(p => !p.archived).length }}
+          </template>
         </template>
 
-        <span
-          class="block truncate text-body"
-          :class="program.archived ? 'text-muted line-through decoration-dimmed' : 'text-highlighted'"
-        >{{ program.name }}</span>
-        <span class="mt-0.5 block truncate text-subhead text-muted tabular-nums">{{ factsOf(program) }}</span>
-
-        <template
-          v-if="group.kind !== 'service'"
-          #value
+        <div
+          v-if="loading"
+          class="px-4 py-3.5"
         >
-          <span
-            :class="program.upcoming_count ? 'text-primary' : 'text-muted'"
-            :title="sessionsTitle(program)"
-          >{{ program.upcoming_count ? `${program.upcoming_count} ahead` : `${program.session_count} ${program.session_count === 1 ? 'session' : 'sessions'}` }}</span>
-        </template>
-      </ListRow>
+          <USkeleton class="h-4 w-1/2" />
+        </div>
 
-      <div
-        v-if="!loading && !listOf(group.kind).length"
-        class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
-      >
-        No {{ group.title.toLowerCase() }} yet
-      </div>
-    </ListSection>
+        <ListRow
+          v-for="program in listOf(group.kind)"
+          :key="program.id"
+          v-on="can('member') ? { click: () => open(program) } : {}"
+        >
+          <template #leading>
+            <StudioProgramDot
+              :color="program.color"
+              :icon="group.icon"
+              :class="program.archived ? 'opacity-40' : ''"
+            />
+          </template>
+
+          <span
+            class="block truncate text-body"
+            :class="program.archived ? 'text-muted line-through decoration-dimmed' : 'text-highlighted'"
+          >{{ program.name }}</span>
+          <span class="mt-0.5 block truncate text-subhead text-muted tabular-nums">{{ factsOf(program) }}</span>
+
+          <template
+            v-if="group.kind !== 'service'"
+            #value
+          >
+            <span
+              :class="program.upcoming_count ? 'text-primary' : 'text-muted'"
+              :title="sessionsTitle(program)"
+            >{{ program.upcoming_count ? `${program.upcoming_count} ahead` : `${program.session_count} ${program.session_count === 1 ? 'session' : 'sessions'}` }}</span>
+          </template>
+        </ListRow>
+
+        <div
+          v-if="!loading && !listOf(group.kind).length"
+          class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
+        >
+          No {{ group.title.toLowerCase() }} yet
+        </div>
+      </ListSection>
+    </div>
 
     <ListSection
       v-if="archivedCount"

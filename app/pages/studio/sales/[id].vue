@@ -107,88 +107,93 @@ async function remove() {
     </div>
 
     <template v-else-if="sale">
-      <ListSection>
-        <ListRow
-          title="What"
-          :value="sale.description"
-        />
-        <ListRow
-          title="How many"
-          :value="String(sale.quantity)"
-          numeric
-        />
-        <ListRow
-          title="Price each"
-          :value="formatMoney(sale.unit_price, sale.currency)"
-          numeric
-        />
-        <ListRow
-          title="Total"
-          :value="formatMoney(sale.total, sale.currency)"
-          numeric
-        />
-        <ListRow
-          v-if="sale.kind === 'product'"
-          title="Sold at"
-          :value="sale.sales_point_name ?? 'Studio'"
-        />
-        <ListRow
-          v-if="sale.client_id"
-          title="Bought by"
-          :value="sale.client_name ?? ''"
-          :to="`/studio/clients/${sale.client_id}`"
-        />
-      </ListSection>
+      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <ListSection>
+            <ListRow
+              title="What"
+              :value="sale.description"
+            />
+            <ListRow
+              title="How many"
+              :value="String(sale.quantity)"
+              numeric
+            />
+            <ListRow
+              title="Price each"
+              :value="formatMoney(sale.unit_price, sale.currency)"
+              numeric
+            />
+            <ListRow
+              title="Total"
+              :value="formatMoney(sale.total, sale.currency)"
+              numeric
+            />
+            <ListRow
+              v-if="sale.kind === 'product'"
+              title="Sold at"
+              :value="sale.sales_point_name ?? 'Studio'"
+            />
+            <ListRow
+              v-if="sale.client_id"
+              title="Bought by"
+              :value="sale.client_name ?? ''"
+              :to="`/studio/clients/${sale.client_id}`"
+            />
+          </ListSection>
+        </div>
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <ListSection header="Payment">
+            <template #actions>
+              <span class="w-24">
+                <StatePill v-bind="paymentPill(sale.payment, sale.currency)" />
+              </span>
+            </template>
+            <MoneyEntryRows
+              :entries="sale.payments"
+              empty="Not paid yet."
+            />
+            <ListRow
+              v-if="writable && sale.payment.due !== null && sale.payment.due > 0"
+              title="Take Payment"
+              icon="i-lucide-banknote"
+              tint
+              @click="payOpen = true"
+            />
+            <ListRow
+              v-if="writable && sale.payment.paid > 0"
+              title="Refund"
+              icon="i-lucide-undo-2"
+              tint
+              @click="refundOpen = true"
+            />
+          </ListSection>
 
-      <ListSection header="Payment">
-        <template #actions>
-          <span class="w-24">
-            <StatePill v-bind="paymentPill(sale.payment, sale.currency)" />
-          </span>
-        </template>
-        <MoneyEntryRows
-          :entries="sale.payments"
-          empty="Not paid yet."
-        />
-        <ListRow
-          v-if="writable && sale.payment.due !== null && sale.payment.due > 0"
-          title="Take Payment"
-          icon="i-lucide-banknote"
-          tint
-          @click="payOpen = true"
-        />
-        <ListRow
-          v-if="writable && sale.payment.paid > 0"
-          title="Refund"
-          icon="i-lucide-undo-2"
-          tint
-          @click="refundOpen = true"
-        />
-      </ListSection>
+          <ListSection
+            v-if="sale.note"
+            header="Note"
+          >
+            <p class="px-4 py-3 text-body whitespace-pre-line">
+              {{ sale.note }}
+            </p>
+          </ListSection>
 
-      <ListSection
-        v-if="sale.note"
-        header="Note"
-      >
-        <p class="px-4 py-3 text-body whitespace-pre-line">
-          {{ sale.note }}
-        </p>
-      </ListSection>
-
-      <ListSection v-if="writable">
-        <ListRow
-          title="Edit"
-          icon="i-lucide-pencil"
-          tint
-          @click="openEdit"
-        />
-        <ListRow
-          title="Delete"
-          icon="i-lucide-trash-2"
-          destructive
-          @click="remove"
-        />
-      </ListSection>
+          <ListSection v-if="writable">
+            <ListRow
+              title="Edit"
+              icon="i-lucide-pencil"
+              tint
+              @click="openEdit"
+            />
+            <ListRow
+              title="Delete"
+              icon="i-lucide-trash-2"
+              destructive
+              @click="remove"
+            />
+          </ListSection>
+        </div>
+      </div>
     </template>
 
     <StudioPayForm

@@ -1,11 +1,13 @@
 import type { IconTileColor } from '~/utils/colors'
 
-/** One choice in the "+" action sheet */
+/** One choice in the "+" action sheet and on Home */
 export interface QuickAction {
   id: string
   label: string
   icon: string
   color: IconTileColor
+  /** The one to reach for first: drawn in the tint on Home */
+  prominent?: boolean
   /** Not built yet: shown greyed out with this hint */
   comingSoon?: boolean
   run?: () => unknown
@@ -15,21 +17,46 @@ export interface QuickAction {
   childrenTitle?: string
 }
 
+/** A labelled group of choices: People, Sell, Studio, Money */
+export interface QuickGroup {
+  id: string
+  label: string
+  actions: QuickAction[]
+}
+
+/** Sheets that open where she is, without going to another page */
+export type QuickSheet = 'walkin' | 'client'
+
 /**
- * What the one "+" asks: *what happened?* (docs/v1-spec.md, simplicity rules).
- * Payment in · Expense · Transfer · Session · Voucher; Payment in asks what
- * for first (a workshop booking, a course block, an event, a service, a
- * voucher, a product sale, other income).
+ * What the one "+" asks: *what happened?* (docs/v1-spec.md, simplicity rules),
+ * in four groups that Home shows as tiles and the "+" as sections:
  *
- * Each choice routes to the page that owns the form, with `?add=<id>` in the
- * query; that page opens its sheet and clears the query. A screen that later
- * owns a new form adds its choice here and reads `?add=` the same way.
+ * - **People** — Walk-in (find or add someone, sign them up, take the
+ *   payment: `StudioWalkIn`), New person (the profile only);
+ * - **Sell** — Voucher, Product sale;
+ * - **Studio** — Session, Course block, Event, Service;
+ * - **Money** — Payment in (asks what for first), Expense, Transfer, Count
+ *   the jar.
+ *
+ * A choice either opens a sheet right here (`sheet`, hosted by `QuickSheets`
+ * inside the "+") or routes to the page that owns the form with `?add=<id>`;
+ * that page opens its sheet and clears the query (`consumeAdd`). A screen
+ * that later owns a new form adds its choice here and reads `?add=` the same
+ * way.
  */
 export function useQuickActions() {
   const router = useRouter()
   const { can } = useAuth()
 
+  /** The sheet open over the current page, if any */
+  const sheet = useState<QuickSheet | null>('s3t-quick-sheet', () => null)
+  /** Goes up when one of those sheets saved something: a page showing it re-reads */
+  const changed = useState<number>('s3t-quick-changed', () => 0)
+
   const go = (path: string, add: string) => router.push({ path, query: { add } })
+  const show = (which: QuickSheet) => {
+    sheet.value = which
+  }
 
   const paymentFor: QuickAction[] = [
     { id: 'booking', label: 'Workshop booking', icon: 'i-lucide-hand', color: 'red', run: () => go('/studio', 'booking') },
@@ -41,18 +68,52 @@ export function useQuickActions() {
     { id: 'income', label: 'Other income', icon: 'i-lucide-arrow-down-left', color: 'green', run: () => go('/money', 'income') }
   ]
 
-  const actions = computed<QuickAction[]>(() => {
+  const groups = computed<QuickGroup[]>(() => {
     if (!can('member')) {
       return []
     }
     return [
-      { id: 'payment', label: 'Payment in', icon: 'i-lucide-arrow-down-left', color: 'green', children: paymentFor, childrenTitle: 'Payment for' },
-      { id: 'expense', label: 'Expense', icon: 'i-lucide-arrow-up-right', color: 'red', run: () => go('/money', 'expense') },
-      { id: 'transfer', label: 'Transfer', icon: 'i-lucide-arrow-left-right', color: 'gray', run: () => go('/money', 'transfer') },
-      { id: 'session', label: 'Session', icon: 'i-lucide-calendar-plus', color: 'orange', run: () => go('/studio', 'session') },
-      { id: 'voucher', label: 'Voucher', icon: 'i-lucide-gift', color: 'purple', run: () => go('/studio/vouchers', 'voucher') }
+      {
+        id: 'people',
+        label: 'People',
+        actions: [
+          { id: 'walkin', label: 'Walk-in', icon: 'i-lucide-door-open', color: 'tint', prominent: true, run: () => show('walkin') },
+          { id: 'client', label: 'New person', icon: 'i-lucide-user-round-plus', color: 'blue', run: () => show('client') }
+        ]
+      },
+      {
+        id: 'sell',
+        label: 'Sell',
+        actions: [
+          { id: 'voucher', label: 'Voucher', icon: 'i-lucide-gift', color: 'purple', run: () => go('/studio/vouchers', 'voucher') },
+          { id: 'sale', label: 'Product sale', icon: 'i-lucide-shopping-bag', color: 'indigo', run: () => go('/studio/sales', 'sale') }
+        ]
+      },
+      {
+        id: 'studio',
+        label: 'Studio',
+        actions: [
+          { id: 'session', label: 'Session', icon: 'i-lucide-calendar-plus', color: 'red', run: () => go('/studio', 'session') },
+          { id: 'enrollment', label: 'Course block', icon: 'i-lucide-layers', color: 'teal', run: () => go('/studio/courses', 'enrollment') },
+          { id: 'event', label: 'Event', icon: 'i-lucide-party-popper', color: 'pink', run: () => go('/studio/events', 'event') },
+          { id: 'service', label: 'Service', icon: 'i-lucide-flame', color: 'orange', run: () => go('/studio/sales', 'service') }
+        ]
+      },
+      {
+        id: 'money',
+        label: 'Money',
+        actions: [
+          { id: 'payment', label: 'Payment in', icon: 'i-lucide-arrow-down-left', color: 'green', children: paymentFor, childrenTitle: 'Payment for' },
+          { id: 'expense', label: 'Expense', icon: 'i-lucide-arrow-up-right', color: 'red', run: () => go('/money', 'expense') },
+          { id: 'transfer', label: 'Transfer', icon: 'i-lucide-arrow-left-right', color: 'gray', run: () => go('/money', 'transfer') },
+          { id: 'count', label: 'Count the jar', icon: 'i-lucide-coins', color: 'yellow', run: () => go('/money', 'count') }
+        ]
+      }
     ]
   })
+
+  /** Every choice, in the groups' order */
+  const actions = computed<QuickAction[]>(() => groups.value.flatMap(group => group.actions))
 
   /**
    * For the page that owns a form: call with the ids it handles; returns the
@@ -71,5 +132,5 @@ export function useQuickActions() {
     }, { immediate: true })
   }
 
-  return { actions, paymentFor, consumeAdd }
+  return { groups, actions, paymentFor, sheet, changed, consumeAdd }
 }

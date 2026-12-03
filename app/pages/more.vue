@@ -1,17 +1,23 @@
 <script setup lang="ts">
 /**
- * More — the phone's fifth tab: everything the tab bar has no room for
- * (Courses, Events, Vouchers, Sales, Programs, Invoices, Settings), the
- * signed-in person, and Sign out. On a
- * Mac the sidebar shows all of it, so this page is only linked from the
- * tab bar.
+ * More — the phone's fifth tab, laid out like iOS Settings: the signed-in
+ * person on top, then everything the tab bar has no room for, grouped as the
+ * Mac's sidebar groups it (Studio: Courses, Events, Vouchers, Sales,
+ * Programs · Economy: Invoices), Settings on its own, the fine print, Sign
+ * Out last. The groups come from `useNavigation().sections`, so a new page
+ * shows up here by itself. On a Mac the sidebar shows all of it, so this page
+ * is only linked from the tab bar.
  */
-const { links, tabs } = useNavigation()
+const { sections, settingsLink, tabs } = useNavigation()
 const { user, displayName, avatarUrl, initials, logout } = useAuth()
 const { confirm } = useConfirm()
 
-// What the tab bar does not already show
-const rest = computed(() => links.value.filter(link => !tabs.some(tab => tab.to === link.to)))
+const onTabBar = (to: string) => tabs.some(tab => tab.to === to)
+
+// Each sidebar group, less what the tab bar already shows
+const groups = computed(() => sections.value
+  .map(section => ({ ...section, items: section.items.filter(link => !onTabBar(link.to)) }))
+  .filter(section => section.items.length))
 
 async function signOut() {
   if (await confirm({ title: 'Sign out?', description: 'You can sign back in with Google any time.', confirmLabel: 'Sign Out', color: 'error' })) {
@@ -25,26 +31,29 @@ async function signOut() {
     title="More"
     :add="false"
   >
+    <!-- The account, as iOS Settings' account row -->
     <ListSection>
-      <ListRow
-        to="/settings"
-      >
+      <ListRow to="/settings">
         <template #leading>
           <UAvatar
             :src="avatarUrl"
             :alt="displayName"
             :text="initials"
-            class="size-12 text-lg"
+            class="my-2.5 size-14 text-xl"
           />
         </template>
-        <span class="block truncate text-title-3 font-medium text-highlighted">{{ displayName }}</span>
-        <span class="block truncate text-subhead text-muted">{{ user?.email }}</span>
+        <span class="block truncate text-title-3 font-semibold text-highlighted">{{ displayName }}</span>
+        <span class="mt-0.5 block truncate text-subhead text-muted">{{ user?.email }}</span>
       </ListRow>
     </ListSection>
 
-    <ListSection>
+    <ListSection
+      v-for="group in groups"
+      :key="group.id"
+      :header="group.label"
+    >
       <ListRow
-        v-for="link in rest"
+        v-for="link in group.items"
         :key="link.to"
         :title="link.label"
         :icon="link.icon"
@@ -54,6 +63,12 @@ async function signOut() {
     </ListSection>
 
     <ListSection>
+      <ListRow
+        :title="settingsLink.label"
+        :icon="settingsLink.icon"
+        :icon-color="settingsLink.color ?? 'gray'"
+        :to="settingsLink.to"
+      />
       <ListRow
         title="Privacy"
         icon="i-lucide-hand"

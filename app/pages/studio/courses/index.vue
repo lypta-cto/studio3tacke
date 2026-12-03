@@ -66,6 +66,21 @@ function classesLine(block: Enrollment) {
   return [`${left} of ${block.classes_per_block * block.members.length} left${per}`, toSchedule ? `${toSchedule} to schedule` : null, `from ${shortDate(block.starts_on)}`].filter(Boolean).join(' · ')
 }
 
+/** What the shown blocks add up to: people, classes still to book, money due */
+const summary = computed(() => {
+  const currency = blocks.value[0]?.currency ?? 'RSD'
+  const members = blocks.value.reduce((sum, b) => sum + b.members.length, 0)
+  const toBook = blocks.value.reduce((sum, b) => sum + b.members.reduce((n, m) => n + m.to_schedule, 0), 0)
+  const due = blocks.value
+    .filter(b => b.currency === currency && b.status !== 'cancelled')
+    .reduce((sum, b) => sum + Math.max(b.payment.due ?? 0, 0), 0)
+  return [
+    { label: 'Blocks', value: blocks.value.length, detail: `${members} ${members === 1 ? 'person' : 'people'}` },
+    { label: 'To book', value: toBook, detail: toBook === 1 ? 'class' : 'classes', tone: toBook ? 'warning' as const : undefined },
+    { label: 'Due', value: formatNumber(due), detail: currency, tone: due > 0 ? 'warning' as const : undefined }
+  ]
+})
+
 const formOpen = ref(false)
 
 async function saved(result: EnrollmentResult) {
@@ -99,76 +114,86 @@ const programName = computed(() => programs.value.find(p => p.id === programFilt
       />
     </template>
 
-    <ListSection v-if="can('member') || programFilter">
-      <ListRow
-        v-if="can('member')"
-        title="New Block"
-        icon="i-lucide-plus"
-        tint
-        @click="formOpen = true"
-      />
-      <ListRow
-        v-if="programFilter"
-        title="Show Every Course"
-        icon="i-lucide-filter-x"
-        tint
-        @click="router.replace({ query: { ...route.query, program: undefined } })"
-      />
-    </ListSection>
-
-    <ListSection v-if="loading && !blocks.length">
-      <div class="p-4">
-        <USkeleton class="h-4 w-2/3" />
-      </div>
-    </ListSection>
-
-    <EmptyState
-      v-else-if="!blocks.length"
-      icon="i-lucide-layers"
-      :title="status === 'active' ? 'No active blocks' : 'No blocks'"
-      description="A block is 4 classes of a course, bought at once — for one person or a family."
-    >
-      <UButton
-        v-if="can('member')"
-        label="New Block"
-        variant="soft"
-        @click="formOpen = true"
-      />
-    </EmptyState>
-
-    <ListSection
-      v-for="[programId, group] in byCourse"
-      :key="programId"
-      :header="`${group.name} · ${group.blocks.length}`"
-    >
-      <ListRow
-        v-for="block in group.blocks"
-        :key="block.id"
-        :to="`/studio/courses/${block.id}`"
-        :title="who(block)"
-        :subtitle="classesLine(block)"
-      >
-        <template #leading>
-          <IconTile
-            icon="i-lucide-layers"
-            :color="tileColorOf(group.color)"
+    <StudioSplit>
+      <template #side>
+        <ListSection v-if="can('member') || programFilter">
+          <ListRow
+            v-if="can('member')"
+            title="New Block"
+            subtitle="Classes of a course, paid at once"
+            icon="i-lucide-plus"
+            tint
+            @click="formOpen = true"
           />
-        </template>
-        <template #trailing>
-          <span class="w-[5.5rem] shrink-0">
-            <StatePill
-              v-if="block.status !== 'active'"
-              :label="ENROLLMENT_STATUSES[block.status].label"
-              :tone="ENROLLMENT_STATUSES[block.status].tone"
+          <ListRow
+            v-if="programFilter"
+            title="Show Every Course"
+            icon="i-lucide-filter-x"
+            tint
+            @click="router.replace({ query: { ...route.query, program: undefined } })"
+          />
+        </ListSection>
+        <StudioSummaryTiles
+          v-if="blocks.length"
+          :items="summary"
+          footer="Classes to book: bought, not yet on a session."
+        />
+      </template>
+
+      <ListSection v-if="loading && !blocks.length">
+        <div class="p-4">
+          <USkeleton class="h-4 w-2/3" />
+        </div>
+      </ListSection>
+
+      <EmptyState
+        v-else-if="!blocks.length"
+        icon="i-lucide-layers"
+        :title="status === 'active' ? 'No active blocks' : 'No blocks'"
+        description="A block is 4 classes of a course, bought at once — for one person or a family."
+      >
+        <UButton
+          v-if="can('member')"
+          label="New Block"
+          variant="soft"
+          @click="formOpen = true"
+        />
+      </EmptyState>
+
+      <ListSection
+        v-for="[programId, group] in byCourse"
+        :key="programId"
+        :header="`${group.name} · ${group.blocks.length}`"
+      >
+        <ListRow
+          v-for="block in group.blocks"
+          :key="block.id"
+          :to="`/studio/courses/${block.id}`"
+          :title="who(block)"
+          :subtitle="classesLine(block)"
+        >
+          <template #leading>
+            <IconTile
+              icon="i-lucide-layers"
+              :color="tileColorOf(group.color)"
             />
-            <StatePill
-              v-else
-              v-bind="paymentPill(block.payment, block.currency)"
-            />
-          </span>
-        </template>
-      </ListRow>
-    </ListSection>
+          </template>
+          <template #trailing>
+            <span class="w-[5.5rem] shrink-0">
+              <StatePill
+                v-if="block.status !== 'active'"
+                :label="ENROLLMENT_STATUSES[block.status].label"
+                :tone="ENROLLMENT_STATUSES[block.status].tone"
+              />
+              <StatePill
+                v-else
+                v-bind="paymentPill(block.payment, block.currency)"
+              />
+            </span>
+          </template>
+        </ListRow>
+      </ListSection>
+    </StudioSplit>
 
     <StudioEnrollmentForm
       v-model:open="formOpen"

@@ -222,7 +222,8 @@ async function saveAll() {
           footer="Automatic follows your iPhone or Mac. The accent colour marks buttons, links and what's selected. Both are kept on this device."
           divided
         >
-          <div class="p-3">
+          <!-- Same inset as the rows, so the control and "Accent Colour" start on one line -->
+          <div class="px-4 py-3">
             <ClientOnly>
               <SegmentedControl
                 v-model="mode"
@@ -243,7 +244,7 @@ async function saveAll() {
               <div
                 role="radiogroup"
                 aria-label="Accent colour"
-                class="mt-3 grid grid-cols-5 justify-items-center gap-y-3 sm:flex sm:flex-wrap sm:gap-3"
+                class="mt-3 grid grid-cols-[repeat(5,2rem)] justify-between gap-y-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-3"
               >
                 <button
                   v-for="color in ACCENT_COLORS"

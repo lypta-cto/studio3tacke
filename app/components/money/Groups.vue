@@ -10,6 +10,8 @@ const props = defineProps<{
   summary: MonthSummary | null
   loading?: boolean
   active?: string | null
+  /** One column at every width (it sits in a column of its own) */
+  stack?: boolean
 }>()
 
 const emit = defineEmits<{ group: [string] }>()
@@ -31,7 +33,10 @@ const payouts = computed(() => props.summary?.payouts ?? [])
 </script>
 
 <template>
-  <div class="grid gap-7 xl:grid-cols-2 xl:gap-6">
+  <div
+    class="grid gap-7"
+    :class="stack ? '' : 'xl:grid-cols-2 xl:gap-6'"
+  >
     <ListSection
       header="Expenses by Group"
       footer="Tap a group to see only its lines."

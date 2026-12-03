@@ -142,6 +142,8 @@ export interface StudioSession {
   /** Null: the date is to be set */
   starts_at: string | null
   ends_at: string | null
+  /** Minutes: end − start; with no date yet, the length planned */
+  duration_minutes?: number | null
   /** Where it was first planned, when it moved with people on it */
   rescheduled_from: string | null
   capacity: number | null
@@ -211,6 +213,8 @@ export interface Booking {
   total: number | null
   currency: string
   marked_paid: boolean
+  /** Its payments need an invoice: as set, or when the payer is a company */
+  needs_invoice?: boolean
   payment: PaymentState
   /** Settled: by payments and vouchers, by its block, or marked paid */
   paid: boolean
@@ -476,7 +480,9 @@ export interface EventResult {
 }
 
 export interface EventCreate extends ClientRef {
-  program_id: string
+  /** One or the other: the type alone finds (or makes) its program */
+  program_id?: string
+  event_type?: EventType
   /** Left out: the date is to be set */
   starts_at?: string
   ends_at?: string
@@ -488,9 +494,38 @@ export interface EventCreate extends ClientRef {
   payer_attends?: boolean
   adult_price?: number | null
   child_price?: number | null
+  currency?: string
   total?: number | null
+  /** The people coming, by name; the seats grow to hold them */
+  attendees?: AttendeeIn[]
+  /** Default: when the orderer is a company */
+  needs_invoice?: boolean | null
   note?: string | null
   advance?: PaymentIn | null
+}
+
+/** One edit for the whole event (`PATCH /studio/events/{id}`) */
+export interface EventUpdate extends ClientRef {
+  title?: string | null
+  /** Null: back to "date to be set" */
+  starts_at?: string | null
+  duration_minutes?: number
+  team_ids?: string[]
+  note?: string | null
+  /** done: everyone came · cancelled: the booking is off · planned: open again */
+  status?: SessionStatus
+  program_id?: string
+  event_type?: EventType
+  adults?: number
+  children?: number
+  payer_attends?: boolean
+  adult_price?: number | null
+  child_price?: number | null
+  /** Null with null prices: no price at all */
+  total?: number | null
+  needs_invoice?: boolean | null
+  /** Nothing more to pay: the advance was all */
+  settled?: boolean
 }
 
 // --- Payments ----------------------------------------------------------------------
@@ -742,6 +777,11 @@ export function useStudio() {
     events: (query: { from?: string, to?: string } = {}) => api.get<StudioEvent[]>('/studio/events', { query }),
     event: (sessionId: string) => api.get<StudioEvent>(`/studio/events/${sessionId}`),
     addEvent: (payload: EventCreate) => api.post<EventResult>('/studio/events', body(payload)),
+    updateEvent: (sessionId: string, payload: EventUpdate) => api.patch<EventResult>(`/studio/events/${sessionId}`, body(payload)),
+    removeEvent: (sessionId: string) => api.del(`/studio/events/${sessionId}`),
+    /** Names people on the event; more than the seats grows them (`warning` says so) */
+    addParticipants: (sessionId: string, participants: AttendeeIn[]) =>
+      api.post<EventResult>(`/studio/events/${sessionId}/participants`, body({ participants })),
 
     pay: (target: PaymentTarget, payment: PaymentIn = {}) =>
       api.post<PaymentResult>('/studio/payments', body({ ...payment, ...target })),

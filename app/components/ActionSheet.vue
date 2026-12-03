@@ -32,11 +32,19 @@ withDefaults(defineProps<{
   title?: string
   message?: string
   cancelLabel?: string
+  /** A wider sheet on a Mac / iPad (for a grid in the default slot) */
+  wide?: boolean
 }>(), {
   title: undefined,
   message: undefined,
-  cancelLabel: 'Cancel'
+  cancelLabel: 'Cancel',
+  wide: false
 })
+
+defineSlots<{
+  /** Replaces the rows: anything else on the platter (the "+"'s grouped tiles) */
+  default?: () => unknown
+}>()
 
 const open = defineModel<boolean>('open', { default: false })
 
@@ -63,7 +71,8 @@ function select(action: SheetAction) {
         'bg-transparent shadow-none ring-0 rounded-none max-w-none overflow-visible',
         'max-sm:top-auto max-sm:left-2 max-sm:right-2 max-sm:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:w-auto max-sm:translate-x-0 max-sm:translate-y-0',
         'max-sm:data-[state=open]:animate-[s3t-sheet-up_320ms_var(--ease-spring)] max-sm:data-[state=closed]:animate-[s3t-sheet-down_200ms_ease-in]',
-        'sm:w-80 sm:data-[state=open]:animate-[s3t-fade-in_150ms_ease-out] sm:data-[state=closed]:animate-[s3t-fade-out_120ms_ease-in]'
+        wide ? 'sm:w-[28rem]' : 'sm:w-80',
+        'sm:data-[state=open]:animate-[s3t-fade-in_150ms_ease-out] sm:data-[state=closed]:animate-[s3t-fade-out_120ms_ease-in]'
       ]
     }"
   >
@@ -87,8 +96,9 @@ function select(action: SheetAction) {
               {{ message }}
             </p>
           </div>
+          <slot />
           <button
-            v-for="(action, index) in actions"
+            v-for="(action, index) in $slots.default ? [] : actions"
             :key="index"
             type="button"
             class="s3t-pressable flex min-h-14 w-full items-center justify-center gap-2.5 px-4 text-[20px] outline-none not-last:shadow-[inset_0_-0.5px_0_var(--ui-border)] focus-visible:bg-elevated sm:min-h-12 sm:text-[17px]"

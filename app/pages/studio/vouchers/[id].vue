@@ -149,154 +149,159 @@ async function remove() {
     </div>
 
     <template v-else-if="v">
-      <ListSection>
-        <template
-          v-if="status"
-          #actions
-        >
-          <span class="w-24">
-            <StatePill
-              :icon="status.icon"
-              :label="status.label"
-              :tone="status.tone"
+      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <ListSection>
+            <template
+              v-if="status"
+              #actions
+            >
+              <span class="w-24">
+                <StatePill
+                  :icon="status.icon"
+                  :label="status.label"
+                  :tone="status.tone"
+                />
+              </span>
+            </template>
+            <ListRow
+              title="Bought by"
+              :value="v.buyer_name"
+              :to="`/studio/clients/${v.buyer_id}`"
             />
-          </span>
-        </template>
-        <ListRow
-          title="Bought by"
-          :value="v.buyer_name"
-          :to="`/studio/clients/${v.buyer_id}`"
-        />
-        <ListRow
-          title="For"
-          :value="v.recipient_name ?? '—'"
-          :to="v.recipient_id ? `/studio/clients/${v.recipient_id}` : undefined"
-        />
-        <ListRow
-          title="Use on"
-          :value="forWhat"
-        />
-        <ListRow
-          title="Value"
-          :value="formatMoney(v.value, v.currency)"
-          numeric
-        />
-        <ListRow
-          title="Sold"
-          :value="longDate(v.sold_on) ?? v.sold_on"
-        />
-        <ListRow
-          v-if="v.valid_until"
-          title="Valid until"
-          :value="longDate(v.valid_until) ?? v.valid_until"
-        />
-        <ListRow
-          v-if="v.channel"
-          title="Found us on"
-          :value="channelLabel(v.channel)"
-        />
-      </ListSection>
+            <ListRow
+              title="For"
+              :value="v.recipient_name ?? '—'"
+              :to="v.recipient_id ? `/studio/clients/${v.recipient_id}` : undefined"
+            />
+            <ListRow
+              title="Use on"
+              :value="forWhat"
+            />
+            <ListRow
+              title="Value"
+              :value="formatMoney(v.value, v.currency)"
+              numeric
+            />
+            <ListRow
+              title="Sold"
+              :value="longDate(v.sold_on) ?? v.sold_on"
+            />
+            <ListRow
+              v-if="v.valid_until"
+              title="Valid until"
+              :value="longDate(v.valid_until) ?? v.valid_until"
+            />
+            <ListRow
+              v-if="v.channel"
+              title="Found us on"
+              :value="channelLabel(v.channel)"
+            />
+          </ListSection>
 
-      <!-- Where it was used -->
-      <ListSection
-        v-if="v.status === 'redeemed'"
-        header="Used"
-      >
-        <ListRow
-          :title="v.redeemed_for ?? 'A booking'"
-          :subtitle="shortDate(v.redeemed_on) ?? undefined"
-          icon="i-lucide-check"
-          icon-color="green"
-          :to="usedOn"
-        />
-        <ListRow
-          v-if="writable"
-          title="Undo Use"
-          icon="i-lucide-undo-2"
-          tint
-          @click="undoUse"
-        />
-      </ListSection>
-      <ListSection
-        v-else-if="v.status === 'sold' && writable"
-        :footer="v.payment.status !== 'paid' ? 'It can be used once it is paid — take its payment below.' : v.program_kind === 'course' ? 'Put it on a course block.' : 'Book the person on a session, or put it on a booking already there.'"
-      >
-        <ListRow
-          title="Use It"
-          icon="i-lucide-ticket-check"
-          tint
-          :disabled="v.payment.status !== 'paid'"
-          @click="useOpen = true"
-        />
-      </ListSection>
+          <!-- Where it was used -->
+          <ListSection
+            v-if="v.status === 'redeemed'"
+            header="Used"
+          >
+            <ListRow
+              :title="v.redeemed_for ?? 'A booking'"
+              :subtitle="shortDate(v.redeemed_on) ?? undefined"
+              icon="i-lucide-check"
+              icon-color="green"
+              :to="usedOn"
+            />
+            <ListRow
+              v-if="writable"
+              title="Undo Use"
+              icon="i-lucide-undo-2"
+              tint
+              @click="undoUse"
+            />
+          </ListSection>
+          <ListSection
+            v-else-if="v.status === 'sold' && writable"
+            :footer="v.payment.status !== 'paid' ? 'It can be used once it is paid — take its payment below.' : v.program_kind === 'course' ? 'Put it on a course block.' : 'Book the person on a session, or put it on a booking already there.'"
+          >
+            <ListRow
+              title="Use It"
+              icon="i-lucide-ticket-check"
+              tint
+              :disabled="v.payment.status !== 'paid'"
+              @click="useOpen = true"
+            />
+          </ListSection>
+        </div>
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <!-- Paid -->
+          <ListSection
+            header="Payment"
+            :footer="v.status === 'refunded' ? 'Refunded in full — it cannot be used. A new payment brings it back.' : 'A voucher is income the day it is sold; using it brings no new money. Refunding all of it voids it.'"
+          >
+            <template #actions>
+              <span class="w-24">
+                <StatePill v-bind="paymentPill(v.payment, v.currency)" />
+              </span>
+            </template>
+            <MoneyEntryRows
+              :entries="v.payments"
+              empty="Not paid yet."
+            />
+            <ListRow
+              v-if="writable && v.payment.due !== null && v.payment.due > 0"
+              title="Take Payment"
+              icon="i-lucide-banknote"
+              tint
+              @click="payOpen = true"
+            />
+            <ListRow
+              v-if="writable && v.payment.paid > 0 && v.status !== 'redeemed'"
+              title="Refund"
+              icon="i-lucide-undo-2"
+              tint
+              @click="refundOpen = true"
+            />
+          </ListSection>
 
-      <!-- Paid -->
-      <ListSection
-        header="Payment"
-        :footer="v.status === 'refunded' ? 'Refunded in full — it cannot be used. A new payment brings it back.' : 'A voucher is income the day it is sold; using it brings no new money. Refunding all of it voids it.'"
-      >
-        <template #actions>
-          <span class="w-24">
-            <StatePill v-bind="paymentPill(v.payment, v.currency)" />
-          </span>
-        </template>
-        <MoneyEntryRows
-          :entries="v.payments"
-          empty="Not paid yet."
-        />
-        <ListRow
-          v-if="writable && v.payment.due !== null && v.payment.due > 0"
-          title="Take Payment"
-          icon="i-lucide-banknote"
-          tint
-          @click="payOpen = true"
-        />
-        <ListRow
-          v-if="writable && v.payment.paid > 0 && v.status !== 'redeemed'"
-          title="Refund"
-          icon="i-lucide-undo-2"
-          tint
-          @click="refundOpen = true"
-        />
-      </ListSection>
+          <ListSection
+            v-if="v.note"
+            header="Note"
+          >
+            <p class="px-4 py-3 text-body whitespace-pre-line">
+              {{ v.note }}
+            </p>
+          </ListSection>
 
-      <ListSection
-        v-if="v.note"
-        header="Note"
-      >
-        <p class="px-4 py-3 text-body whitespace-pre-line">
-          {{ v.note }}
-        </p>
-      </ListSection>
-
-      <ListSection v-if="writable">
-        <ListRow
-          title="Edit"
-          icon="i-lucide-pencil"
-          tint
-          @click="openEdit"
-        />
-        <ListRow
-          v-if="v.status === 'sold'"
-          title="Mark Expired"
-          icon="i-lucide-clock-alert"
-          tint
-          @click="setExpired(true)"
-        />
-        <ListRow
-          v-else-if="v.status === 'expired'"
-          title="Make Valid Again"
-          icon="i-lucide-rotate-ccw"
-          tint
-          @click="setExpired(false)"
-        />
-        <ListRow
-          title="Delete"
-          icon="i-lucide-trash-2"
-          destructive
-          @click="remove"
-        />
-      </ListSection>
+          <ListSection v-if="writable">
+            <ListRow
+              title="Edit"
+              icon="i-lucide-pencil"
+              tint
+              @click="openEdit"
+            />
+            <ListRow
+              v-if="v.status === 'sold'"
+              title="Mark Expired"
+              icon="i-lucide-clock-alert"
+              tint
+              @click="setExpired(true)"
+            />
+            <ListRow
+              v-else-if="v.status === 'expired'"
+              title="Make Valid Again"
+              icon="i-lucide-rotate-ccw"
+              tint
+              @click="setExpired(false)"
+            />
+            <ListRow
+              title="Delete"
+              icon="i-lucide-trash-2"
+              destructive
+              @click="remove"
+            />
+          </ListSection>
+        </div>
+      </div>
     </template>
 
     <StudioVoucherUse

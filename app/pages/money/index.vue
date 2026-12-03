@@ -311,8 +311,6 @@ function openLine(kind: Exclude<EntryKind, 'refund'>) {
   lineOpen.value = true
 }
 
-useQuickActions().consumeAdd(['income', 'expense', 'transfer'] as const, kind => openLine(kind))
-
 // `?line=<id>`: open that line (the links from bookings, vouchers, sales…)
 watch(() => route.query.line, async (value) => {
   if (typeof value !== 'string' || !value) {
@@ -332,6 +330,15 @@ watch(() => route.query.line, async (value) => {
 
 // The jar count
 const countOpen = ref(false)
+
+// The "+": Payment in → Other income, Expense, Transfer, Count the jar
+useQuickActions().consumeAdd(['income', 'expense', 'transfer', 'count'] as const, (what) => {
+  if (what === 'count') {
+    countOpen.value = true
+  } else {
+    openLine(what)
+  }
+})
 
 async function counted() {
   await loadMonth()
@@ -432,102 +439,118 @@ async function removed(entry: MoneyEntry) {
         />
       </ListSection>
 
-      <div class="grid gap-7 lg:grid-cols-2 lg:gap-6">
-        <MoneyBalance
-          :balance="balance"
-          :accounts="summary?.accounts"
-          :loading="loading"
-          :active="accountFilter"
-          :can-count="can('member')"
-          @account="toggleAccount"
-          @count="countOpen = true"
-        />
-        <MoneyTotals
-          :summary="summary"
-          :loading="loading"
-        />
-      </div>
-
-      <!-- On a wide screen the quick add stays on the page: dozens of lines a month -->
-      <div
-        v-if="can('member') && accounts.length"
-        class="hidden lg:block"
-      >
-        <MoneyQuickAdd
-          :accounts="accounts"
-          :categories="categories"
-          :counterparties="counterparties"
-          :month="month"
-          @added="added"
-        />
-      </div>
-
-      <div class="flex flex-col gap-4">
-        <!-- Filters -->
-        <div class="flex flex-wrap items-center gap-2">
-          <UInput
-            v-model="search"
-            icon="i-lucide-search"
-            placeholder="Search who, note or amount"
-            class="w-full sm:w-64"
-            :ui="{ base: 'bg-default' }"
+      <!--
+        Phone: one column — balance, the month, the lines, groups, categories,
+        balances. Wide: the balance on the left; the month and where the money
+        went on the right; then the quick add, the lines, the categories and
+        the balances across the page.
+      -->
+      <div class="grid gap-7 lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-8">
+        <div class="contents lg:flex lg:flex-col lg:gap-7">
+          <MoneyBalance
+            class="order-1 lg:order-none"
+            :balance="balance"
+            :accounts="summary?.accounts"
+            :loading="loading"
+            :active="accountFilter"
+            :can-count="can('member')"
+            @account="toggleAccount"
+            @count="countOpen = true"
           />
-          <USelect
-            :model-value="accountFilter ?? 'all'"
-            :items="accountItems"
-            class="min-w-0 flex-1 sm:w-44 sm:flex-none"
-            :ui="{ base: 'bg-default' }"
-            aria-label="Account"
-            @update:model-value="(value: string) => go({ account: value === 'all' ? undefined : value })"
+        </div>
+        <div class="contents lg:flex lg:flex-col lg:gap-7">
+          <MoneyTotals
+            class="order-2 lg:order-none"
+            :summary="summary"
+            :loading="loading"
           />
-          <USelect
-            :model-value="categoryFilter ?? 'all'"
-            :items="categoryItems"
-            class="min-w-0 flex-1 sm:w-56 sm:flex-none"
-            :ui="{ base: 'bg-default' }"
-            aria-label="Category"
-            @update:model-value="(value: string) => go({ category: value === 'all' ? undefined : value })"
-          />
-          <UButton
-            v-if="filtering"
-            label="Clear"
-            color="primary"
-            variant="ghost"
-            @click="clearFilters"
+          <MoneyGroups
+            class="order-4 lg:order-none"
+            :summary="summary"
+            :loading="loading"
+            :active="groupFilter"
+            stack
+            @group="toggleGroup"
           />
         </div>
 
-        <MoneyLedger
-          :entries="visible"
-          :total="entries.length"
-          :accounts="accounts"
-          :categories="categories"
+        <!-- On a wide screen the quick add stays on the page: dozens of lines a month -->
+        <div
+          v-if="can('member') && accounts.length"
+          class="hidden lg:col-span-2 lg:block"
+        >
+          <MoneyQuickAdd
+            :accounts="accounts"
+            :categories="categories"
+            :counterparties="counterparties"
+            :month="month"
+            @added="added"
+          />
+        </div>
+
+        <div class="order-3 flex min-w-0 flex-col gap-4 lg:order-none lg:col-span-2">
+          <!-- Filters -->
+          <div class="flex flex-wrap items-center gap-2">
+            <UInput
+              v-model="search"
+              icon="i-lucide-search"
+              placeholder="Search who, note or amount"
+              class="w-full sm:w-64"
+              :ui="{ base: 'bg-default' }"
+            />
+            <USelect
+              :model-value="accountFilter ?? 'all'"
+              :items="accountItems"
+              class="min-w-0 flex-1 sm:w-44 sm:flex-none"
+              :ui="{ base: 'bg-default' }"
+              aria-label="Account"
+              @update:model-value="(value: string) => go({ account: value === 'all' ? undefined : value })"
+            />
+            <USelect
+              :model-value="categoryFilter ?? 'all'"
+              :items="categoryItems"
+              class="min-w-0 flex-1 sm:w-56 sm:flex-none"
+              :ui="{ base: 'bg-default' }"
+              aria-label="Category"
+              @update:model-value="(value: string) => go({ category: value === 'all' ? undefined : value })"
+            />
+            <UButton
+              v-if="filtering"
+              label="Clear"
+              color="primary"
+              variant="ghost"
+              @click="clearFilters"
+            />
+          </div>
+
+          <MoneyLedger
+            :entries="visible"
+            :total="entries.length"
+            :accounts="accounts"
+            :categories="categories"
+            :loading="loading"
+            :empty="emptyLine"
+            :invoice-links="invoiceLinks"
+            @open="openEntry"
+          />
+        </div>
+
+        <MoneyBreakdown
+          class="order-5 lg:order-none lg:col-span-2"
+          :summary="summary"
           :loading="loading"
-          :empty="emptyLine"
-          :invoice-links="invoiceLinks"
-          @open="openEntry"
+          :active="categoryFilter"
+          @category="toggleCategory"
         />
+
+        <div class="order-6 min-w-0 lg:order-none lg:col-span-2">
+          <MoneyBalances
+            :summary="summary"
+            :loading="loading"
+            @account="toggleAccount"
+          />
+        </div>
       </div>
-
-      <MoneyGroups
-        :summary="summary"
-        :loading="loading"
-        :active="groupFilter"
-        @group="toggleGroup"
-      />
-
-      <MoneyBreakdown
-        :summary="summary"
-        :loading="loading"
-        :active="categoryFilter"
-        @category="toggleCategory"
-      />
-
-      <MoneyBalances
-        :summary="summary"
-        :loading="loading"
-        @account="toggleAccount"
-      />
     </template>
 
     <MoneyYear

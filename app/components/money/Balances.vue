@@ -84,7 +84,10 @@ const totals = computed(() => props.summary?.totals ?? [])
       :key="total.currency"
       class="flex items-center justify-between gap-3 px-4 py-3 shadow-[inset_0_0.5px_0_var(--ui-border)]"
     >
-      <span class="text-headline text-highlighted">Total</span>
+      <span class="text-headline text-highlighted">Total<span
+        v-if="totals.length > 1"
+        class="font-normal text-muted"
+      > · {{ total.currency }}</span></span>
       <span class="text-headline tabular-nums text-highlighted">{{ formatMoney(total.closing, total.currency) }}</span>
     </div>
   </ListSection>
@@ -146,7 +149,10 @@ const totals = computed(() => props.summary?.totals ?? [])
         class="px-4 py-2.5"
         :class="COLUMNS"
       >
-        <span class="text-headline text-highlighted">Total</span>
+        <span class="text-headline text-highlighted">Total<span
+          v-if="totals.length > 1"
+          class="font-normal text-muted"
+        > · {{ total.currency }}</span></span>
         <span class="text-right text-subhead tabular-nums text-muted">{{ formatMoney(total.opening, total.currency) }}</span>
         <span class="text-right text-subhead tabular-nums text-money-in">{{ total.income ? `+${formatMoney(total.income, total.currency)}` : '—' }}</span>
         <span class="text-right text-subhead tabular-nums text-money-out">{{ total.expense ? `−${formatMoney(total.expense, total.currency)}` : '—' }}</span>

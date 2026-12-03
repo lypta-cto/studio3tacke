@@ -8,7 +8,8 @@ import type { QuickAction } from '~/composables/useQuickActions'
  *
  * 1. the balance now: cash (jar and wallets) · bank · total, then each
  *    account (v1-spec: "the balance is the first thing she wants");
- * 2. what happened? — the "+" choices as buttons (Payment in asks what for);
+ * 2. what happened? — the "+" choices as grouped tiles (People · Sell ·
+ *    Studio · Money; the walk-in first, in the tint; Payment in asks what for);
  * 3. this month: in, out, net (the studio book);
  * 4. this week's sessions still to come, how full they are;
  * 5. the latest money lines.
@@ -24,7 +25,7 @@ import type { QuickAction } from '~/composables/useQuickActions'
 const { user } = useAuth()
 const money = useMoney()
 const studio = useStudio()
-const { actions } = useQuickActions()
+const { groups, actions, changed } = useQuickActions()
 
 const firstName = computed(() => user.value?.full_name?.split(' ')[0] ?? null)
 const todayLabel = computed(() => new Date(`${todayIso()}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))
@@ -40,7 +41,11 @@ const loading = ref(true)
 const month = thisMonth()
 const monday = weekStart(todayIso())
 
-onMounted(async () => {
+onMounted(load)
+// A walk-in booked from here: the balance, the month and the week moved
+watch(changed, load)
+
+async function load() {
   // Accounts first, alone: the first visit creates the book's defaults, and
   // a 401 here refreshes the session once before the rest go out
   try {
@@ -68,7 +73,7 @@ onMounted(async () => {
     }).catch(() => null)
   ])
   loading.value = false
-})
+}
 
 /** Cash · bank · total per currency; a currency with nothing in it drops out */
 const balanceTotals = computed(() => {
@@ -101,7 +106,7 @@ function lineSubtitle(entry: MoneyEntry) {
   return [what, relativeDay(entry.date) ?? shortDate(entry.date), entry.book === 'radnja' ? 'Radnja' : null].filter(Boolean).join(' · ')
 }
 
-/* What happened? — the "+" as buttons; Payment in asks what for */
+/* What happened? — the "+" as tiles; Payment in asks what for */
 const paymentOpen = ref(false)
 const paymentAction = computed(() => actions.value.find(a => a.children))
 
@@ -194,25 +199,13 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
           </EmptyState>
         </ListSection>
 
-        <!-- 2. What happened? -->
-        <div
-          v-if="actions.length"
-          class="order-2 grid grid-cols-3 gap-2.5 sm:grid-cols-5 xl:order-none"
-        >
-          <button
-            v-for="action in actions"
-            :key="action.id"
-            type="button"
-            class="s3t-pressable flex flex-col items-center gap-1.5 rounded-section bg-default px-2 py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-            @click="runAction(action)"
-          >
-            <IconTile
-              :icon="action.icon"
-              :color="action.color"
-            />
-            <span class="text-footnote font-medium text-highlighted">{{ action.label }}</span>
-          </button>
-        </div>
+        <!-- 2. What happened? — the "+" as grouped tiles; Walk-in first -->
+        <QuickGrid
+          v-if="groups.length"
+          class="order-2 xl:order-none"
+          :groups="groups"
+          @select="runAction"
+        />
         <ActionSheet
           v-model:open="paymentOpen"
           :title="paymentAction?.childrenTitle"

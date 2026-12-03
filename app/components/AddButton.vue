@@ -3,40 +3,44 @@ import type { QuickAction } from '~/composables/useQuickActions'
 
 /**
  * The one "+" (docs/v1-spec.md: "one obvious + that asks what happened").
- * A filled tint circle in the navigation bar; it opens an action sheet of
- * the things that can happen — Payment in · Expense · Transfer · Session ·
- * Voucher — from useQuickActions. A choice with a second question (Payment
- * in → what for?) opens a second sheet. Hidden for people who can only look.
+ * A filled tint circle in the navigation bar; it opens *What happened?*:
+ * the quick actions in their groups (People · Sell · Studio · Money) as
+ * tiles, the same grid Home shows (QuickGrid). A choice with a second
+ * question (Payment in → what for?) opens a second sheet. It also hosts the
+ * sheets a choice opens in place (QuickSheets: the walk-in, a new person).
+ * Hidden for people who can only look.
  */
-const { actions } = useQuickActions()
+const { groups } = useQuickActions()
 const open = ref(false)
 const second = ref<QuickAction | null>(null)
 const secondOpen = ref(false)
 
-function toSheet(list: QuickAction[]) {
-  return list.map(action => ({
-    label: action.label,
-    icon: action.icon,
-    color: action.color,
-    disabled: action.comingSoon,
-    hint: action.comingSoon ? 'Coming soon' : undefined,
-    onSelect: () => {
-      if (action.children) {
-        second.value = action
-        secondOpen.value = true
-      } else {
-        action.run?.()
-      }
+function select(action: QuickAction) {
+  open.value = false
+  // After the sheet has started to close, so a route change or a second
+  // sheet does not fight this one's focus trap
+  setTimeout(() => {
+    if (action.children) {
+      second.value = action
+      secondOpen.value = true
+    } else {
+      action.run?.()
     }
-  }))
+  }, 120)
 }
 
-const sheetActions = computed(() => toSheet(actions.value))
-const secondActions = computed(() => toSheet(second.value?.children ?? []))
+const secondActions = computed(() => (second.value?.children ?? []).map(action => ({
+  label: action.label,
+  icon: action.icon,
+  color: action.color,
+  disabled: action.comingSoon,
+  hint: action.comingSoon ? 'Coming soon' : undefined,
+  onSelect: () => action.run?.()
+})))
 </script>
 
 <template>
-  <template v-if="actions.length">
+  <template v-if="groups.length">
     <UTooltip
       text="Add"
       :content="{ side: 'bottom' }"
@@ -58,12 +62,23 @@ const secondActions = computed(() => toSheet(second.value?.children ?? []))
     <ActionSheet
       v-model:open="open"
       title="What happened?"
-      :actions="sheetActions"
-    />
+      :actions="[]"
+      wide
+    >
+      <div class="bg-grouped p-3">
+        <QuickGrid
+          :groups="groups"
+          in-sheet
+          @select="select"
+        />
+      </div>
+    </ActionSheet>
     <ActionSheet
       v-model:open="secondOpen"
       :title="second?.childrenTitle ?? second?.label"
       :actions="secondActions"
     />
+
+    <QuickSheets />
   </template>
 </template>

@@ -47,6 +47,18 @@ const outstanding = computed(() => {
   return sold.length ? `${formatMoney(sum, sold[0]!.currency)} in ${sold.length} ${sold.length === 1 ? 'voucher' : 'vouchers'} not used yet` : undefined
 })
 
+/** What the shown vouchers add up to */
+const summary = computed(() => {
+  const currency = visible.value[0]?.currency ?? 'RSD'
+  const value = visible.value.filter(v => v.currency === currency).reduce((sum, v) => sum + v.value, 0)
+  const unpaid = visible.value.filter(v => v.payment.status !== 'paid' && v.status !== 'refunded').length
+  return [
+    { label: 'Vouchers', value: visible.value.length },
+    { label: 'Value', value: formatNumber(value), detail: currency },
+    { label: 'Not paid', value: unpaid, tone: unpaid ? 'warning' as const : undefined }
+  ]
+})
+
 const formOpen = ref(false)
 
 async function saved(result: VoucherResult) {
@@ -84,54 +96,65 @@ useQuickActions().consumeAdd(['voucher'] as const, () => {
       </div>
     </template>
 
-    <ListSection v-if="can('member')">
-      <ListRow
-        title="Sell Voucher"
-        icon="i-lucide-plus"
-        tint
-        @click="formOpen = true"
-      />
-    </ListSection>
+    <StudioSplit>
+      <template #side>
+        <ListSection v-if="can('member')">
+          <ListRow
+            title="Sell Voucher"
+            subtitle="Income the day it is sold"
+            icon="i-lucide-plus"
+            tint
+            @click="formOpen = true"
+          />
+        </ListSection>
+        <StudioSummaryTiles
+          v-if="visible.length"
+          :header="status === 'sold' ? 'Not used yet' : status === 'redeemed' ? 'Redeemed' : 'All vouchers'"
+          :items="summary"
+          :footer="status === 'sold' ? 'Sold and still to be used — the studio owes these sessions.' : undefined"
+        />
+      </template>
 
-    <ListSection v-if="loading && !vouchers.length">
-      <div class="p-4">
-        <USkeleton class="h-4 w-2/3" />
-      </div>
-    </ListSection>
-    <EmptyState
-      v-else-if="!visible.length"
-      icon="i-lucide-gift"
-      :title="status === 'sold' ? 'No voucher waiting to be used' : 'No vouchers'"
-    />
-    <ListSection
-      v-else
-      :footer="status === 'sold' ? outstanding : undefined"
-    >
-      <ListRow
-        v-for="v in visible"
-        :key="v.id"
-        :to="`/studio/vouchers/${v.id}`"
-        :title="v.recipient_name ? `For ${v.recipient_name}` : v.code"
-        :subtitle="[v.code, `from ${v.buyer_name}`, shortDate(v.sold_on), v.program_name ?? (v.program_kind ? programKindLabel(v.program_kind) : null)].filter(Boolean).join(' · ')"
+      <ListSection v-if="loading && !vouchers.length">
+        <div class="p-4">
+          <USkeleton class="h-4 w-2/3" />
+        </div>
+      </ListSection>
+      <EmptyState
+        v-else-if="!visible.length"
         icon="i-lucide-gift"
-        :icon-color="v.status === 'sold' ? 'purple' : 'gray'"
-        numeric
+        :title="status === 'sold' ? 'No voucher waiting to be used' : 'No vouchers'"
+      />
+      <ListSection
+        v-else
+        :footer="status === 'sold' ? outstanding : undefined"
       >
-        <template #value>
-          <span class="text-highlighted">{{ formatMoney(v.value, v.currency) }}</span>
-        </template>
-        <template #trailing>
-          <span class="hidden w-24 shrink-0 sm:block">
-            <StatePill
-              :icon="VOUCHER_STATUSES[v.status]?.icon"
-              :label="VOUCHER_STATUSES[v.status]?.label ?? v.status"
-              :tone="v.status === 'sold' && v.payment.status !== 'paid' ? 'attention' : VOUCHER_STATUSES[v.status]?.tone ?? 'quiet'"
-              :title="v.payment.status !== 'paid' ? 'Not paid yet' : undefined"
-            />
-          </span>
-        </template>
-      </ListRow>
-    </ListSection>
+        <ListRow
+          v-for="v in visible"
+          :key="v.id"
+          :to="`/studio/vouchers/${v.id}`"
+          :title="v.recipient_name ? `For ${v.recipient_name}` : v.code"
+          :subtitle="[v.code, `from ${v.buyer_name}`, shortDate(v.sold_on), v.program_name ?? (v.program_kind ? programKindLabel(v.program_kind) : null)].filter(Boolean).join(' · ')"
+          icon="i-lucide-gift"
+          :icon-color="v.status === 'sold' ? 'purple' : 'gray'"
+          numeric
+        >
+          <template #value>
+            <span class="text-highlighted">{{ formatMoney(v.value, v.currency) }}</span>
+          </template>
+          <template #trailing>
+            <span class="hidden w-24 shrink-0 sm:block">
+              <StatePill
+                :icon="VOUCHER_STATUSES[v.status]?.icon"
+                :label="VOUCHER_STATUSES[v.status]?.label ?? v.status"
+                :tone="v.status === 'sold' && v.payment.status !== 'paid' ? 'attention' : VOUCHER_STATUSES[v.status]?.tone ?? 'quiet'"
+                :title="v.payment.status !== 'paid' ? 'Not paid yet' : undefined"
+              />
+            </span>
+          </template>
+        </ListRow>
+      </ListSection>
+    </StudioSplit>
 
     <StudioVoucherForm
       v-model:open="formOpen"

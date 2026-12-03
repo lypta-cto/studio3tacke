@@ -215,284 +215,289 @@ const priceRows = computed(() => {
         :description="b.payment.refunded ? `${formatMoney(b.payment.refunded, b.currency)} was refunded.` : undefined"
       />
 
-      <!-- Who and where -->
-      <ListSection>
-        <ListRow
-          :title="b.client_name"
-          :subtitle="[b.client_kind === 'company' ? 'Company' : null, b.client_regular ? 'Regular' : null, `${b.client_visits} ${b.client_visits === 1 ? 'visit' : 'visits'}`].filter(Boolean).join(' · ')"
-          :to="`/studio/clients/${b.client_id}`"
-        >
-          <template #leading>
-            <span
-              class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white"
-              aria-hidden="true"
-            >{{ initialsOf(b.client_name) }}</span>
-          </template>
-        </ListRow>
-        <ListRow
-          v-if="session"
-          :title="sessionName(session)"
-          :subtitle="sessionWhen(session.starts_at)"
-          :to="`/studio/sessions/${session.id}`"
-        >
-          <template #leading>
-            <StudioProgramDot
-              :color="session.program.color"
-              :icon="programKindIcon(session.program.kind)"
-            />
-          </template>
-        </ListRow>
-        <ListRow
-          v-if="isClass"
-          :title="b.is_makeup ? 'Make-up class of a course block' : 'Class of a course block'"
-          icon="i-lucide-layers"
-          icon-color="teal"
-          :to="`/studio/courses/${b.enrollment_id}`"
-        />
-      </ListSection>
-
-      <!-- Seats and price -->
-      <ListSection
-        v-if="!isClass"
-        header="Seats and price"
-      >
-        <ListRow
-          title="Seats"
-          :value="seatsLabel(b.adults, b.children)"
-        />
-        <ListRow
-          v-if="b.cancelled_adults || b.cancelled_children"
-          title="Cancelled"
-          :value="seatsLabel(b.cancelled_adults, b.cancelled_children)"
-        />
-        <ListRow
-          v-for="row in priceRows"
-          :key="row.title"
-          :title="row.title"
-          :value="row.value"
-          numeric
-        />
-        <div class="flex items-center justify-between gap-3 px-4 py-3">
-          <span class="text-headline text-highlighted">Total</span>
-          <span class="text-headline tabular-nums text-highlighted">{{ b.total === null ? 'No price' : formatMoney(b.total, b.currency) }}</span>
-        </div>
-      </ListSection>
-
-      <!-- Money -->
-      <ListSection v-if="!isClass">
-        <template #header>
-          Payment
-        </template>
-        <template
-          v-if="pill"
-          #actions
-        >
-          <span class="w-24">
-            <StatePill
-              :icon="pill.icon"
-              :label="pill.label"
-              :tone="pill.tone"
-              :title="pill.title"
-            />
-          </span>
-        </template>
-        <div class="grid grid-cols-3 gap-2 px-4 py-3 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
-          <div class="min-w-0">
-            <p class="text-footnote text-muted">
-              Paid
-            </p>
-            <p class="truncate text-headline tabular-nums text-money-in">
-              {{ formatNumber(b.payment.paid) }}
-            </p>
-          </div>
-          <div class="min-w-0">
-            <p class="text-footnote text-muted">
-              {{ b.payment.refunded ? 'Refunded' : 'Vouchers' }}
-            </p>
-            <p
-              class="truncate text-headline tabular-nums"
-              :class="b.payment.refunded ? 'text-money-out' : 'text-highlighted'"
+      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <!-- Who and where -->
+          <ListSection>
+            <ListRow
+              :title="b.client_name"
+              :subtitle="[b.client_kind === 'company' ? 'Company' : null, b.client_regular ? 'Regular' : null, `${b.client_visits} ${b.client_visits === 1 ? 'visit' : 'visits'}`].filter(Boolean).join(' · ')"
+              :to="`/studio/clients/${b.client_id}`"
             >
-              {{ formatNumber(b.payment.refunded || b.payment.vouchers) }}
-            </p>
-          </div>
-          <div class="min-w-0">
-            <p class="text-footnote text-muted">
-              Due
-            </p>
-            <p
-              class="truncate text-headline tabular-nums"
-              :class="(b.payment.due ?? 0) > 0 ? 'text-warning' : 'text-highlighted'"
+              <template #leading>
+                <span
+                  class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white"
+                  aria-hidden="true"
+                >{{ initialsOf(b.client_name) }}</span>
+              </template>
+            </ListRow>
+            <ListRow
+              v-if="session"
+              :title="sessionName(session)"
+              :subtitle="sessionWhen(session.starts_at)"
+              :to="`/studio/sessions/${session.id}`"
             >
-              {{ b.payment.due === null ? '—' : formatNumber(b.payment.due) }}
-            </p>
-          </div>
+              <template #leading>
+                <StudioProgramDot
+                  :color="session.program.color"
+                  :icon="programKindIcon(session.program.kind)"
+                />
+              </template>
+            </ListRow>
+            <ListRow
+              v-if="isClass"
+              :title="b.is_makeup ? 'Make-up class of a course block' : 'Class of a course block'"
+              icon="i-lucide-layers"
+              icon-color="teal"
+              :to="`/studio/courses/${b.enrollment_id}`"
+            />
+          </ListSection>
+
+          <!-- Seats and price -->
+          <ListSection
+            v-if="!isClass"
+            header="Seats and price"
+          >
+            <ListRow
+              title="Seats"
+              :value="seatsLabel(b.adults, b.children)"
+            />
+            <ListRow
+              v-if="b.cancelled_adults || b.cancelled_children"
+              title="Cancelled"
+              :value="seatsLabel(b.cancelled_adults, b.cancelled_children)"
+            />
+            <ListRow
+              v-for="row in priceRows"
+              :key="row.title"
+              :title="row.title"
+              :value="row.value"
+              numeric
+            />
+            <div class="flex items-center justify-between gap-3 px-4 py-3">
+              <span class="text-headline text-highlighted">Total</span>
+              <span class="text-headline tabular-nums text-highlighted">{{ b.total === null ? 'No price' : formatMoney(b.total, b.currency) }}</span>
+            </div>
+          </ListSection>
+
+          <!-- Money -->
+          <ListSection v-if="!isClass">
+            <template #header>
+              Payment
+            </template>
+            <template
+              v-if="pill"
+              #actions
+            >
+              <span class="w-24">
+                <StatePill
+                  :icon="pill.icon"
+                  :label="pill.label"
+                  :tone="pill.tone"
+                  :title="pill.title"
+                />
+              </span>
+            </template>
+            <div class="grid grid-cols-3 gap-2 px-4 py-3 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
+              <div class="min-w-0">
+                <p class="text-footnote text-muted">
+                  Paid
+                </p>
+                <p class="truncate text-headline tabular-nums text-money-in">
+                  {{ formatNumber(b.payment.paid) }}
+                </p>
+              </div>
+              <div class="min-w-0">
+                <p class="text-footnote text-muted">
+                  {{ b.payment.refunded ? 'Refunded' : 'Vouchers' }}
+                </p>
+                <p
+                  class="truncate text-headline tabular-nums"
+                  :class="b.payment.refunded ? 'text-money-out' : 'text-highlighted'"
+                >
+                  {{ formatNumber(b.payment.refunded || b.payment.vouchers) }}
+                </p>
+              </div>
+              <div class="min-w-0">
+                <p class="text-footnote text-muted">
+                  Due
+                </p>
+                <p
+                  class="truncate text-headline tabular-nums"
+                  :class="(b.payment.due ?? 0) > 0 ? 'text-warning' : 'text-highlighted'"
+                >
+                  {{ b.payment.due === null ? '—' : formatNumber(b.payment.due) }}
+                </p>
+              </div>
+            </div>
+            <MoneyEntryRows :entries="b.payments" />
+            <ListRow
+              v-for="voucher in b.vouchers"
+              :key="voucher.id"
+              :title="`Voucher ${voucher.code}`"
+              subtitle="Redeemed — no new money"
+              icon="i-lucide-gift"
+              icon-color="purple"
+              :to="`/studio/vouchers/${voucher.id}`"
+              numeric
+              :value="formatMoney(voucher.value, voucher.currency)"
+            />
+            <template v-if="writable && !cancelled">
+              <ListRow
+                v-if="!b.paid"
+                :title="b.payment.due ? `Take Payment · ${formatMoney(b.payment.due, b.currency)}` : 'Take Payment'"
+                icon="i-lucide-banknote"
+                tint
+                @click="payOpen = true"
+              />
+              <ListRow
+                title="Redeem Voucher"
+                icon="i-lucide-gift"
+                tint
+                @click="redeemOpen = true"
+              />
+            </template>
+            <ListRow
+              v-if="writable && b.payment.paid > 0"
+              title="Refund"
+              icon="i-lucide-undo-2"
+              tint
+              @click="refundOpen = true"
+            />
+          </ListSection>
         </div>
-        <MoneyEntryRows :entries="b.payments" />
-        <ListRow
-          v-for="voucher in b.vouchers"
-          :key="voucher.id"
-          :title="`Voucher ${voucher.code}`"
-          subtitle="Redeemed — no new money"
-          icon="i-lucide-gift"
-          icon-color="purple"
-          :to="`/studio/vouchers/${voucher.id}`"
-          numeric
-          :value="formatMoney(voucher.value, voucher.currency)"
-        />
-        <template v-if="writable && !cancelled">
-          <ListRow
-            v-if="!b.paid"
-            :title="b.payment.due ? `Take Payment · ${formatMoney(b.payment.due, b.currency)}` : 'Take Payment'"
-            icon="i-lucide-banknote"
-            tint
-            @click="payOpen = true"
-          />
-          <ListRow
-            title="Redeem Voucher"
-            icon="i-lucide-gift"
-            tint
-            @click="redeemOpen = true"
-          />
-        </template>
-        <ListRow
-          v-if="writable && b.payment.paid > 0"
-          title="Refund"
-          icon="i-lucide-undo-2"
-          tint
-          @click="refundOpen = true"
-        />
-      </ListSection>
-
-      <!-- People -->
-      <ListSection
-        header="Who came"
-        :footer="isClass ? undefined : 'Mark the group at once, or one person when they differ.'"
-      >
-        <ListRow
-          :title="isClass ? b.client_name : 'The whole group'"
-          :subtitle="isClass ? undefined : `${b.client_name}${b.payer_attends ? '' : ' (not coming)'} and the others`"
-        >
-          <template #trailing>
-            <StudioAttendance
-              :model-value="b.status"
-              label="The group: came?"
-              :disabled="!writable || cancelled"
-              no-cancel
-              @update:model-value="setStatus"
+        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+          <!-- People -->
+          <ListSection
+            header="Who came"
+            :footer="isClass ? undefined : 'Mark the group at once, or one person when they differ.'"
+          >
+            <ListRow
+              :title="isClass ? b.client_name : 'The whole group'"
+              :subtitle="isClass ? undefined : `${b.client_name}${b.payer_attends ? '' : ' (not coming)'} and the others`"
+            >
+              <template #trailing>
+                <StudioAttendance
+                  :model-value="b.status"
+                  label="The group: came?"
+                  :disabled="!writable || cancelled"
+                  no-cancel
+                  @update:model-value="setStatus"
+                />
+              </template>
+            </ListRow>
+            <ListRow
+              v-for="person in b.attendees"
+              :key="person.id"
+              :title="person.name"
+              :subtitle="[person.child ? 'Child' : 'Adult', person.status && person.status !== b.status ? 'own status' : null].filter(Boolean).join(' · ')"
+              :class="person.effective_status === 'cancelled' ? 'opacity-60' : ''"
+            >
+              <template #leading>
+                <NuxtLink
+                  :to="`/studio/clients/${person.client_id}`"
+                  class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-[12px] font-semibold text-muted"
+                  :aria-label="`${person.name}’s profile`"
+                >{{ initialsOf(person.name) }}</NuxtLink>
+              </template>
+              <template #trailing>
+                <StudioAttendance
+                  v-if="person.effective_status !== 'cancelled'"
+                  :model-value="person.effective_status"
+                  :label="`${person.name}: came?`"
+                  :disabled="!writable || cancelled"
+                  no-cancel
+                  @update:model-value="setAttendee(person, $event)"
+                />
+                <span
+                  v-else
+                  class="w-24"
+                ><StatePill
+                  icon="i-lucide-x"
+                  label="Cancelled"
+                  tone="overdue"
+                /></span>
+                <UButton
+                  v-if="writable"
+                  icon="i-lucide-x"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  square
+                  :aria-label="`Take ${person.name}’s name off`"
+                  @click="removeAttendee(person)"
+                />
+              </template>
+            </ListRow>
+            <ListRow
+              v-if="writable && !cancelled && !isClass"
+              title="Add Name"
+              icon="i-lucide-user-plus"
+              tint
+              @click="openName"
             />
-          </template>
-        </ListRow>
-        <ListRow
-          v-for="person in b.attendees"
-          :key="person.id"
-          :title="person.name"
-          :subtitle="[person.child ? 'Child' : 'Adult', person.status && person.status !== b.status ? 'own status' : null].filter(Boolean).join(' · ')"
-          :class="person.effective_status === 'cancelled' ? 'opacity-60' : ''"
-        >
-          <template #leading>
-            <NuxtLink
-              :to="`/studio/clients/${person.client_id}`"
-              class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-[12px] font-semibold text-muted"
-              :aria-label="`${person.name}’s profile`"
-            >{{ initialsOf(person.name) }}</NuxtLink>
-          </template>
-          <template #trailing>
-            <StudioAttendance
-              v-if="person.effective_status !== 'cancelled'"
-              :model-value="person.effective_status"
-              :label="`${person.name}: came?`"
-              :disabled="!writable || cancelled"
-              no-cancel
-              @update:model-value="setAttendee(person, $event)"
+          </ListSection>
+
+          <!-- Where it moved from -->
+          <ListSection
+            v-if="b.moves.length"
+            header="Moved"
+            footer="The money stays in the month it was paid."
+          >
+            <ListRow
+              v-for="move in b.moves"
+              :key="move.id"
+              :title="`${sessionWhen(move.from_starts_at)} → ${sessionWhen(move.to_starts_at)}`"
+              :subtitle="[`on ${shortDate(move.moved_at.slice(0, 10))}`, move.note].filter(Boolean).join(' · ')"
+              icon="i-lucide-calendar-sync"
+              icon-color="orange"
+              wrap
             />
-            <span
-              v-else
-              class="w-24"
-            ><StatePill
-              icon="i-lucide-x"
-              label="Cancelled"
-              tone="overdue"
-            /></span>
-            <UButton
-              v-if="writable"
-              icon="i-lucide-x"
-              color="neutral"
-              variant="ghost"
-              size="sm"
-              square
-              :aria-label="`Take ${person.name}’s name off`"
-              @click="removeAttendee(person)"
+          </ListSection>
+
+          <ListSection
+            v-if="b.note"
+            header="Note"
+            padded
+          >
+            <p class="whitespace-pre-line text-body text-highlighted">
+              {{ b.note }}
+            </p>
+          </ListSection>
+
+          <ListSection v-if="writable && !cancelled">
+            <ListRow
+              v-if="!isClass"
+              title="Edit Seats and Price"
+              icon="i-lucide-pencil"
+              tint
+              @click="editOpen = true"
             />
-          </template>
-        </ListRow>
-        <ListRow
-          v-if="writable && !cancelled && !isClass"
-          title="Add Name"
-          icon="i-lucide-user-plus"
-          tint
-          @click="openName"
-        />
-      </ListSection>
-
-      <!-- Where it moved from -->
-      <ListSection
-        v-if="b.moves.length"
-        header="Moved"
-        footer="The money stays in the month it was paid."
-      >
-        <ListRow
-          v-for="move in b.moves"
-          :key="move.id"
-          :title="`${sessionWhen(move.from_starts_at)} → ${sessionWhen(move.to_starts_at)}`"
-          :subtitle="[`on ${shortDate(move.moved_at.slice(0, 10))}`, move.note].filter(Boolean).join(' · ')"
-          icon="i-lucide-calendar-sync"
-          icon-color="orange"
-          wrap
-        />
-      </ListSection>
-
-      <ListSection
-        v-if="b.note"
-        header="Note"
-        padded
-      >
-        <p class="whitespace-pre-line text-body text-highlighted">
-          {{ b.note }}
-        </p>
-      </ListSection>
-
-      <ListSection v-if="writable && !cancelled">
-        <ListRow
-          v-if="!isClass"
-          title="Edit Seats and Price"
-          icon="i-lucide-pencil"
-          tint
-          @click="editOpen = true"
-        />
-        <ListRow
-          title="Move to Another Session"
-          icon="i-lucide-calendar-sync"
-          tint
-          @click="moveOpen = true"
-        />
-        <ListRow
-          :title="b.adults + b.children > 1 ? 'Cancel Seats' : 'Cancel Booking'"
-          icon="i-lucide-user-minus"
-          tint
-          @click="cancelOpen = true"
-        />
-      </ListSection>
-      <ListSection
-        v-if="writable"
-        footer="For a mistake only — refused while money or a voucher hangs off it."
-      >
-        <ListRow
-          title="Delete Booking"
-          destructive
-          @click="remove"
-        />
-      </ListSection>
+            <ListRow
+              title="Move to Another Session"
+              icon="i-lucide-calendar-sync"
+              tint
+              @click="moveOpen = true"
+            />
+            <ListRow
+              :title="b.adults + b.children > 1 ? 'Cancel Seats' : 'Cancel Booking'"
+              icon="i-lucide-user-minus"
+              tint
+              @click="cancelOpen = true"
+            />
+          </ListSection>
+          <ListSection
+            v-if="writable"
+            footer="For a mistake only — refused while money or a voucher hangs off it."
+          >
+            <ListRow
+              title="Delete Booking"
+              destructive
+              @click="remove"
+            />
+          </ListSection>
+        </div>
+      </div>
     </template>
 
     <StudioBookingForm

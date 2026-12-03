@@ -268,25 +268,18 @@ function updated(invoice: Invoice) {
       />
     </template>
 
-    <!-- Not connected: what it is and what the server needs -->
-    <ListSection
+    <!-- Not connected: what it is and what the server needs (an empty state, no card) -->
+    <EmptyState
       v-if="status && !status.configured"
-      footer="Nothing is ever changed in Fakturify. The settings are secret and live on the server only — see docs/deploy.md."
+      icon="i-lucide-plug-zap"
+      title="Fakturify is not connected yet"
+      description="Once the server knows her account, every invoice she issues shows up here, with its PDF and the Money line it was paid with."
     >
-      <div class="flex flex-col items-center gap-2 px-6 py-8 text-center">
-        <UIcon
-          name="i-lucide-plug-zap"
-          class="size-11 text-dimmed"
-        />
-        <p class="text-headline text-highlighted">
-          Fakturify is not connected yet
-        </p>
-        <p class="max-w-sm text-pretty text-subhead text-muted">
-          Once the server knows her account, every invoice she issues shows up here, with its PDF and the Money line it was paid with.
-        </p>
+      <div class="flex flex-col items-center gap-4">
         <ul
           v-if="status.missing?.length"
-          class="mt-2 flex flex-wrap justify-center gap-1.5"
+          class="flex flex-wrap justify-center gap-1.5"
+          aria-label="Server settings still missing"
         >
           <li
             v-for="name in status.missing"
@@ -300,13 +293,15 @@ function updated(invoice: Invoice) {
           to="/money"
           label="Open Money"
           variant="soft"
-          class="mt-3"
         />
+        <p class="max-w-sm text-pretty text-footnote text-muted">
+          Nothing is ever changed in Fakturify. The settings are secret and live on the server only — see docs/deploy.md.
+        </p>
       </div>
-    </ListSection>
+    </EmptyState>
 
     <!-- Connected, but Fakturify said no -->
-    <ListSection v-else-if="status?.configured && status.account_found === false">
+    <ListSection v-if="status?.configured && status.account_found === false">
       <ListRow
         title="Fakturify can't be read right now"
         :subtitle="status.error ?? 'Her account was not found.'"

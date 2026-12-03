@@ -27,8 +27,11 @@ const HEADERS = [
   { label: 'Net', align: 'right' as const }
 ]
 
+// A currency that only sat in an account all year (euros in the jar) has no sheet of its own
 const currencies = computed(() => {
-  const found = props.year?.totals.map(t => t.currency) ?? []
+  const all = props.year?.totals ?? []
+  const moved = all.filter(t => t.income || t.expense).map(t => t.currency)
+  const found = moved.length ? moved : all.slice(0, 1).map(t => t.currency)
   return found.length ? found : ['RSD']
 })
 
@@ -47,7 +50,10 @@ const current = thisMonth()
 </script>
 
 <template>
-  <div class="grid gap-7">
+  <div
+    class="grid gap-7"
+    :class="currencies.length > 1 ? '2xl:grid-cols-2 2xl:items-start 2xl:gap-6' : ''"
+  >
     <SheetCard
       v-for="currency in currencies"
       :key="currency"
