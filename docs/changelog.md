@@ -4,6 +4,29 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-03
 
+- **Studio v1** — the whole v1 domain on screen. The "+" offers Payment in
+  (asks what for: workshop booking, course block, event, service, voucher,
+  product sale, other income), Expense (group → category → cash or bank),
+  Transfer, Session, Voucher. Sessions: agenda with "Date to be set", the
+  session with group bookings (adults / children, discount, total above the
+  seats allowed), attendance, team chips; a booking page to pay, move,
+  cancel seats with a refund and redeem a voucher. Courses: blocks with
+  members, used / left, make-ups, add a member, the block's payment (a class
+  carries its block's state). Events: type, people, price, advances, costs,
+  result. Vouchers: sell, use on a session or block (only when paid), undo,
+  refund. Sales: product and service sales per sales point, products and
+  shops. People (was Participants): persons and companies, how they found
+  us, history, payments, vouchers. Team in Settings. Money: the balance
+  first with Count the Jar, In / Out / Net with refunds, count differences
+  and "before payouts" on their own, expenses by group with Marketing on its
+  own line, payouts, the Studio / Radnja book in the header menu, a line
+  shows what it pays for, foreign card charges as "Charged as", count lines
+  locked. Home: balance, quick actions, this month, this week. Shared pieces
+  (`useLookups`, ClientPicker, PaymentFields, AccountPicker, EntryRows…) in
+  `docs/style.md`. Follows the backend's "Changes after review"
+  (`no_price`, null `starts_at`, `warning`s, `adjustments`, `payouts`,
+  vouchers `refunded`, `/enrollments/{id}/members`).
+
 - **Apple redesign** — the whole frontend follows Apple's Human Interface
   Guidelines (`docs/style.md`, rewritten as the design guide; the ledger
   sheet is retired). Tokens in `main.css` (grouped backgrounds, label greys,

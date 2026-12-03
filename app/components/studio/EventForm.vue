@@ -28,6 +28,8 @@ const form = reactive({
   title: '',
   date: todayIso(),
   time: '18:00',
+  /** Agreed, but the day is not set yet */
+  later: false,
   duration: null as number | null,
   orderer: emptyClient('company'),
   adults: 10 as number | null,
@@ -51,6 +53,7 @@ watch(open, async (isOpen) => {
     title: '',
     date: addDays(todayIso(), 7),
     time: '18:00',
+    later: false,
     duration: first?.duration_minutes ?? 180,
     orderer: emptyClient(first?.event_type === 'birthday' ? 'person' : 'company'),
     adults: first?.event_type === 'birthday' ? 1 : 10,
@@ -91,7 +94,7 @@ const problem = computed(() => {
   if (!form.program_id) {
     return 'Pick what kind of event'
   }
-  if (!form.date || !/^\d{2}:\d{2}$/.test(form.time)) {
+  if (!form.later && (!form.date || !/^\d{2}:\d{2}$/.test(form.time))) {
     return 'Pick a day and a time'
   }
   if (!clientRefOf(form.orderer)) {
@@ -120,7 +123,7 @@ async function save() {
     const body: EventCreate = {
       ...clientRefOf(form.orderer)!,
       program_id: form.program_id!,
-      starts_at: localDateTime(form.date, form.time),
+      ...(form.later ? {} : { starts_at: localDateTime(form.date, form.time) }),
       ...(form.duration ? { duration_minutes: form.duration } : {}),
       title: form.title.trim() || null,
       team_ids: form.team_ids,
@@ -190,7 +193,16 @@ async function save() {
           :ui="{ base: 'px-0 text-end' }"
         />
       </FieldRow>
-      <FieldRow label="Day">
+      <FieldRow label="Date to be set">
+        <USwitch
+          v-model="form.later"
+          aria-label="Date to be set"
+        />
+      </FieldRow>
+      <FieldRow
+        v-if="!form.later"
+        label="Day"
+      >
         <UInput
           v-model="form.date"
           type="date"
@@ -199,7 +211,10 @@ async function save() {
           :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
       </FieldRow>
-      <FieldRow label="Starts">
+      <FieldRow
+        v-if="!form.later"
+        label="Starts"
+      >
         <UInput
           v-model="form.time"
           type="time"

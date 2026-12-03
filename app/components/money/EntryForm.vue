@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Book, Counterparty, Direction, EntryKind, EntryPayload, MoneyAccount, MoneyCategory, MoneyEntry } from '~/composables/useMoney'
+import { ADJUSTMENT_CATEGORY } from '~/composables/useMoney'
 
 /**
  * One line of the cash book, the whole record — opened from a ledger row to
@@ -99,6 +100,7 @@ const accountItems = computed(() => props.accounts
 
 const categoryItems = computed(() => props.categories
   .filter(c => c.direction === direction.value && (!c.archived || c.id === props.entry?.category_id))
+  .filter(c => c.name !== ADJUSTMENT_CATEGORY || c.id === props.entry?.category_id)
   .map(c => ({ label: `${c.archived ? `${c.name} (archived)` : c.name}${c.direction === 'expense' && c.group ? ` · ${groupMeta(c.group).label}` : ''}`, value: c.id, icon: c.icon ?? undefined }))
 )
 
@@ -134,7 +136,7 @@ async function save() {
     return
   }
   saving.value = true
-  const body: EntryPayload = {
+  const full: EntryPayload = {
     kind: form.kind,
     amount: parseAmount(form.amount)!,
     currency: form.currency,
@@ -148,14 +150,16 @@ async function save() {
     ...(form.kind !== 'transfer' ? { book: form.book } : {}),
     ...(form.kind === 'expense' ? { team_member_id: form.team_member_id ?? null } : {})
   }
-  if (isCount.value) {
-    // A count's line keeps its amount, account and currency
-    delete body.amount
-    delete body.account_id
-    delete body.currency
-  }
+  // A count's line is locked: only what it is called and its note change
+  const body: EntryPayload = isCount.value
+    ? { category_id: full.category_id, note: full.note, counterparty: full.counterparty }
+    : full
   try {
-    emit('saved', await api.update(props.entry.id, body))
+    const saved = await api.update(props.entry.id, body)
+    if (saved.warning) {
+      toast.add({ title: saved.warning, color: 'warning', icon: 'i-lucide-circle-alert' })
+    }
+    emit('saved', saved)
     open.value = false
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not save that line'), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -170,8 +174,10 @@ async function remove() {
     return
   }
   const ok = await confirm({
-    title: 'Delete this line?',
-    description: `${ENTRY_KINDS[entry.kind].label}, ${formatMoney(entry.amount, entry.currency)} on ${longDate(entry.date)}${entry.counterparty ? ` — ${entry.counterparty}` : ''}. Balances are worked out again without it.`,
+    title: entry.count_id ? 'Delete the jar count?' : 'Delete this line?',
+    description: entry.count_id
+      ? `The count and its ${formatSigned(entry.kind === 'expense' ? -entry.amount : entry.amount, entry.currency)} line go; the book says what it said before the count.`
+      : `${ENTRY_KINDS[entry.kind].label}, ${formatMoney(entry.amount, entry.currency)} on ${longDate(entry.date)}${entry.counterparty ? ` — ${entry.counterparty}` : ''}. Balances are worked out again without it.`,
     confirmLabel: 'Delete',
     color: 'error',
     icon: 'i-lucide-trash-2'
@@ -180,7 +186,8 @@ async function remove() {
     return
   }
   try {
-    await api.remove(entry.id)
+    // A count's line goes with its count
+    await (entry.count_id ? api.removeCount(entry.count_id) : api.remove(entry.id))
     emit('removed', entry)
     open.value = false
   } catch (error) {
@@ -199,7 +206,7 @@ const datalistId = useId()
     submit-label="Save"
     :loading="saving"
     :disabled="!!problem || !can('member')"
-    :delete-label="can('member') ? 'Delete Line' : undefined"
+    :delete-label="can('member') ? (isCount ? 'Delete the Count' : 'Delete Line') : undefined"
     @submit="save"
     @delete="remove"
   >
@@ -263,6 +270,7 @@ const datalistId = useId()
           v-model="form.date"
           type="date"
           variant="none"
+          :disabled="isCount"
           class="w-full"
           :ui="{ base: 'px-0 text-end' }"
         />
@@ -328,6 +336,7 @@ const datalistId = useId()
     >
       <FieldRow label="Book">
         <SegmentedControl
+          v-if="!isCount"
           v-model="form.book"
           label="Book"
           class="w-48"

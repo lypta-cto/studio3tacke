@@ -202,7 +202,7 @@ async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   if (status === 'cancelled') {
     const ok = await confirm({
       title: 'Cancel this session?',
-      description: 'It stays on the agenda, crossed out; the bookings stay on it — move them or cancel them with a refund.',
+      description: 'It stays on the agenda, crossed out, and its bookings are cancelled. Money is not given back by itself — refund it from each booking.',
       confirmLabel: 'Cancel Session',
       cancelLabel: 'Keep It',
       color: 'warning',
@@ -214,6 +214,9 @@ async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   }
   try {
     session.value = await api.updateSession(id.value, { status })
+    if (session.value.warning) {
+      toast.add({ title: 'Money is still on it', description: session.value.warning, color: 'warning', icon: 'i-lucide-hand-coins', duration: 10000 })
+    }
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not change the session'), color: 'error', icon: 'i-lucide-circle-alert' })
   }

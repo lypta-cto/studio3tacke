@@ -80,6 +80,37 @@ async function saveMakeup() {
   }
 }
 
+// --- A new member (a sibling joins) ----------------------------------------------------
+
+const memberOpen = ref(false)
+const newMember = ref(emptyClient())
+const savingMember = ref(false)
+const { refresh: refreshLookups } = useLookups()
+
+function openMember() {
+  newMember.value = emptyClient()
+  memberOpen.value = true
+}
+
+async function saveMember() {
+  const who = clientRefOf(newMember.value)
+  if (!block.value || !who || savingMember.value) {
+    return
+  }
+  savingMember.value = true
+  try {
+    const result = await api.addMembers(block.value.id, { members: [who] })
+    block.value = result.enrollment
+    refreshLookups('clients')
+    toast.add({ title: 'Added to the block', description: result.warning ?? 'Booked on its classes still to come; the total grew by the price per member.', color: result.warning ? 'warning' : 'success', icon: 'i-lucide-user-plus' })
+    memberOpen.value = false
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not add them'), color: 'error', icon: 'i-lucide-circle-alert' })
+  } finally {
+    savingMember.value = false
+  }
+}
+
 // --- Money and changes ------------------------------------------------------------------
 
 const payOpen = ref(false)
@@ -196,6 +227,14 @@ async function remove() {
           icon="i-lucide-calendar-plus"
           tint
           @click="openMakeup()"
+        />
+        <ListRow
+          v-if="writable && block.status === 'active'"
+          title="Add a Member"
+          subtitle="A brother or sister joins the block"
+          icon="i-lucide-user-plus"
+          tint
+          @click="openMember"
         />
       </ListSection>
 
@@ -354,6 +393,22 @@ async function remove() {
           No session of this course coming up.
         </p>
       </ListSection>
+    </FormSlideover>
+
+    <FormSlideover
+      v-model:open="memberOpen"
+      title="Add a Member"
+      submit-label="Add"
+      :loading="savingMember"
+      :disabled="!clientRefOf(newMember)"
+      @submit="saveMember"
+    >
+      <StudioClientPicker
+        v-model="newMember"
+        label="Name"
+        :exclude="block?.members.map(m => m.client_id)"
+        footer="Booked on the block's classes still to come; the total grows by the price per member."
+      />
     </FormSlideover>
 
     <FormSlideover

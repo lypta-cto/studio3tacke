@@ -219,12 +219,13 @@ async function remove() {
       </ListSection>
       <ListSection
         v-else-if="v.status === 'sold' && writable"
-        :footer="v.program_kind === 'course' ? 'Put it on a course block.' : 'Book the person on a session, or put it on a booking already there.'"
+        :footer="v.payment.status !== 'paid' ? 'It can be used once it is paid — take its payment below.' : v.program_kind === 'course' ? 'Put it on a course block.' : 'Book the person on a session, or put it on a booking already there.'"
       >
         <ListRow
           title="Use It"
           icon="i-lucide-ticket-check"
           tint
+          :disabled="v.payment.status !== 'paid'"
           @click="useOpen = true"
         />
       </ListSection>
@@ -232,7 +233,7 @@ async function remove() {
       <!-- Paid -->
       <ListSection
         header="Payment"
-        footer="A voucher is income the day it is sold; using it brings no new money."
+        :footer="v.status === 'refunded' ? 'Refunded in full — it cannot be used. A new payment brings it back.' : 'A voucher is income the day it is sold; using it brings no new money. Refunding all of it voids it.'"
       >
         <template #actions>
           <span class="w-24">

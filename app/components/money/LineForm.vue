@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Book, EntryKind, EntryPayload, MoneyEntry } from '~/composables/useMoney'
 import type { StudioEvent } from '~/composables/useStudio'
-import { ENTRY_KINDS, EXPENSE_GROUPS, readQuickAddMemory, writeQuickAddMemory } from '~/composables/useMoney'
+import { ADJUSTMENT_CATEGORY, ENTRY_KINDS, EXPENSE_GROUPS, readQuickAddMemory, writeQuickAddMemory } from '~/composables/useMoney'
 
 /**
  * A new line in the book, the "+"'s Expense, Transfer and Payment in →
@@ -52,7 +52,10 @@ const form = reactive({
   team_member_id: undefined as string | undefined,
   book: 'studio' as Book,
   note: '',
-  needs_invoice: false
+  needs_invoice: false,
+  /** A card charge in another currency: what it was there (shown, never summed) */
+  original_amount: '',
+  original_currency: 'EUR'
 })
 
 const more = ref(false)
@@ -77,7 +80,9 @@ watch(open, async (isOpen) => {
     team_member_id: props.teamMemberId,
     book: book.value,
     note: '',
-    needs_invoice: false
+    needs_invoice: false,
+    original_amount: '',
+    original_currency: 'EUR'
   })
   if (props.kind !== 'transfer') {
     const remembered = memory.category?.[props.kind]
@@ -118,14 +123,14 @@ const isPayout = computed(() => category.value?.group === 'payouts')
 const categoryItems = computed(() => {
   if (form.kind === 'income') {
     return categories.value
-      .filter(c => c.direction === 'income' && !c.archived)
+      .filter(c => c.direction === 'income' && !c.archived && c.name !== ADJUSTMENT_CATEGORY)
       .map(c => ({ label: c.name, value: c.id }))
   }
   return EXPENSE_GROUPS
     .map(group => [
       { type: 'label' as const, label: group.label },
       ...categories.value
-        .filter(c => c.direction === 'expense' && !c.archived && (c.group ?? 'other') === group.value)
+        .filter(c => c.direction === 'expense' && !c.archived && c.name !== ADJUSTMENT_CATEGORY && (c.group ?? 'other') === group.value)
         .map(c => ({ label: c.name, value: c.id }))
     ])
     .filter(list => list.length > 1)
@@ -138,6 +143,7 @@ const eventItems = computed(() => [
 ])
 
 const amount = computed(() => parseQuickAmount(form.amount).amount)
+const originalAmount = computed(() => parseQuickAmount(form.original_amount).amount)
 
 const problem = computed(() => {
   if (amount.value === null || amount.value <= 0) {
@@ -152,6 +158,14 @@ const problem = computed(() => {
     }
   } else if (!form.category_id) {
     return 'Pick a category'
+  }
+  // A bank account holds only its own currency: the RSD that left it, the EUR under More
+  const account = accounts.value.find(a => a.id === form.account_id)
+  if (account && account.kind !== 'cash' && account.kind !== 'wallet' && form.currency !== account.currency) {
+    return `${account.name} holds ${account.currency} — type the ${account.currency} that left it; the ${form.currency} goes under More`
+  }
+  if (form.original_amount.trim() && (originalAmount.value === null || originalAmount.value <= 0 || form.original_currency === form.currency)) {
+    return 'The original amount is a number, in another currency'
   }
   return null
 })
@@ -177,7 +191,8 @@ async function save() {
     needs_invoice: form.kind === 'income' && form.needs_invoice,
     ...(form.kind !== 'transfer' ? { book: form.book } : {}),
     ...(form.kind === 'expense' && form.session_id ? { session_id: form.session_id } : {}),
-    ...(form.kind === 'expense' && form.team_member_id ? { team_member_id: form.team_member_id } : {})
+    ...(form.kind === 'expense' && form.team_member_id ? { team_member_id: form.team_member_id } : {}),
+    ...(form.original_amount.trim() && originalAmount.value ? { original_amount: originalAmount.value, original_currency: form.original_currency } : {})
   }
   try {
     const entry = await api.add(body)
@@ -188,8 +203,8 @@ async function save() {
     writeQuickAddMemory(memory)
     toast.add({
       title: `${ENTRY_KINDS[entry.kind].label} ${ENTRY_KINDS[entry.kind].sign}${formatMoney(entry.amount, entry.currency)}`,
-      description: [category.value?.name, accounts.value.find(a => a.id === entry.account_id)?.name, entry.book === 'radnja' ? 'Radnja' : null].filter(Boolean).join(' · '),
-      color: 'success',
+      description: entry.warning ?? [category.value?.name, accounts.value.find(a => a.id === entry.account_id)?.name, entry.book === 'radnja' ? 'Radnja' : null].filter(Boolean).join(' · '),
+      color: entry.warning ? 'warning' : 'success',
       icon: ENTRY_KINDS[entry.kind].icon
     })
     emit('added', entry)
@@ -326,6 +341,29 @@ const moreSummary = computed(() => [
         </template>
       </ListRow>
       <template v-if="more">
+        <FieldRow
+          v-if="form.kind !== 'transfer'"
+          label="Charged as"
+          hint="A card charge in another currency"
+        >
+          <UInput
+            v-model="form.original_amount"
+            variant="none"
+            inputmode="decimal"
+            placeholder="Optional"
+            class="min-w-0 flex-1"
+            :ui="{ base: 'px-0 text-end tabular-nums' }"
+            aria-label="Original amount"
+          />
+          <USelect
+            v-model="form.original_currency"
+            :items="CURRENCIES.filter(c => c !== form.currency)"
+            variant="none"
+            aria-label="Original currency"
+            class="shrink-0"
+            :ui="{ base: 'pe-6 ps-1.5 text-muted', trailingIcon: 'text-dimmed' }"
+          />
+        </FieldRow>
         <FieldRow :label="form.kind === 'income' ? 'From whom' : form.kind === 'expense' ? 'To whom' : 'Who'">
           <UInput
             v-model="form.counterparty"
@@ -412,6 +450,12 @@ const moreSummary = computed(() => [
       class="-mt-3 px-4 text-footnote text-muted"
     >
       In the Radnja’s book — it does not change the studio’s result.
+    </p>
+    <p
+      v-if="problem && amount !== null"
+      class="-mt-2 px-4 text-footnote text-warning"
+    >
+      {{ problem }}
     </p>
   </FormSlideover>
 </template>

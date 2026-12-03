@@ -8,7 +8,7 @@ import type {
   MoneyCategory,
   MoneyEntry
 } from '~/composables/useMoney'
-import { ENTRY_KINDS, readQuickAddMemory, writeQuickAddMemory } from '~/composables/useMoney'
+import { ADJUSTMENT_CATEGORY, ENTRY_KINDS, readQuickAddMemory, writeQuickAddMemory } from '~/composables/useMoney'
 
 /**
  * The quick-add row — the most used thing on the page. Milica types dozens
@@ -71,7 +71,7 @@ const book = useBook()
 const direction = computed<Direction | null>(() => form.kind === 'transfer' ? null : form.kind === 'refund' ? 'income' : form.kind)
 
 const categoryItems = computed(() => props.categories
-  .filter(c => c.direction === direction.value && (!c.archived || c.id === form.category_id))
+  .filter(c => c.direction === direction.value && c.name !== ADJUSTMENT_CATEGORY && (!c.archived || c.id === form.category_id))
   .map(c => ({ label: c.name, value: c.id, icon: c.icon ?? undefined }))
 )
 
@@ -194,6 +194,9 @@ async function submit() {
   }
   try {
     const entry = await api.add(body)
+    if (entry.warning) {
+      toast.add({ title: entry.warning, color: 'warning', icon: 'i-lucide-circle-alert' })
+    }
     emit('added', entry)
 
     memory.kind = form.kind

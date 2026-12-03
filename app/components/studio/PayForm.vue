@@ -54,8 +54,8 @@ async function save() {
     const result = await api.pay(props.target, paymentOf(payment.value) ?? {})
     toast.add({
       title: `${formatMoney(result.entry.amount, result.entry.currency)} paid`,
-      description: 'Added to Money.',
-      color: 'success',
+      description: result.warning ?? 'Added to Money.',
+      color: result.warning ? 'warning' : 'success',
       icon: 'i-lucide-banknote'
     })
     emit('saved', result)

@@ -4,8 +4,9 @@ import type { MonthSummary } from '~/composables/useMoney'
 /**
  * The month at a glance: what came in (net of refunds), went out and what
  * is left over, a row per currency; under it the refunds given back, the
- * jar-count differences (kept apart: not real income or expense), the
- * result before payouts to the team, and what is owed an invoice.
+ * jar-count differences (kept apart: not real income or expense — the API
+ * leaves them out of In, Out and Net), the result before payouts to the
+ * team, and what is owed an invoice.
  */
 const props = defineProps<{
   summary: MonthSummary | null
@@ -26,11 +27,12 @@ const notes = computed(() => totals.value.flatMap((t) => {
   if (t.refunds) {
     lines.push({ icon: 'i-lucide-undo-2', text: `Refunds given back: ${formatMoney(t.refunds, t.currency)} (already out of In)`, tone: 'text-muted' })
   }
-  if (t.adjustments) {
-    lines.push({ icon: 'i-lucide-hand-coins', text: `Count differences: ${formatSigned(t.adjustments, t.currency)}`, tone: 'text-muted' })
+  // Count lines live in the studio's book; the radnja's month shows them only as balance movement
+  if (t.adjustments && props.summary?.book !== 'radnja') {
+    lines.push({ icon: 'i-lucide-hand-coins', text: `Count differences: ${formatSigned(t.adjustments, t.currency)} (not in In or Out)`, tone: 'text-muted' })
   }
-  if (t.net_before_payouts !== undefined && t.net_before_payouts !== null && t.net_before_payouts !== t.net) {
-    lines.push({ icon: 'i-lucide-users', text: `Before payouts to the team: ${formatSigned(t.net_before_payouts, t.currency)}`, tone: 'text-muted' })
+  if (t.payouts && t.net_before_payouts !== undefined && t.net_before_payouts !== null) {
+    lines.push({ icon: 'i-lucide-users', text: `Before payouts to the team (${formatMoney(t.payouts, t.currency)}): ${formatSigned(t.net_before_payouts, t.currency)}`, tone: 'text-muted' })
   }
   return lines
 }))

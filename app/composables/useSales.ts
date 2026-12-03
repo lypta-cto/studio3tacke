@@ -151,7 +151,7 @@ export function useSales() {
     sales: (query: { from?: string, to?: string, kind?: SaleKind, sales_point_id?: string, client_id?: string } = {}) =>
       api.get<Sale[]>('/studio/sales', { query }),
     sale: (id: string) => api.get<Sale>(`/studio/sales/${id}`),
-    sell: (payload: SaleCreate) => api.post<{ sale: Sale, entry: EntryBrief | null }>('/studio/sales', body(payload)),
+    sell: (payload: SaleCreate) => api.post<{ sale: Sale, entry: EntryBrief | null, warning?: string | null }>('/studio/sales', body(payload)),
     updateSale: (id: string, payload: Partial<Pick<Sale, 'description' | 'quantity' | 'unit_price' | 'date' | 'client_id' | 'sales_point_id' | 'note'>>) =>
       api.patch<Sale>(`/studio/sales/${id}`, body(payload)),
     removeSale: (id: string) => api.del(`/studio/sales/${id}`)

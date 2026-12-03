@@ -22,7 +22,8 @@ function movement(row: AccountMonth) {
   return [
     row.income ? `+${formatNumber(row.income)}` : null,
     row.expense ? `−${formatNumber(row.expense)}` : null,
-    moved(row) ? `moved ${formatSigned(moved(row))}` : null
+    moved(row) ? `moved ${formatSigned(moved(row))}` : null,
+    row.adjustments ? `counted ${formatSigned(row.adjustments)}` : null
   ].filter(Boolean).join(' · ') || 'No movement'
 }
 
@@ -35,7 +36,9 @@ const HEADERS = [
   { label: 'Closing', align: 'right' as const }
 ]
 
+/** Transfers and other books; count differences are shown on their own on a phone and folded in here on the table */
 const moved = (row: AccountMonth) => row.transfers_in - row.transfers_out + row.other_books
+const movedAll = (row: AccountMonth) => moved(row) + (row.adjustments ?? 0)
 
 const totals = computed(() => props.summary?.totals ?? [])
 </script>
@@ -127,9 +130,9 @@ const totals = computed(() => props.summary?.totals ?? [])
         >{{ row.expense ? `−${formatMoney(row.expense, row.currency)}` : '—' }}</span>
         <span
           class="truncate text-right text-subhead tabular-nums"
-          :class="moved(row) ? 'text-highlighted' : 'text-dimmed'"
-          :title="moved(row) ? `${formatMoney(row.transfers_in, row.currency)} in, ${formatMoney(row.transfers_out, row.currency)} out` : undefined"
-        >{{ moved(row) ? formatSigned(moved(row), row.currency) : '—' }}</span>
+          :class="movedAll(row) ? 'text-highlighted' : 'text-dimmed'"
+          :title="movedAll(row) ? `${formatMoney(row.transfers_in, row.currency)} in, ${formatMoney(row.transfers_out, row.currency)} out${row.adjustments ? `, counted ${formatSigned(row.adjustments, row.currency)}` : ''}` : undefined"
+        >{{ movedAll(row) ? formatSigned(movedAll(row), row.currency) : '—' }}</span>
         <span
           class="truncate text-right text-body font-semibold tabular-nums"
           :class="row.closing < 0 ? 'text-money-out' : 'text-highlighted'"

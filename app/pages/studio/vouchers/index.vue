@@ -52,8 +52,8 @@ const formOpen = ref(false)
 async function saved(result: VoucherResult) {
   toast.add({
     title: `${result.voucher.code} sold`,
-    description: result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} — in Money.` : 'Not paid yet.',
-    color: 'success',
+    description: result.warning ?? (result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} — in Money.` : 'Not paid yet.'),
+    color: result.warning ? 'warning' : 'success',
     icon: 'i-lucide-gift'
   })
   await navigateTo(`/studio/vouchers/${result.voucher.id}`)

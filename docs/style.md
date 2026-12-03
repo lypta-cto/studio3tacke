@@ -192,9 +192,39 @@ Every form opens in a **sheet**: a bottom sheet with a grabber on a phone
 The tint circle in every page's navigation bar opens *What happened?*:
 Payment in · Expense · Transfer · Session · Voucher. Each choice routes to
 its page with `?add=<id>`; the page opens its sheet via
-`useQuickActions().consumeAdd(['income', …], open)`. A new form (Voucher,
-Payment-in-with-details) adds its action in `useQuickActions.ts` and reads
-`?add=` the same way — never a second "+" on a page.
+`useQuickActions().consumeAdd(['income', …], open)`. Payment in first asks
+*what for* (workshop booking, course block, event, service, voucher, product
+sale, other income). A new form adds its action in `useQuickActions.ts` and
+reads `?add=` the same way — never a second "+" on a page.
+
+### Domain pieces (forms share them, never copy them)
+
+The lists every form picks from (accounts, categories, programs, team,
+clients, products, sales points) come from `useLookups()` — read once,
+shared; `ensure(…)` on open, `refresh(…)` after adding one.
+
+- `money/AccountPicker` — Cash · Bank (· Wallet) as a SegmentedControl, a
+  select past four accounts; the cash jar is the default.
+- `money/PaymentFields` — the "Paid now" block of any sale form: switch,
+  amount (empty = everything due), account, date. Its value is a `PaymentIn`
+  draft (`utils/payment-draft.ts`).
+- `money/EntryRows` — the money lines of a booking, block, voucher, sale or
+  client as rows (+ green / − red), each opening the line.
+- `money/LineForm` — one income / expense / transfer line in a sheet
+  (category by group, "Charged as" for a foreign card charge under More).
+- `money/Balance`, `money/CountForm`, `money/Groups` — the balance block
+  (cash / bank / total per currency, then accounts, then Count the Jar), the
+  jar count (the book says · counted · difference), expenses by group with
+  Marketing always on its own row.
+- `studio/ClientPicker` — type a name: pick someone in the book or make a
+  new profile (person or company). Its value is a `ClientRef` draft
+  (`utils/client-draft.ts`).
+- `studio/TeamChips` — who ran it, as toggle chips.
+- `studio/Attendance` — came? as a small segmented control of glyphs
+  (booked · came · no-show · cancelled), for a booking or one person.
+
+A server `warning` (over capacity, more paid than due…) is shown as the
+toast's description; it never blocks the save.
 
 ### Small pieces
 

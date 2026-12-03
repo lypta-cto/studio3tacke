@@ -29,7 +29,9 @@ const form = reactive({
   note: ''
 })
 
-const paid = computed(() => props.booking?.payment.paid ?? 0)
+/** A course class carries its block's payment: its money goes back on the block, not here */
+const isClass = computed(() => !!props.booking?.enrollment_id)
+const paid = computed(() => isClass.value ? 0 : props.booking?.payment.paid ?? 0)
 
 watch(open, (isOpen) => {
   const b = props.booking
@@ -193,8 +195,14 @@ async function save() {
       />
     </ListSection>
 
+    <p
+      v-if="booking && isClass"
+      class="px-4 text-footnote text-muted"
+    >
+      A class cancelled in time frees a make-up — book it on the block's page. Money goes back from the block, if it does.
+    </p>
     <ListSection
-      v-if="booking"
+      v-if="booking && !isClass"
       header="Refund"
       :footer="paid > 0 ? `${formatMoney(paid, booking.currency)} was paid. The refund lowers the month’s income where it was paid.` : 'Nothing was paid — nothing to give back.'"
     >

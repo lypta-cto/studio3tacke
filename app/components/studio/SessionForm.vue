@@ -62,8 +62,8 @@ watch(() => [open.value, props.session] as const, ([isOpen, session]) => {
       program_id: session.program_id,
       title: session.title ?? '',
       date: dayOfIso(session.starts_at),
-      time: timeOf(session.starts_at),
-      end: timeOf(session.ends_at),
+      time: session.starts_at ? timeOf(session.starts_at) : '18:00',
+      end: session.ends_at ? timeOf(session.ends_at) : '20:00',
       capacity: numberInput(session.capacity),
       team_ids: session.team.map(t => t.id),
       note: session.note ?? '',
@@ -90,6 +90,18 @@ watch(() => [open.value, props.session] as const, ([isOpen, session]) => {
     every_weeks: 1
   })
 }, { immediate: true })
+
+// The programs may arrive after the sheet opened (the "+" from another page)
+watch(() => props.programs, (list) => {
+  if (open.value && !props.session && !form.program_id) {
+    const active = list.filter(p => !p.archived && p.kind !== 'service')
+    const first = (props.series ? active.find(p => p.kind === 'course') : null) ?? active[0]
+    if (first) {
+      form.program_id = first.id
+      form.duration = String(first.duration_minutes)
+    }
+  }
+})
 
 // A new session's length follows the program picked
 watch(() => form.program_id, () => {
@@ -288,7 +300,8 @@ defineExpose({ remove })
           variant="none"
           placeholder="Pick one"
           class="max-w-full min-w-0"
-          :ui="{ base: 'pe-6 ps-0 text-end', trailingIcon: 'text-dimmed' }"
+          :content="{ align: 'end' }"
+          :ui="{ base: 'pe-6 ps-0 text-end', trailingIcon: 'text-dimmed', content: 'min-w-56' }"
           aria-label="Program"
         />
       </FieldRow>

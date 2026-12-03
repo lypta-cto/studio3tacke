@@ -36,8 +36,10 @@ function movement(accountId: string, currency: string) {
   const moved = month.transfers_in - month.transfers_out + month.other_books
   const parts = [
     month.income ? `+${formatNumber(month.income)}` : null,
-    month.expense || month.refunds ? `−${formatNumber(month.expense + month.refunds)}` : null,
-    moved ? `moved ${formatSigned(moved)}` : null
+    // Income is already net of refunds
+    month.expense ? `−${formatNumber(month.expense)}` : null,
+    moved ? `moved ${formatSigned(moved)}` : null,
+    month.adjustments ? `counted ${formatSigned(month.adjustments)}` : null
   ].filter(Boolean)
   return parts.length ? `${parts.join(' · ')} this month` : 'Nothing this month'
 }

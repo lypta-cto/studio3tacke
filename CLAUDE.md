@@ -33,23 +33,46 @@ running app in the browser.
 ## Layout
 
 - `app/pages/`
-  - `index.vue` — Home: the balance, this month, this week's sessions, the
-    latest money lines (read-only, from `useMoney` / `useStudio`)
-  - `more.vue` — the phone's More tab (Programs, Invoices, Settings, Sign out)
-  - `money/index.vue` — Money: the cash book a month at a time (`?month=`,
-    `?tab=year`, filters in the query); `money/settings.vue` — accounts and
-    categories. Pieces in `components/money/`, API in `useMoney.ts`
+  - `index.vue` — Home: the balance (cash / bank / total, every account),
+    quick actions, this month (Studio book), this week's sessions, the latest
+    money lines (`/money?line=` opens one)
+  - `more.vue` — the phone's More tab (Courses, Events, Vouchers, Sales,
+    Programs, Invoices, Settings, Sign out)
+  - `money/index.vue` — Money: the balance first (Count the Jar), this month
+    (In / Out / Net, refunds, count differences, before payouts), expenses by
+    group with Marketing on its own, payouts, income and expense by category,
+    the ledger, balances. The book (Studio / Radnja) is in the header menu
+    (`useBook`, cookie `s3t-book`); `?month=`, `?tab=year`, `?group=`,
+    `?line=<id>` and the filters live in the query. `money/settings.vue` —
+    accounts and categories (an expense category has a group). Pieces in
+    `components/money/`, API in `useMoney.ts`
   - `studio/index.vue` — Sessions: the week's agenda (`?week=` its Monday),
-    new session / course schedule; `studio/sessions/[id].vue` — the roster
-    (add by name, came / no-show / cancelled, paid → a Money line);
-    `studio/programs.vue`; `studio/participants/index.vue` + `[id].vue` —
-    the people, their visits and history. Pieces in `components/studio/`,
-    API and labels in `useStudio.ts`; session times are read off the API's
-    string (`timeOf`, `dayOfIso` in `utils/dates.ts`), never through `Date`
+    "Date to be set", new session / course schedule;
+    `studio/sessions/[id].vue` — the session: group bookings, attendance,
+    who ran it (team chips), cancel; `studio/bookings/[id].vue` — one
+    booking: seats, people, pay, move, cancel seats with a refund, redeem a
+    voucher
+  - `studio/courses/index.vue` + `[id].vue` — course blocks: members, classes
+    used / left, make-ups, add a member, the block's payment
+  - `studio/events/index.vue` + `[id].vue` — events (birthday, team
+    building…): people, price, advances, costs, result
+  - `studio/vouchers/index.vue` + `[id].vue` — gift vouchers: sell, use
+    (book on a session or a block), undo, payment, refund
+  - `studio/sales/index.vue` + `[id].vue` — product and service sales by
+    sales point and month; `studio/sales/catalogue.vue` — products and shops.
+    API in `useSales.ts`
+  - `studio/clients/index.vue` + `[id].vue` — People: persons and companies,
+    how they found us, history, payments, vouchers
+  - `studio/programs.vue` — workshops, courses, events, services.
+    Studio pieces in `components/studio/`, API and labels in `useStudio.ts`;
+    session times are read off the API's string (`timeOf`, `dayOfIso` in
+    `utils/dates.ts`), never through `Date`; `starts_at` can be null (date
+    to be set)
   - `invoices.vue` — Invoices: her Fakturify invoices, mirrored read-only
     (sync, filters in the query, PDF, link to a Money line in
     `components/invoices/LinkPanel.vue`). API in `useInvoices.ts`
-  - `settings.vue` — profile, studio name/tagline, appearance (light/dark)
+  - `settings.vue` — profile, studio name/tagline, appearance (light/dark),
+    the team (`components/studio/TeamSection.vue`, API in `useTeam.ts`)
   - `login.vue` — Google first, email form folded behind it
   - `auth/callback.vue` — where Google sign-in lands
 - `app/utils/` — `format.ts` (`formatMoney`, `parseAmount`, `parseQuickAmount`),

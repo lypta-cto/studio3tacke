@@ -328,10 +328,10 @@ async function removed() {
 
           <template #trailing>
             <UIcon
-              v-if="visit.role === 'payer' && (visit.payment_status === 'paid' || visit.payment_status === 'in_block')"
+              v-if="visit.role === 'payer' && visit.payment_status === 'paid'"
               name="i-lucide-banknote"
               class="size-4 shrink-0 text-money-in"
-              :title="visit.payment_status === 'in_block' ? 'Paid with the course block' : 'Paid'"
+              :title="visit.enrollment_id ? 'Its course block is paid' : 'Paid'"
             />
             <UIcon
               v-else-if="visit.role === 'payer' && visit.status === 'attended'"

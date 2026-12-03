@@ -39,8 +39,8 @@ watch(open, async (isOpen) => {
       const today = todayIso()
       const list = await studio.sessions({ from: addDays(today, -30), to: addDays(today, 120), kind: props.voucher.program_kind ?? 'workshop' })
       sessions.value = list
-        .filter(s => s.status !== 'cancelled' && (!props.voucher?.program_id || s.program_id === props.voucher.program_id))
-        .sort((a, b) => Math.abs(Date.parse(a.starts_at) - Date.now()) - Math.abs(Date.parse(b.starts_at) - Date.now()))
+        .filter(s => s.starts_at && s.status !== 'cancelled' && (!props.voucher?.program_id || s.program_id === props.voucher.program_id))
+        .sort((a, b) => Math.abs(Date.parse(a.starts_at!) - Date.now()) - Math.abs(Date.parse(b.starts_at!) - Date.now()))
     }
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not load the list'), color: 'error', icon: 'i-lucide-circle-alert' })

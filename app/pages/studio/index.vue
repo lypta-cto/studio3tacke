@@ -53,7 +53,7 @@ watch(week, loadWeek)
 
 const byDay = computed(() => {
   const map = new Map<string, StudioSession[]>()
-  for (const session of overview.value?.sessions ?? []) {
+  for (const session of (overview.value?.sessions ?? []).filter(s => s.starts_at)) {
     const day = dayOfIso(session.starts_at)
     map.set(day, [...(map.get(day) ?? []), session])
   }
@@ -242,6 +242,23 @@ const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p
           </p>
         </div>
       </div>
+    </ListSection>
+
+    <!-- Sessions with the date still to be set (an event agreed, no day yet) -->
+    <ListSection
+      v-if="overview?.to_schedule?.length"
+      header="Date to be set"
+      footer="Open one to set its day and time."
+    >
+      <ListRow
+        v-for="session in overview.to_schedule"
+        :key="session.id"
+        :to="`/studio/sessions/${session.id}`"
+        :title="sessionName(session)"
+        :subtitle="[session.title ? session.program.name : programKindLabel(session.program.kind), teamLabel(session), session.booking_count ? `${session.booking_count} ${session.booking_count === 1 ? 'booking' : 'bookings'}` : null].filter(Boolean).join(' · ')"
+        icon="i-lucide-calendar-clock"
+        :icon-color="tileColorOf(session.program.color)"
+      />
     </ListSection>
 
     <!-- The agenda: a section a day -->

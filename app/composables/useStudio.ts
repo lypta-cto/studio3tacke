@@ -18,7 +18,8 @@ export type SessionStatus = 'planned' | 'done' | 'cancelled'
 export type BookingStatus = 'booked' | 'attended' | 'no_show' | 'cancelled'
 export type ClientKind = 'person' | 'company'
 export type Channel = 'instagram' | 'website' | 'recommendation' | 'walk_in' | 'other'
-export type PaymentStatus = 'unpaid' | 'partly_paid' | 'paid' | 'in_block'
+/** `no_price`: nothing agreed yet, whatever came in (an event's advance) */
+export type PaymentStatus = 'unpaid' | 'partly_paid' | 'paid' | 'no_price'
 export type EnrollmentStatus = 'active' | 'finished' | 'cancelled'
 
 export interface CurrencyAmount {
@@ -138,8 +139,9 @@ export interface StudioSession {
   program: ProgramBrief
   /** Shown instead of the program's name: "Lena's 7th birthday" */
   title: string | null
-  starts_at: string
-  ends_at: string
+  /** Null: the date is to be set */
+  starts_at: string | null
+  ends_at: string | null
   /** Where it was first planned, when it moved with people on it */
   rescheduled_from: string | null
   capacity: number | null
@@ -227,6 +229,8 @@ export interface SessionDetail extends StudioSession {
   bookings: Booking[]
   money: SessionMoney[]
   costs: EntryBrief[]
+  /** After cancelling: the bookings still holding money */
+  warning?: string | null
 }
 
 export interface SessionPayload {
@@ -261,6 +265,8 @@ export interface Overview {
   start: string
   end: string
   sessions: StudioSession[]
+  /** Sessions whose date is to be set (not cancelled), whatever the range */
+  to_schedule?: StudioSession[]
   session_count: number
   taken: number
   capacity: number
@@ -342,7 +348,8 @@ export interface Client {
 export interface Visit {
   booking_id: string
   session_id: string
-  starts_at: string
+  /** Null: the date is to be set */
+  starts_at: string | null
   program_id: string
   program_name: string
   program_kind: ProgramKind
@@ -397,7 +404,7 @@ export interface EnrollmentMember {
 export interface EnrollmentClass {
   booking_id: string
   session_id: string
-  starts_at: string
+  starts_at: string | null
   client_id: string
   status: BookingStatus
   is_makeup: boolean
@@ -470,7 +477,8 @@ export interface EventResult {
 
 export interface EventCreate extends ClientRef {
   program_id: string
-  starts_at: string
+  /** Left out: the date is to be set */
+  starts_at?: string
   ends_at?: string
   duration_minutes?: number
   title?: string | null
@@ -494,6 +502,8 @@ export interface PaymentResult {
   target: 'booking' | 'enrollment' | 'voucher' | 'sale'
   target_id: string
   payment: PaymentState
+  /** "1 000 RSD more than this booking costs has been paid" — allowed, but said */
+  warning?: string | null
 }
 
 // --- Labels ------------------------------------------------------------------------
@@ -571,9 +581,6 @@ export function paymentPill(payment: PaymentState | null | undefined, currency: 
   if (!payment) {
     return { label: '—', icon: 'i-lucide-minus', tone: 'none', title: 'No price' }
   }
-  if (payment.status === 'in_block') {
-    return { label: 'Block', icon: 'i-lucide-layers', tone: 'quiet', title: 'Paid by its course block' }
-  }
   if (payment.status === 'paid' || marked) {
     const byVoucher = payment.vouchers > 0 && payment.paid <= 0
     return {
@@ -583,8 +590,10 @@ export function paymentPill(payment: PaymentState | null | undefined, currency: 
       title: marked && payment.status !== 'paid' ? 'Settled outside the book' : `Paid ${formatMoney(payment.paid + payment.vouchers, currency)}`
     }
   }
-  if (payment.due === null) {
-    return { label: 'No price', icon: 'i-lucide-minus', tone: 'empty', title: 'No price set yet' }
+  if (payment.status === 'no_price' || payment.due === null) {
+    return payment.paid > 0
+      ? { label: `${formatNumber(payment.paid)} in`, icon: 'i-lucide-hand-coins', tone: 'attention', title: `${formatMoney(payment.paid, currency)} paid — no price agreed yet` }
+      : { label: 'No price', icon: 'i-lucide-minus', tone: 'empty', title: 'No price set yet' }
   }
   return {
     label: `${formatNumber(payment.due)} due`,
@@ -724,6 +733,9 @@ export function useStudio() {
     addEnrollment: (payload: EnrollmentCreate) => api.post<EnrollmentResult>('/studio/enrollments', body(payload)),
     updateEnrollment: (id: string, payload: EnrollmentUpdate) => api.patch<EnrollmentResult>(`/studio/enrollments/${id}`, body(payload)),
     removeEnrollment: (id: string) => api.del(`/studio/enrollments/${id}`),
+    /** A sibling joins the block: booked on its classes still booked, the total grows by the price per member */
+    addMembers: (id: string, payload: { members: ClientRef[], session_ids?: string[] }) =>
+      api.post<EnrollmentResult>(`/studio/enrollments/${id}/members`, body(payload)),
     addClass: (id: string, payload: { client_id: string, session_id: string, makeup?: boolean }) =>
       api.post<EnrollmentResult>(`/studio/enrollments/${id}/classes`, body(payload)),
 

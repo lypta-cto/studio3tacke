@@ -71,6 +71,8 @@ export interface MoneyEntry {
   /** A card charge in another currency: what was charged there (amount is in the account's) */
   original_amount?: number | null
   original_currency?: string | null
+  /** On a write: "1 000 RSD more than this booking costs has been paid" */
+  warning?: string | null
   created_by_id: string | null
   created_at: string
   updated_at: string
@@ -79,7 +81,7 @@ export interface MoneyEntry {
 export type EntryPayload = Partial<Pick<MoneyEntry,
   'date' | 'kind' | 'amount' | 'currency' | 'account_id' | 'to_account_id'
   | 'category_id' | 'counterparty' | 'note' | 'needs_invoice' | 'book' | 'client_id' | 'team_member_id'
-  | 'booking_id' | 'enrollment_id' | 'voucher_id' | 'sale_id' | 'session_id'>>
+  | 'booking_id' | 'enrollment_id' | 'voucher_id' | 'sale_id' | 'session_id' | 'original_amount' | 'original_currency'>>
 
 export type AccountPayload = Partial<Omit<MoneyAccount, 'id'>>
 export type CategoryPayload = Partial<Omit<MoneyCategory, 'id'>>
@@ -108,6 +110,8 @@ export interface AccountMonth {
   transfers_out: number
   /** What the other book moved through this account (signed) */
   other_books: number
+  /** Jar-count differences (signed), outside income and expense */
+  adjustments?: number
   closing: number
 }
 
@@ -119,10 +123,12 @@ export interface CurrencyTotals {
   refunds: number
   expense: number
   net: number
-  /** The result before money paid out to the team */
+  /** The payouts group, inside `expense` */
+  payouts?: number
+  /** The result before money paid out to the team: net + payouts */
   net_before_payouts?: number
   other_books: number
-  /** Count differences, included in income and expense */
+  /** Count differences (signed), kept out of income, expense and net */
   adjustments: number
   closing: number
 }
@@ -177,6 +183,9 @@ export interface FlowTotals {
   income: number
   expense: number
   net: number
+  adjustments?: number
+  payouts?: number
+  net_before_payouts?: number
 }
 
 export interface YearSummary {
@@ -233,6 +242,9 @@ export interface MoneyCount {
   entry: MoneyEntry | null
   created_at: string
 }
+
+/** The category a count's difference is written in (made by the API on demand) — not for a line by hand */
+export const ADJUSTMENT_CATEGORY = 'Count difference'
 
 export const EXPENSE_GROUPS: { value: ExpenseGroup, label: string, icon: string, color: IconTileColor }[] = [
   { value: 'fixed', label: 'Fixed', icon: 'i-lucide-house', color: 'indigo' },

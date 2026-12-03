@@ -111,12 +111,13 @@ async function save() {
         v-for="voucher in visible"
         :key="voucher.id"
         :title="voucher.recipient_name ? `For ${voucher.recipient_name}` : voucher.code"
-        :subtitle="[voucher.code, `from ${voucher.buyer_name}`, voucher.program_name ?? (voucher.program_kind ? programKindLabel(voucher.program_kind) : null)].filter(Boolean).join(' · ')"
+        :subtitle="[voucher.code, `from ${voucher.buyer_name}`, voucher.payment.status !== 'paid' ? 'not paid yet — take its payment first' : voucher.program_name ?? (voucher.program_kind ? programKindLabel(voucher.program_kind) : null)].filter(Boolean).join(' · ')"
         :value="formatMoney(voucher.value, voucher.currency)"
         numeric
         :selected="picked === voucher.id"
+        :disabled="voucher.payment.status !== 'paid'"
         icon="i-lucide-gift"
-        icon-color="purple"
+        :icon-color="voucher.payment.status === 'paid' ? 'purple' : 'gray'"
         @click="picked = voucher.id"
       />
     </ListSection>

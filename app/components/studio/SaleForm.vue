@@ -113,8 +113,8 @@ async function save() {
     }
     toast.add({
       title: `${result.sale.description} sold`,
-      description: result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} — in Money.` : 'Not paid yet.',
-      color: 'success',
+      description: result.warning ?? (result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} — in Money.` : 'Not paid yet.'),
+      color: result.warning ? 'warning' : 'success',
       icon: 'i-lucide-shopping-bag'
     })
     emit('saved', result.sale)

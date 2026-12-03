@@ -139,7 +139,7 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
           v-for="t in balanceTotals"
           :key="t.currency"
           to="/money"
-          class="s3t-pressable grid grid-cols-3 gap-2 px-4 py-3"
+          class="s3t-pressable grid grid-cols-[1fr_1fr_1.25fr] gap-2 px-4 py-3"
         >
           <span class="min-w-0">
             <span class="block text-footnote text-muted">Cash</span>
@@ -152,7 +152,7 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
           <span class="min-w-0">
             <span class="block text-footnote text-muted">Total</span>
             <span
-              class="block truncate text-title-3 font-bold tabular-nums sm:text-title-2"
+              class="block truncate text-callout font-bold tabular-nums sm:text-headline"
               :class="t.total < 0 ? 'text-money-out' : 'text-highlighted'"
             >{{ formatNumber(t.total) }} <span class="text-caption-1 font-normal text-muted">{{ t.currency }}</span></span>
           </span>
