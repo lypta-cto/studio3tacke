@@ -48,13 +48,13 @@ export interface NavTab {
 export function useNavigation() {
   const route = useRoute()
 
-  /** The current page, or a page under it (/studio/participants/<id> keeps Participants lit) */
+  /** The current page, or a page under it (/studio/clients/<id> keeps People lit) */
   function isActive(to: string): boolean {
     if (to === '/') {
       return route.path === '/'
     }
     if (to === '/studio') {
-      return route.path === '/studio' || route.path.startsWith('/studio/sessions')
+      return route.path === '/studio' || route.path.startsWith('/studio/sessions') || route.path.startsWith('/studio/bookings')
     }
     return route.path === to || route.path.startsWith(`${to}/`)
   }
@@ -72,8 +72,12 @@ export function useNavigation() {
       icon: 'i-lucide-amphora',
       items: [
         { label: 'Sessions', icon: 'i-lucide-calendar-days', to: '/studio', color: 'red' },
-        { label: 'Programs', icon: 'i-lucide-shapes', to: '/studio/programs', color: 'orange' },
-        { label: 'People', icon: 'i-lucide-users', to: '/studio/participants', color: 'blue' }
+        { label: 'Courses', icon: 'i-lucide-graduation-cap', to: '/studio/courses', color: 'teal' },
+        { label: 'Events', icon: 'i-lucide-party-popper', to: '/studio/events', color: 'pink' },
+        { label: 'Vouchers', icon: 'i-lucide-gift', to: '/studio/vouchers', color: 'purple' },
+        { label: 'Sales', icon: 'i-lucide-shopping-bag', to: '/studio/sales', color: 'indigo' },
+        { label: 'People', icon: 'i-lucide-users', to: '/studio/clients', color: 'blue' },
+        { label: 'Programs', icon: 'i-lucide-shapes', to: '/studio/programs', color: 'orange' }
       ]
     },
     {
@@ -82,7 +86,7 @@ export function useNavigation() {
       icon: 'i-lucide-banknote',
       items: [
         { label: 'Money', icon: 'i-lucide-banknote', to: '/money', color: 'green' },
-        { label: 'Invoices', icon: 'i-lucide-receipt-text', to: '/invoices', color: 'indigo' }
+        { label: 'Invoices', icon: 'i-lucide-receipt-text', to: '/invoices', color: 'cyan' }
       ]
     }
   ])
@@ -94,10 +98,10 @@ export function useNavigation() {
 
   const tabs: NavTab[] = [
     { label: 'Home', icon: 'i-lucide-house', to: '/', match: ['/'] },
-    { label: 'Sessions', icon: 'i-lucide-calendar-days', to: '/studio', match: ['/studio'], except: ['/studio/participants', '/studio/programs'] },
-    { label: 'People', icon: 'i-lucide-users', to: '/studio/participants', match: ['/studio/participants'] },
+    { label: 'Sessions', icon: 'i-lucide-calendar-days', to: '/studio', match: ['/studio'], except: ['/studio/clients', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales'] },
+    { label: 'People', icon: 'i-lucide-users', to: '/studio/clients', match: ['/studio/clients'] },
     { label: 'Money', icon: 'i-lucide-banknote', to: '/money', match: ['/money'] },
-    { label: 'More', icon: 'i-lucide-ellipsis', to: '/more', match: ['/more', '/studio/programs', '/invoices', '/settings'] }
+    { label: 'More', icon: 'i-lucide-ellipsis', to: '/more', match: ['/more', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales', '/invoices', '/settings'] }
   ]
 
   function isTabActive(tab: NavTab): boolean {

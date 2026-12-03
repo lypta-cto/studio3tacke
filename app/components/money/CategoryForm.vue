@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CategoryPayload, Direction, MoneyCategory } from '~/composables/useMoney'
+import type { CategoryPayload, Direction, ExpenseGroup, MoneyCategory } from '~/composables/useMoney'
 
 /**
  * A category: what money came in for or went out on. Renamed freely;
@@ -34,6 +34,7 @@ const ICONS = [
 const form = reactive({
   name: '',
   direction: 'expense' as Direction,
+  group: 'other' as ExpenseGroup,
   icon: 'i-lucide-tag' as string,
   archived: false
 })
@@ -43,8 +44,8 @@ watch(() => [open.value, props.category] as const, ([isOpen, category]) => {
     return
   }
   Object.assign(form, category
-    ? { name: category.name, direction: category.direction, icon: category.icon ?? 'i-lucide-tag', archived: category.archived }
-    : { name: '', direction: props.direction ?? 'expense', icon: 'i-lucide-tag', archived: false })
+    ? { name: category.name, direction: category.direction, group: category.group ?? 'other', icon: category.icon ?? 'i-lucide-tag', archived: category.archived }
+    : { name: '', direction: props.direction ?? 'expense', group: 'other', icon: 'i-lucide-tag', archived: false })
 }, { immediate: true })
 
 const saving = ref(false)
@@ -57,6 +58,8 @@ async function save() {
   const body: CategoryPayload = {
     name: form.name.trim(),
     direction: form.direction,
+    // Only an expense has a group (fixed, marketing, payouts…)
+    ...(form.direction === 'expense' ? { group: form.group } : {}),
     icon: form.icon,
     archived: form.archived
   }
@@ -136,6 +139,19 @@ async function remove() {
           placeholder="Required"
           class="w-full"
           :ui="{ base: 'px-0 text-end' }"
+        />
+      </FieldRow>
+      <FieldRow
+        v-if="form.direction === 'expense'"
+        label="Group"
+      >
+        <USelect
+          v-model="form.group"
+          :items="EXPENSE_GROUPS.map(g => ({ label: g.label, value: g.value, icon: g.icon }))"
+          variant="none"
+          class="w-full"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
+          aria-label="Group"
         />
       </FieldRow>
     </ListSection>

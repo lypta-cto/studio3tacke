@@ -67,7 +67,8 @@ const form = reactive({
 /** The category was picked by hand for this line — a name typed after does not change it */
 const categoryTouched = ref(false)
 
-const direction = computed<Direction | null>(() => form.kind === 'transfer' ? null : form.kind)
+const book = useBook()
+const direction = computed<Direction | null>(() => form.kind === 'transfer' ? null : form.kind === 'refund' ? 'income' : form.kind)
 
 const categoryItems = computed(() => props.categories
   .filter(c => c.direction === direction.value && (!c.archived || c.id === form.category_id))
@@ -187,7 +188,9 @@ async function submit() {
     category_id: form.kind === 'transfer' ? null : form.category_id,
     counterparty: form.counterparty.trim() || null,
     note: form.note.trim() || null,
-    needs_invoice: form.kind === 'income' && form.needs_invoice
+    needs_invoice: form.kind === 'income' && form.needs_invoice,
+    // A new line goes to the book on screen (a transfer belongs to none)
+    ...(form.kind !== 'transfer' ? { book: book.value } : {})
   }
   try {
     const entry = await api.add(body)

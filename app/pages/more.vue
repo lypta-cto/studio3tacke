@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * More — the phone's fifth tab: everything the tab bar has no room for
- * (Programs, Invoices, Settings), the signed-in person, and Sign out. On a
+ * (Courses, Events, Vouchers, Sales, Programs, Invoices, Settings), the
+ * signed-in person, and Sign out. On a
  * Mac the sidebar shows all of it, so this page is only linked from the
  * tab bar.
  */

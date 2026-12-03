@@ -1,3 +1,5 @@
+import type { IconTileColor } from '~/utils/colors'
+
 /**
  * Money — the studio's cash book: accounts (the cash jar, the bank
  * account), categories (Workshop, Rent, Ads…), entries, and the month's and
@@ -5,9 +7,12 @@
  * `app/api/routes/money.py`); every sum is per currency, never converted.
  */
 
-export type AccountKind = 'cash' | 'bank' | 'other'
+export type AccountKind = 'cash' | 'bank' | 'wallet' | 'other'
 export type Direction = 'income' | 'expense'
-export type EntryKind = 'income' | 'expense' | 'transfer'
+export type EntryKind = 'income' | 'expense' | 'transfer' | 'refund'
+/** The studio's own book, or Milica's sole proprietorship ("radnja") */
+export type Book = 'studio' | 'radnja'
+export type ExpenseGroup = 'fixed' | 'variable' | 'materials' | 'marketing' | 'payouts' | 'other'
 
 export interface MoneyAccount {
   id: string
@@ -30,6 +35,8 @@ export interface MoneyCategory {
   color: string | null
   /** A lucide icon ("i-lucide-hand") */
   icon: string | null
+  /** Expense categories only */
+  group: ExpenseGroup | null
   archived: boolean
   sort_order: number
 }
@@ -49,6 +56,21 @@ export interface MoneyEntry {
   note: string | null
   /** A company paid: an invoice is owed from Fakturify */
   needs_invoice: boolean
+  book: Book
+  client_id: string | null
+  team_member_id: string | null
+  /** What an income line or a refund pays for (at most one) */
+  booking_id: string | null
+  enrollment_id: string | null
+  voucher_id: string | null
+  sale_id: string | null
+  /** The session (an event) an expense was spent on */
+  session_id: string | null
+  /** A count's adjustment line */
+  count_id: string | null
+  /** A card charge in another currency: what was charged there (amount is in the account's) */
+  original_amount?: number | null
+  original_currency?: string | null
   created_by_id: string | null
   created_at: string
   updated_at: string
@@ -56,7 +78,8 @@ export interface MoneyEntry {
 
 export type EntryPayload = Partial<Pick<MoneyEntry,
   'date' | 'kind' | 'amount' | 'currency' | 'account_id' | 'to_account_id'
-  | 'category_id' | 'counterparty' | 'note' | 'needs_invoice'>>
+  | 'category_id' | 'counterparty' | 'note' | 'needs_invoice' | 'book' | 'client_id' | 'team_member_id'
+  | 'booking_id' | 'enrollment_id' | 'voucher_id' | 'sale_id' | 'session_id'>>
 
 export type AccountPayload = Partial<Omit<MoneyAccount, 'id'>>
 export type CategoryPayload = Partial<Omit<MoneyCategory, 'id'>>
@@ -77,19 +100,30 @@ export interface AccountMonth {
   archived: boolean
   currency: string
   opening: number
+  /** Net of refunds */
   income: number
+  refunds: number
   expense: number
   transfers_in: number
   transfers_out: number
+  /** What the other book moved through this account (signed) */
+  other_books: number
   closing: number
 }
 
 export interface CurrencyTotals {
   currency: string
   opening: number
+  /** Net of refunds */
   income: number
+  refunds: number
   expense: number
   net: number
+  /** The result before money paid out to the team */
+  net_before_payouts?: number
+  other_books: number
+  /** Count differences, included in income and expense */
+  adjustments: number
   closing: number
 }
 
@@ -99,6 +133,7 @@ export interface CategoryMonth {
   direction: Direction
   color: string | null
   icon: string | null
+  group: ExpenseGroup | null
   currency: string
   amount: number
   count: number
@@ -106,13 +141,33 @@ export interface CategoryMonth {
   share: number
 }
 
+export interface GroupMonth {
+  group: ExpenseGroup
+  currency: string
+  amount: number
+  count: number
+  share: number
+}
+
+export interface PayoutMonth {
+  team_member_id: string | null
+  name: string
+  currency: string
+  amount: number
+  count: number
+}
+
 export interface MonthSummary {
   month: string
+  book: Book
   start: string
   end: string
   accounts: AccountMonth[]
   totals: CurrencyTotals[]
   categories: CategoryMonth[]
+  groups: GroupMonth[]
+  marketing: { currency: string, amount: number }[]
+  payouts: PayoutMonth[]
   to_invoice: { currency: string, amount: number, count: number }[]
   entry_count: number
 }
@@ -126,8 +181,83 @@ export interface FlowTotals {
 
 export interface YearSummary {
   year: number
+  book: Book
   months: { month: string, totals: FlowTotals[] }[]
   totals: FlowTotals[]
+}
+
+export interface CountBrief {
+  id: string
+  date: string
+  counted: number
+  expected: number
+  difference: number
+}
+
+export interface AccountBalance {
+  account_id: string
+  name: string
+  kind: AccountKind
+  archived: boolean
+  currency: string
+  balance: number
+  last_count: CountBrief | null
+}
+
+export interface BalanceTotals {
+  currency: string
+  /** The jar and wallets */
+  cash: number
+  bank: number
+  other: number
+  total: number
+}
+
+export interface Balance {
+  date: string
+  accounts: AccountBalance[]
+  totals: BalanceTotals[]
+}
+
+export interface MoneyCount {
+  id: string
+  account_id: string
+  account_name: string
+  date: string
+  currency: string
+  counted: number
+  expected: number
+  /** counted − expected: above zero, more was there than the book said */
+  difference: number
+  note: string | null
+  entry: MoneyEntry | null
+  created_at: string
+}
+
+export const EXPENSE_GROUPS: { value: ExpenseGroup, label: string, icon: string, color: IconTileColor }[] = [
+  { value: 'fixed', label: 'Fixed', icon: 'i-lucide-house', color: 'indigo' },
+  { value: 'variable', label: 'Variable & utilities', icon: 'i-lucide-zap', color: 'yellow' },
+  { value: 'materials', label: 'Materials', icon: 'i-lucide-package', color: 'brown' },
+  { value: 'marketing', label: 'Marketing', icon: 'i-lucide-megaphone', color: 'pink' },
+  { value: 'payouts', label: 'Payouts', icon: 'i-lucide-hand-coins', color: 'teal' },
+  { value: 'other', label: 'Other', icon: 'i-lucide-ellipsis', color: 'gray' }
+]
+
+export function groupMeta(group: ExpenseGroup | null | undefined) {
+  return EXPENSE_GROUPS.find(g => g.value === group) ?? EXPENSE_GROUPS.at(-1)!
+}
+
+export const BOOKS: { value: Book, label: string, long: string }[] = [
+  { value: 'studio', label: 'Studio', long: 'Studio' },
+  { value: 'radnja', label: 'Radnja', long: 'Radnja (Milica)' }
+]
+
+/**
+ * The book the Money screens show — the studio's unless she switched to the
+ * radnja's. Kept in a cookie so it survives a reload and holds across pages.
+ */
+export function useBook() {
+  return useCookie<Book>('s3t-book', { default: () => 'studio', maxAge: 60 * 60 * 24 * 365 })
 }
 
 /** How each kind reads in the ledger: one icon and one colour per answer */
@@ -155,17 +285,41 @@ export const ENTRY_KINDS: Record<EntryKind, { label: string, short: string, icon
     pill: 'bg-elevated text-muted',
     amount: 'text-default',
     sign: ''
+  },
+  refund: {
+    label: 'Refund',
+    short: 'Refund',
+    icon: 'i-lucide-undo-2',
+    pill: 'bg-money-out/12 text-money-out',
+    amount: 'text-money-out',
+    sign: '−'
   }
 }
+
+/** The tile colour of a line's kind */
+export const KIND_TILE: Record<EntryKind, IconTileColor> = { income: 'green', expense: 'red', transfer: 'gray', refund: 'orange' }
 
 export const ACCOUNT_KINDS: { value: AccountKind, label: string, icon: string }[] = [
   { value: 'cash', label: 'Cash', icon: 'i-lucide-coins' },
   { value: 'bank', label: 'Bank', icon: 'i-lucide-landmark' },
-  { value: 'other', label: 'Other', icon: 'i-lucide-wallet' }
+  { value: 'wallet', label: 'Wallet', icon: 'i-lucide-wallet' },
+  { value: 'other', label: 'Other', icon: 'i-lucide-credit-card' }
 ]
+
+/** The tile colour per account kind: cash green, bank blue, wallet teal, anything else orange */
+export const ACCOUNT_TILE: Record<AccountKind, IconTileColor> = { cash: 'green', bank: 'blue', wallet: 'teal', other: 'orange' }
 
 export function accountIcon(kind: AccountKind) {
   return ACCOUNT_KINDS.find(k => k.value === kind)?.icon ?? 'i-lucide-wallet'
+}
+
+/** "Cash" for the jar and wallets, "Bank" for the bank — the short name a segmented control shows */
+export function accountShort(account: Pick<MoneyAccount, 'name' | 'kind'>, all: Pick<MoneyAccount, 'kind'>[]) {
+  const same = all.filter(a => a.kind === account.kind).length
+  if (same > 1) {
+    return account.name
+  }
+  return account.kind === 'cash' ? 'Cash' : account.kind === 'bank' ? 'Bank' : account.name
 }
 
 /** Remembered per browser: what the quick-add row starts with next time */
@@ -209,14 +363,30 @@ export function useMoney() {
     updateCategory: (id: string, body: CategoryPayload) => api.patch<MoneyCategory>(`/money/categories/${id}`, body),
     removeCategory: (id: string) => api.del(`/money/categories/${id}`),
 
-    entries: (query: { month?: string, account_id?: string, category_id?: string, q?: string }) =>
-      api.get<MoneyEntry[]>('/money/entries', { query }),
+    entries: (query: {
+      month?: string
+      account_id?: string
+      category_id?: string
+      kind?: EntryKind
+      q?: string
+      book?: Book | 'all'
+      client_id?: string
+      session_id?: string
+      team_member_id?: string
+      limit?: number
+    }) => api.get<MoneyEntry[]>('/money/entries', { query }),
+    entry: (id: string) => api.get<MoneyEntry>(`/money/entries/${id}`),
     add: (body: EntryPayload) => api.post<MoneyEntry>('/money/entries', body),
     update: (id: string, body: EntryPayload) => api.patch<MoneyEntry>(`/money/entries/${id}`, body),
     remove: (id: string) => api.del(`/money/entries/${id}`),
 
-    summary: (month: string) => api.get<MonthSummary>('/money/summary', { query: { month } }),
-    year: (year: number) => api.get<YearSummary>('/money/summary/year', { query: { year } }),
+    summary: (month: string, book: Book = 'studio') => api.get<MonthSummary>('/money/summary', { query: { month, book } }),
+    year: (year: number, book: Book = 'studio') => api.get<YearSummary>('/money/summary/year', { query: { year, book } }),
+    balance: (date?: string) => api.get<Balance>('/money/balance', { query: date ? { date } : {} }),
+    counts: (accountId?: string) => api.get<MoneyCount[]>('/money/counts', { query: accountId ? { account_id: accountId } : {} }),
+    addCount: (body: { account_id: string, counted: number, date?: string, currency?: string, note?: string | null }) =>
+      api.post<MoneyCount>('/money/counts', body),
+    removeCount: (id: string) => api.del(`/money/counts/${id}`),
     counterparties: (q?: string) => api.get<Counterparty[]>('/money/counterparties', { query: q ? { q } : {} })
   }
 }

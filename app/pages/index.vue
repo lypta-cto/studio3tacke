@@ -1,27 +1,31 @@
 <script setup lang="ts">
-import type { MoneyAccount, MoneyCategory, MoneyEntry, MonthSummary } from '~/composables/useMoney'
+import type { Balance, MoneyAccount, MoneyCategory, MoneyEntry, MonthSummary } from '~/composables/useMoney'
 import type { Overview } from '~/composables/useStudio'
+import type { QuickAction } from '~/composables/useQuickActions'
 
 /**
  * Home — the studio at a glance, the way she opens it in the morning:
  *
- * 1. the balance: how much is in the jar and in the bank now, and in total
- *    (v1-spec: "the balance is the first thing she wants");
- * 2. this month: in, out, net;
- * 3. this week's sessions still to come, how full they are;
- * 4. the latest money lines.
+ * 1. the balance now: cash (jar and wallets) · bank · total, then each
+ *    account (v1-spec: "the balance is the first thing she wants");
+ * 2. what happened? — the "+" choices as buttons (Payment in asks what for);
+ * 3. this month: in, out, net (the studio book);
+ * 4. this week's sessions still to come, how full they are;
+ * 5. the latest money lines.
  *
  * Every number goes somewhere: a row opens the account's lines, the session,
- * the month. Read-only: it uses the same composables as Money and Studio.
+ * the month, the line itself.
  */
 const { user } = useAuth()
 const money = useMoney()
 const studio = useStudio()
+const { actions } = useQuickActions()
 
 const firstName = computed(() => user.value?.full_name?.split(' ')[0] ?? null)
 const todayLabel = computed(() => new Date(`${todayIso()}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))
 
 const summary = ref<MonthSummary | null>(null)
+const balance = ref<Balance | null>(null)
 const recent = ref<MoneyEntry[]>([])
 const accounts = ref<MoneyAccount[]>([])
 const categories = ref<MoneyCategory[]>([])
@@ -40,10 +44,13 @@ onMounted(async () => {
     // Money is not everyone's: the sections below just stay empty
   }
   await Promise.all([
-    money.summary(month).then((value) => {
+    money.balance().then((value) => {
+      balance.value = value
+    }).catch(() => null),
+    money.summary(month, 'studio').then((value) => {
       summary.value = value
     }).catch(() => null),
-    money.entries({ month }).then((list) => {
+    money.entries({ month, book: 'all' }).then((list) => {
       recent.value = [...list]
         .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
         .slice(0, 5)
@@ -58,13 +65,21 @@ onMounted(async () => {
   loading.value = false
 })
 
+/** Cash · bank · total per currency; a currency with nothing in it drops out */
+const balanceTotals = computed(() => {
+  const all = balance.value?.totals ?? []
+  const some = all.filter(t => t.total || t.cash || t.bank)
+  return some.length ? some : all.slice(0, 1)
+})
+const balanceRows = computed(() => (balance.value?.accounts ?? []).filter(a => !a.archived || a.balance))
+
 /** The month's money per currency; a currency that only sat still shows its balance */
 const totals = computed(() => summary.value?.totals ?? [])
 const flows = computed(() => totals.value.filter(t => t.income || t.expense))
 
 /** Sessions still to come this week (today's included), in order */
 const upcoming = computed(() => (week.value?.sessions ?? [])
-  .filter(session => dayOfIso(session.starts_at) >= todayIso() && session.status !== 'cancelled')
+  .filter(session => session.starts_at && dayOfIso(session.starts_at) >= todayIso() && session.status !== 'cancelled')
   .slice(0, 6))
 
 const categoryName = (id: string | null) => categories.value.find(c => c.id === id)?.name ?? null
@@ -78,11 +93,27 @@ function lineSubtitle(entry: MoneyEntry) {
   const what = entry.kind === 'transfer'
     ? `${accountName(entry.account_id)} → ${accountName(entry.to_account_id)}`
     : categoryName(entry.category_id)
-  return [what, relativeDay(entry.date) ?? shortDate(entry.date)].filter(Boolean).join(' · ')
+  return [what, relativeDay(entry.date) ?? shortDate(entry.date), entry.book === 'radnja' ? 'Radnja' : null].filter(Boolean).join(' · ')
 }
 
-const KIND_TILE = { income: 'green', expense: 'red', transfer: 'gray' } as const
-const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
+/* What happened? — the "+" as buttons; Payment in asks what for */
+const paymentOpen = ref(false)
+const paymentAction = computed(() => actions.value.find(a => a.children))
+
+function runAction(action: QuickAction) {
+  if (action.children) {
+    paymentOpen.value = true
+  } else {
+    action.run?.()
+  }
+}
+
+const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(child => ({
+  label: child.label,
+  icon: child.icon,
+  color: child.color,
+  onSelect: () => child.run?.()
+})))
 </script>
 
 <template>
@@ -90,43 +121,53 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
     :title="firstName ? `Hi, ${firstName}` : 'Home'"
     :description="todayLabel"
   >
-    <!-- 1. The balance -->
+    <!-- 1. The balance, now -->
     <ListSection
       header="Balance"
-      footer="What each account holds today. Tap one to see its lines."
+      divided
+      footer="What there is now, every book. Tap an account to see its lines."
     >
       <div
-        v-if="loading && !summary"
+        v-if="loading && !balance"
         class="space-y-3 p-4"
       >
         <USkeleton class="h-8 w-1/2" />
         <USkeleton class="h-4 w-1/3" />
       </div>
-      <template v-else-if="summary">
-        <div class="px-4 pt-4 pb-3 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
-          <p class="text-footnote text-muted">
-            Total
-          </p>
-          <p
-            v-for="total in totals.length ? totals : [{ currency: 'RSD', closing: 0 }]"
-            :key="total.currency"
-            class="text-title-1 font-bold tabular-nums"
-            :class="total.closing < 0 ? 'text-money-out' : 'text-highlighted'"
-          >
-            {{ formatMoney(total.closing, total.currency) }}
-          </p>
-        </div>
+      <template v-else-if="balance">
+        <NuxtLink
+          v-for="t in balanceTotals"
+          :key="t.currency"
+          to="/money"
+          class="s3t-pressable grid grid-cols-3 gap-2 px-4 py-3"
+        >
+          <span class="min-w-0">
+            <span class="block text-footnote text-muted">Cash</span>
+            <span class="block truncate text-callout font-semibold tabular-nums text-highlighted sm:text-headline">{{ formatNumber(t.cash) }}</span>
+          </span>
+          <span class="min-w-0">
+            <span class="block text-footnote text-muted">Bank</span>
+            <span class="block truncate text-callout font-semibold tabular-nums text-highlighted sm:text-headline">{{ formatNumber(t.bank + t.other) }}</span>
+          </span>
+          <span class="min-w-0">
+            <span class="block text-footnote text-muted">Total</span>
+            <span
+              class="block truncate text-title-3 font-bold tabular-nums sm:text-title-2"
+              :class="t.total < 0 ? 'text-money-out' : 'text-highlighted'"
+            >{{ formatNumber(t.total) }} <span class="text-caption-1 font-normal text-muted">{{ t.currency }}</span></span>
+          </span>
+        </NuxtLink>
         <ListRow
-          v-for="row in summary.accounts.filter(a => !a.archived || a.closing)"
+          v-for="row in balanceRows"
           :key="`${row.account_id}-${row.currency}`"
           :title="row.name"
           :icon="accountIcon(row.kind)"
-          :icon-color="ACCOUNT_TILE[row.kind]"
+          :icon-color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
           :to="`/money?account=${row.account_id}`"
           numeric
         >
           <template #value>
-            <span :class="row.closing < 0 ? 'text-money-out' : 'text-highlighted'">{{ formatMoney(row.closing, row.currency) }}</span>
+            <span :class="row.balance < 0 ? 'text-money-out' : 'text-highlighted'">{{ formatMoney(row.balance, row.currency) }}</span>
           </template>
         </ListRow>
       </template>
@@ -144,10 +185,35 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
       </EmptyState>
     </ListSection>
 
+    <!-- 2. What happened? -->
+    <div
+      v-if="actions.length"
+      class="grid grid-cols-3 gap-2.5 sm:grid-cols-5"
+    >
+      <button
+        v-for="action in actions"
+        :key="action.id"
+        type="button"
+        class="s3t-pressable flex flex-col items-center gap-1.5 rounded-section bg-default px-2 py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        @click="runAction(action)"
+      >
+        <IconTile
+          :icon="action.icon"
+          :color="action.color"
+        />
+        <span class="text-footnote font-medium text-highlighted">{{ action.label }}</span>
+      </button>
+    </div>
+    <ActionSheet
+      v-model:open="paymentOpen"
+      :title="paymentAction?.childrenTitle"
+      :actions="paymentSheet"
+    />
+
     <!-- 2. This month -->
     <ListSection
       v-if="summary"
-      :header="monthLabel(month)"
+      :header="`${monthLabel(month)} · Studio`"
     >
       <template #actions>
         <ULink
@@ -203,7 +269,7 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
           :key="session.id"
           :to="`/studio/sessions/${session.id}`"
           :title="sessionName(session)"
-          :subtitle="[relativeDay(dayOfIso(session.starts_at)) ?? `${weekdayLong(dayOfIso(session.starts_at))}`, `${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`, session.led_by].filter(Boolean).join(' · ')"
+          :subtitle="[relativeDay(dayOfIso(session.starts_at)) ?? `${weekdayLong(dayOfIso(session.starts_at))}`, `${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`, teamLabel(session)].filter(Boolean).join(' · ')"
         >
           <template #leading>
             <IconTile
@@ -256,7 +322,7 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
         :subtitle="lineSubtitle(entry)"
         :icon="ENTRY_KINDS[entry.kind].icon"
         :icon-color="KIND_TILE[entry.kind]"
-        to="/money"
+        :to="`/money?line=${entry.id}${entry.date.startsWith(month) ? '' : `&month=${entry.date.slice(0, 7)}`}`"
         :chevron="false"
         numeric
       >

@@ -17,8 +17,6 @@ const emit = defineEmits<{ account: [string] }>()
 const COLUMNS = 'grid items-center gap-x-3 '
   + 'grid-cols-[minmax(7rem,1.3fr)_repeat(5,minmax(0,1fr))]'
 
-const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
-
 /** "+12,000 · −3,100 · ⇄ 5,000" — the month's movement, for the phone's subtitle */
 function movement(row: AccountMonth) {
   return [
@@ -37,7 +35,7 @@ const HEADERS = [
   { label: 'Closing', align: 'right' as const }
 ]
 
-const moved = (row: AccountMonth) => row.transfers_in - row.transfers_out
+const moved = (row: AccountMonth) => row.transfers_in - row.transfers_out + row.other_books
 
 const totals = computed(() => props.summary?.totals ?? [])
 </script>

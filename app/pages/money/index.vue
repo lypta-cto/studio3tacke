@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type {
+  Balance,
+  Book,
   Counterparty,
   EntryKind,
+  ExpenseGroup,
   MoneyAccount,
   MoneyCategory,
   MoneyEntry,
@@ -12,14 +15,18 @@ import type {
 /**
  * Money — the studio's cash book, a month at a time.
  *
- * Top to bottom the way it is used: the month's in / out / net and each
- * account's balance; the quick-add row (Milica types dozens of lines a
- * month, on her phone too); the month's lines; then the balances per
- * account and where the money came from and went. The Year tab adds the
- * twelve months up.
+ * Top to bottom the way it is used: the balance now (cash, bank, total, each
+ * account with the month's + / −, and Count the Jar); the month's in / out /
+ * net with refunds and count differences apart; the quick-add row (Milica
+ * types dozens of lines a month, on her phone too); the month's lines; then
+ * the expenses by group (marketing on its own line), payouts, where the
+ * money came from and went, and the balances per account. The Year tab adds
+ * the twelve months up.
  *
- * The URL carries the state (`?month=2026-11&tab=year&account=…`), so the
- * back button and a shared link land on the same view.
+ * The book (Studio or Radnja — Milica's own shop) is switched from the
+ * header's menu and remembered. The URL carries the rest
+ * (`?month=2026-11&tab=year&account=…&group=marketing`), and `?line=<id>`
+ * opens one line — every "paid" row elsewhere links here.
  */
 const route = useRoute()
 const router = useRouter()
@@ -57,6 +64,9 @@ const categories = ref<MoneyCategory[]>([])
 const entries = ref<MoneyEntry[]>([])
 const summary = ref<MonthSummary | null>(null)
 const yearSummary = ref<YearSummary | null>(null)
+const balance = ref<Balance | null>(null)
+const book = useBook()
+const bookMeta = computed(() => BOOKS.find(b => b.value === book.value) ?? BOOKS[0]!)
 const counterparties = ref<Counterparty[]>([])
 const loading = ref(true)
 const loadingYear = ref(false)
@@ -85,7 +95,8 @@ async function loadMonth() {
   loading.value = true
   try {
     loadInvoiceLinks()
-    const [list, sums] = await Promise.all([api.entries({ month: month.value }), api.summary(month.value)])
+    loadBalance()
+    const [list, sums] = await Promise.all([api.entries({ month: month.value, book: book.value }), api.summary(month.value, book.value)])
     entries.value = list
     summary.value = sums
   } catch (error) {
@@ -98,7 +109,7 @@ async function loadMonth() {
 async function loadYear() {
   loadingYear.value = true
   try {
-    yearSummary.value = await api.year(year.value)
+    yearSummary.value = await api.year(year.value, book.value)
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not load the year'), color: 'error', icon: 'i-lucide-circle-alert' })
   } finally {
@@ -114,14 +125,45 @@ async function loadCounterparties() {
   }
 }
 
+async function loadBalance() {
+  try {
+    balance.value = await api.balance()
+  } catch {
+    // The month still shows; the balance strip waits for the next load
+  }
+}
+
 /** The sums are the API's to work out; re-read them after a line changes */
 async function refreshSummary() {
   try {
-    summary.value = await api.summary(month.value)
+    const [sums] = await Promise.all([api.summary(month.value, book.value), loadBalance()])
+    summary.value = sums
   } catch {
     // The line saved; a stale strip is not worth a toast
   }
 }
+
+function setBook(value: Book) {
+  book.value = value
+}
+
+watch(book, () => {
+  if (tab.value === 'year') {
+    loadYear()
+  } else {
+    loadMonth()
+  }
+})
+
+const bookMenu = computed(() => [
+  BOOKS.map(b => ({
+    label: b.long,
+    type: 'checkbox' as const,
+    checked: book.value === b.value,
+    onUpdateChecked: () => setBook(b.value)
+  })),
+  [{ label: 'Accounts and Categories', icon: 'i-lucide-settings-2', to: '/money/settings' }]
+])
 
 onMounted(async () => {
   try {
@@ -154,16 +196,19 @@ watch([tab, year], ([value]) => {
 
 const accountFilter = computed(() => (route.query.account as string | undefined) || undefined)
 const categoryFilter = computed(() => (route.query.category as string | undefined) || undefined)
+const groupFilter = computed(() => (route.query.group as ExpenseGroup | undefined) || undefined)
 const search = ref(String(route.query.q ?? ''))
 watch(search, value => go({ q: value.trim() || undefined }))
 
-const filtering = computed(() => !!(accountFilter.value || categoryFilter.value || search.value.trim()))
+const filtering = computed(() => !!(accountFilter.value || categoryFilter.value || groupFilter.value || search.value.trim()))
+const groupOf = computed(() => Object.fromEntries(categories.value.map(c => [c.id, c.group])))
 
 const visible = computed(() => {
   const needle = search.value.trim().toLowerCase()
   return entries.value.filter(entry =>
     (!accountFilter.value || entry.account_id === accountFilter.value || entry.to_account_id === accountFilter.value)
     && (!categoryFilter.value || entry.category_id === categoryFilter.value)
+    && (!groupFilter.value || (entry.kind === 'expense' && groupOf.value[entry.category_id ?? ''] === groupFilter.value))
     && (!needle
       || (entry.counterparty ?? '').toLowerCase().includes(needle)
       || (entry.note ?? '').toLowerCase().includes(needle)
@@ -193,9 +238,13 @@ function toggleCategory(id: string) {
   go({ category: categoryFilter.value === id ? undefined : id })
 }
 
+function toggleGroup(group: string) {
+  go({ group: groupFilter.value === group ? undefined : group, category: undefined })
+}
+
 function clearFilters() {
   search.value = ''
-  go({ account: undefined, category: undefined, q: undefined })
+  go({ account: undefined, category: undefined, group: undefined, q: undefined })
 }
 
 const emptyLine = computed(() => {
@@ -253,7 +302,40 @@ function openAdd(kind?: EntryKind) {
   addOpen.value = true
 }
 
-useQuickActions().consumeAdd(['income', 'expense', 'transfer'] as const, kind => openAdd(kind))
+// The "+" (Expense, Transfer, Payment in → Other income): the guided form
+const lineOpen = ref(false)
+const lineKind = ref<Exclude<EntryKind, 'refund'>>('expense')
+
+function openLine(kind: Exclude<EntryKind, 'refund'>) {
+  lineKind.value = kind
+  lineOpen.value = true
+}
+
+useQuickActions().consumeAdd(['income', 'expense', 'transfer'] as const, kind => openLine(kind))
+
+// `?line=<id>`: open that line (the links from bookings, vouchers, sales…)
+watch(() => route.query.line, async (value) => {
+  if (typeof value !== 'string' || !value) {
+    return
+  }
+  try {
+    const entry = entries.value.find(e => e.id === value) ?? await api.entry(value)
+    if (!accounts.value.length) {
+      await loadBook()
+    }
+    openEntry(entry)
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not open that line'), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  go({ line: undefined })
+}, { immediate: true })
+
+// The jar count
+const countOpen = ref(false)
+
+async function counted() {
+  await loadMonth()
+}
 
 const periodItems = [
   { label: 'Month', value: 'month' as const },
@@ -274,18 +356,23 @@ async function removed(entry: MoneyEntry) {
 <template>
   <AppPage
     title="Money"
+    :description="book === 'radnja' ? 'Radnja (Milica) — her own shop book' : undefined"
     wide
   >
     <template #actions>
-      <UButton
-        to="/money/settings"
-        icon="i-lucide-settings-2"
-        color="primary"
-        variant="ghost"
-        class="p-1.5"
-        aria-label="Accounts and categories"
-        title="Accounts and categories"
-      />
+      <UDropdownMenu
+        :items="bookMenu"
+        :content="{ align: 'end', sideOffset: 8 }"
+      >
+        <UButton
+          :label="bookMeta.label"
+          trailing-icon="i-lucide-chevron-down"
+          color="primary"
+          variant="ghost"
+          class="px-2 py-1.5"
+          aria-label="Book, accounts and categories"
+        />
+      </UDropdownMenu>
     </template>
 
     <!-- The period, and month or year -->
@@ -346,12 +433,21 @@ async function removed(entry: MoneyEntry) {
         />
       </ListSection>
 
-      <MoneyTotals
-        :summary="summary"
-        :loading="loading"
-        :active="accountFilter"
-        @account="toggleAccount"
-      />
+      <div class="grid gap-7 lg:grid-cols-2 lg:gap-6">
+        <MoneyBalance
+          :balance="balance"
+          :accounts="summary?.accounts"
+          :loading="loading"
+          :active="accountFilter"
+          :can-count="can('member')"
+          @account="toggleAccount"
+          @count="countOpen = true"
+        />
+        <MoneyTotals
+          :summary="summary"
+          :loading="loading"
+        />
+      </div>
 
       <!-- On a wide screen the quick add stays on the page: dozens of lines a month -->
       <div
@@ -414,10 +510,11 @@ async function removed(entry: MoneyEntry) {
         />
       </div>
 
-      <MoneyBalances
+      <MoneyGroups
         :summary="summary"
         :loading="loading"
-        @account="toggleAccount"
+        :active="groupFilter"
+        @group="toggleGroup"
       />
 
       <MoneyBreakdown
@@ -425,6 +522,12 @@ async function removed(entry: MoneyEntry) {
         :loading="loading"
         :active="categoryFilter"
         @category="toggleCategory"
+      />
+
+      <MoneyBalances
+        :summary="summary"
+        :loading="loading"
+        @account="toggleAccount"
       />
     </template>
 
@@ -460,6 +563,17 @@ async function removed(entry: MoneyEntry) {
         <USkeleton class="h-6 w-1/2" />
       </div>
     </AppSheet>
+
+    <MoneyLineForm
+      v-model:open="lineOpen"
+      :kind="lineKind"
+      lock-kind
+      @added="added"
+    />
+    <MoneyCountForm
+      v-model:open="countOpen"
+      @saved="counted"
+    />
 
     <MoneyEntryForm
       v-model:open="formOpen"

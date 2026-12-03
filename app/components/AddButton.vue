@@ -1,21 +1,38 @@
 <script setup lang="ts">
+import type { QuickAction } from '~/composables/useQuickActions'
+
 /**
  * The one "+" (docs/v1-spec.md: "one obvious + that asks what happened").
  * A filled tint circle in the navigation bar; it opens an action sheet of
  * the things that can happen — Payment in · Expense · Transfer · Session ·
- * Voucher — from useQuickActions. Hidden for people who can only look.
+ * Voucher — from useQuickActions. A choice with a second question (Payment
+ * in → what for?) opens a second sheet. Hidden for people who can only look.
  */
 const { actions } = useQuickActions()
 const open = ref(false)
+const second = ref<QuickAction | null>(null)
+const secondOpen = ref(false)
 
-const sheetActions = computed(() => actions.value.map(action => ({
-  label: action.label,
-  icon: action.icon,
-  color: action.color,
-  disabled: action.comingSoon,
-  hint: action.comingSoon ? 'Coming soon' : undefined,
-  onSelect: action.run
-})))
+function toSheet(list: QuickAction[]) {
+  return list.map(action => ({
+    label: action.label,
+    icon: action.icon,
+    color: action.color,
+    disabled: action.comingSoon,
+    hint: action.comingSoon ? 'Coming soon' : undefined,
+    onSelect: () => {
+      if (action.children) {
+        second.value = action
+        secondOpen.value = true
+      } else {
+        action.run?.()
+      }
+    }
+  }))
+}
+
+const sheetActions = computed(() => toSheet(actions.value))
+const secondActions = computed(() => toSheet(second.value?.children ?? []))
 </script>
 
 <template>
@@ -42,6 +59,11 @@ const sheetActions = computed(() => actions.value.map(action => ({
       v-model:open="open"
       title="What happened?"
       :actions="sheetActions"
+    />
+    <ActionSheet
+      v-model:open="secondOpen"
+      :title="second?.childrenTitle ?? second?.label"
+      :actions="secondActions"
     />
   </template>
 </template>

@@ -15,7 +15,6 @@ import type { Program, SessionDetail, SessionPayload, SessionStatus, StudioSessi
 const props = defineProps<{
   session: StudioSession | null
   programs: Program[]
-  leaders: string[]
   /** A course schedule rather than one session */
   series?: boolean
   /** The day a new one starts on */
@@ -44,7 +43,7 @@ const form = reactive({
   end: '20:00',
   duration: '120',
   capacity: '',
-  led_by: '',
+  team_ids: [] as string[],
   note: '',
   status: 'planned' as SessionStatus,
   count: '8',
@@ -66,13 +65,13 @@ watch(() => [open.value, props.session] as const, ([isOpen, session]) => {
       time: timeOf(session.starts_at),
       end: timeOf(session.ends_at),
       capacity: numberInput(session.capacity),
-      led_by: session.led_by ?? '',
+      team_ids: session.team.map(t => t.id),
       note: session.note ?? '',
       status: session.status
     })
     return
   }
-  const active = props.programs.filter(p => !p.archived)
+  const active = props.programs.filter(p => !p.archived && p.kind !== 'service')
   // A course schedule starts from a course, if there is one
   const first = (props.series ? active.find(p => p.kind === 'course') : null) ?? active[0]
   const day = props.day ?? todayIso()
@@ -83,7 +82,7 @@ watch(() => [open.value, props.session] as const, ([isOpen, session]) => {
     time: '18:00',
     duration: String(first?.duration_minutes ?? 120),
     capacity: '',
-    led_by: '',
+    team_ids: [],
     note: '',
     status: 'planned',
     count: '8',
@@ -116,7 +115,7 @@ function toggleWeekday(index: number) {
 }
 
 const programItems = computed(() => props.programs
-  .filter(p => !p.archived || p.id === props.session?.program_id)
+  .filter(p => (!p.archived && p.kind !== 'service') || p.id === props.session?.program_id)
   .map(p => ({ label: p.archived ? `${p.name} (archived)` : p.name, value: p.id, icon: programKindIcon(p.kind) }))
 )
 
@@ -187,7 +186,7 @@ async function save() {
   const common = {
     title: form.title.trim() || null,
     capacity: form.capacity.trim() ? Number(form.capacity) : null,
-    led_by: form.led_by.trim() || null,
+    team_ids: form.team_ids,
     note: form.note.trim() || null
   }
   try {
@@ -253,7 +252,6 @@ async function remove() {
 }
 
 const title = computed(() => props.session ? 'Edit Session' : props.series ? 'Course Schedule' : 'New Session')
-const leadersId = useId()
 
 // The session page's own "Delete Session" row asks the form to do it
 defineExpose({ remove })
@@ -368,39 +366,13 @@ defineExpose({ remove })
           aria-label="Places"
         />
       </FieldRow>
-      <FieldRow label="Led by">
-        <UInput
-          v-model="form.led_by"
-          :list="leadersId"
-          placeholder="Milica"
-          variant="none"
-          class="w-full"
-          :ui="{ base: 'px-0 text-end' }"
-        />
-        <datalist :id="leadersId">
-          <option
-            v-for="name in leaders"
-            :key="name"
-            :value="name"
-          />
-        </datalist>
-      </FieldRow>
-      <div
-        v-if="leaders.length"
-        class="flex flex-wrap gap-1.5 px-4 py-2.5"
-      >
-        <button
-          v-for="name in leaders.slice(0, 5)"
-          :key="name"
-          type="button"
-          class="rounded-full px-3 py-1 text-subhead transition-colors"
-          :class="form.led_by === name ? 'bg-primary text-white' : 'bg-elevated text-highlighted active:bg-accented'"
-          :aria-pressed="form.led_by === name"
-          @click="form.led_by = form.led_by === name ? '' : name"
-        >
-          {{ name }}
-        </button>
-      </div>
+    </ListSection>
+
+    <ListSection
+      header="Who runs it"
+      padded
+    >
+      <StudioTeamChips v-model="form.team_ids" />
     </ListSection>
 
     <!-- The course schedule: how many, which days, how often -->

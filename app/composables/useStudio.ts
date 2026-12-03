@@ -1,25 +1,102 @@
 /**
  * Studio — what Milica offers (programs), when it happens (sessions), who
- * comes (participants: profiles she keeps, never accounts) and who came to
- * what (bookings). The API is `/studio/*` (studio3tacke-backend,
- * `app/api/routes/studio.py`).
+ * comes and pays (clients: people and companies, profiles she keeps), the
+ * group bookings on a session, course blocks, events and the payments that
+ * hang off them. The API is `/studio/*` (studio3tacke-backend,
+ * `docs/api-v1.md`).
  *
  * Times arrive with Belgrade's offset ("2026-12-10T18:00:00+01:00"), so the
  * page reads the wall-clock time straight off the string (`utils/dates.ts`:
  * `timeOf`, `dayOfIso`) and never converts through the browser's zone.
  */
+import type { IconTileColor } from '~/utils/colors'
+import type { EntryKind } from '~/composables/useMoney'
 
-export type ProgramKind = 'workshop' | 'course'
+export type ProgramKind = 'workshop' | 'course' | 'event' | 'service'
+export type EventType = 'birthday' | 'team_building' | 'other'
 export type SessionStatus = 'planned' | 'done' | 'cancelled'
 export type BookingStatus = 'booked' | 'attended' | 'no_show' | 'cancelled'
+export type ClientKind = 'person' | 'company'
+export type Channel = 'instagram' | 'website' | 'recommendation' | 'walk_in' | 'other'
+export type PaymentStatus = 'unpaid' | 'partly_paid' | 'paid' | 'in_block'
+export type EnrollmentStatus = 'active' | 'finished' | 'cancelled'
+
+export interface CurrencyAmount {
+  currency: string
+  amount: number
+}
+
+// --- Money hanging off studio things ---------------------------------------------
+
+/** A payment taken with the thing it pays for; `{}` = in full, cash jar, today */
+export interface PaymentIn {
+  amount?: number
+  account_id?: string
+  date?: string
+  category_id?: string
+  note?: string | null
+  needs_invoice?: boolean
+}
+
+export interface RefundIn {
+  amount: number
+  account_id?: string
+  date?: string
+  note?: string | null
+}
+
+/** A Money line as a studio thing lists it */
+export interface EntryBrief {
+  id: string
+  date: string
+  kind: EntryKind
+  amount: number
+  currency: string
+  account_id: string
+  category_id: string | null
+  note: string | null
+}
+
+export interface PaymentState {
+  total: number | null
+  paid: number
+  refunded: number
+  vouchers: number
+  due: number | null
+  status: PaymentStatus
+}
+
+export interface VoucherBrief {
+  id: string
+  code: string
+  value: number
+  currency: string
+}
+
+/** Someone already in the book, or someone new by name */
+export interface ClientRef {
+  client_id?: string
+  name?: string
+  phone?: string | null
+  email?: string | null
+  instagram?: string | null
+  kind?: ClientKind
+  channel?: Channel | null
+}
+
+// --- Programs ---------------------------------------------------------------------
 
 export interface Program {
   id: string
   name: string
   kind: ProgramKind
-  /** Per person: a workshop's price, a course's monthly fee */
+  event_type: EventType | null
+  /** Per person (adult); a course's price per block */
   price: number | null
+  /** Null: a child pays the adult price */
+  child_price: number | null
   currency: string
+  classes_per_block: number | null
   capacity: number | null
   duration_minutes: number
   description: string | null
@@ -33,16 +110,27 @@ export interface Program {
 }
 
 export type ProgramPayload = Partial<Pick<Program,
-  'name' | 'kind' | 'price' | 'currency' | 'capacity' | 'duration_minutes' | 'description' | 'color' | 'archived' | 'sort_order'>>
+  'name' | 'kind' | 'event_type' | 'price' | 'child_price' | 'currency' | 'classes_per_block'
+  | 'capacity' | 'duration_minutes' | 'description' | 'color' | 'archived' | 'sort_order'>>
 
 export interface ProgramBrief {
   id: string
   name: string
   kind: ProgramKind
+  event_type: EventType | null
   color: string | null
   price: number | null
+  child_price: number | null
   currency: string
 }
+
+export interface TeamBrief {
+  id: string
+  name: string
+  color: string | null
+}
+
+// --- Sessions ---------------------------------------------------------------------
 
 export interface StudioSession {
   id: string
@@ -52,40 +140,93 @@ export interface StudioSession {
   title: string | null
   starts_at: string
   ends_at: string
-  /** As set on the session; null is the program's */
+  /** Where it was first planned, when it moved with people on it */
+  rescheduled_from: string | null
   capacity: number | null
   effective_capacity: number | null
   led_by: string | null
+  team: TeamBrief[]
   note: string | null
   status: SessionStatus
-  /** Places taken: every booking that is not cancelled */
+  /** Seats of the bookings that are not cancelled */
   taken: number
   attended: number
   no_show: number
+  /** Group orders, not cancelled */
+  booking_count: number
+  /** Bookings settled */
   paid: number
-  /** Attended but not paid */
+  /** Bookings that came and are not settled */
   unpaid: number
+}
+
+export interface SessionMoney {
+  currency: string
+  income: number
+  costs: number
+  result: number
+}
+
+export interface Attendee {
+  id: string
+  client_id: string
+  name: string
+  child: boolean
+  status: BookingStatus | null
+  effective_status: BookingStatus
+}
+
+export interface BookingMove {
+  id: string
+  from_session_id: string | null
+  to_session_id: string | null
+  from_starts_at: string
+  to_starts_at: string
+  moved_at: string
+  note: string | null
 }
 
 export interface Booking {
   id: string
   session_id: string
-  participant_id: string
-  participant_name: string
-  participant_visits: number
-  participant_regular: boolean
+  client_id: string
+  client_name: string
+  client_kind: ClientKind
+  client_visits: number
+  client_regular: boolean
+  payer_attends: boolean
   status: BookingStatus
-  price: number | null
+  adults: number
+  children: number
+  seats: number
+  cancelled_adults: number
+  cancelled_children: number
+  adult_price: number | null
+  child_price: number | null
+  discount_amount: number | null
+  discount_percent: number | null
+  subtotal: number | null
+  total: number | null
   currency: string
+  marked_paid: boolean
+  payment: PaymentState
+  /** Settled: by payments and vouchers, by its block, or marked paid */
   paid: boolean
-  /** The income line in Money the payment became */
   money_entry_id: string | null
+  payments: EntryBrief[]
+  vouchers: VoucherBrief[]
+  attendees: Attendee[]
+  moves: BookingMove[]
+  enrollment_id: string | null
+  is_makeup: boolean
   note: string | null
   created_at: string
 }
 
 export interface SessionDetail extends StudioSession {
   bookings: Booking[]
+  money: SessionMoney[]
+  costs: EntryBrief[]
 }
 
 export interface SessionPayload {
@@ -97,6 +238,7 @@ export interface SessionPayload {
   duration_minutes?: number
   capacity?: number | null
   led_by?: string | null
+  team_ids?: string[]
   note?: string | null
   status?: SessionStatus
 }
@@ -110,7 +252,7 @@ export interface SeriesPayload {
   every_weeks?: number
   duration_minutes?: number
   capacity?: number | null
-  led_by?: string | null
+  team_ids?: string[]
   note?: string | null
   title?: string | null
 }
@@ -125,32 +267,76 @@ export interface Overview {
   unpaid: number
 }
 
-export interface ParticipantStats {
+export interface AttendeeIn extends ClientRef {
+  child?: boolean
+  status?: BookingStatus | null
+}
+
+export interface BookingCreate extends ClientRef {
+  payer_attends?: boolean
+  adults?: number
+  children?: number
+  adult_price?: number | null
+  child_price?: number | null
+  currency?: string
+  discount_amount?: number | null
+  discount_percent?: number | null
+  total?: number | null
+  status?: BookingStatus
+  attendees?: AttendeeIn[]
+  note?: string | null
+  payment?: PaymentIn | null
+  voucher_ids?: string[]
+}
+
+export type BookingUpdate = Partial<Pick<Booking,
+  'status' | 'payer_attends' | 'adults' | 'children' | 'adult_price' | 'child_price'
+  | 'discount_amount' | 'discount_percent' | 'total' | 'currency' | 'note'>>
+
+export interface BookingResult {
+  booking: Booking
+  /** "Over capacity: 9 people for 8 places" — allowed, but said */
+  warning: string | null
+  message: string | null
+  entry: EntryBrief | null
+}
+
+// --- Clients ----------------------------------------------------------------------
+
+export interface ClientStats {
   visits: number
   bookings: number
   no_shows: number
+  cancelled: number
+  moved: number
   upcoming: number
   first_visit: string | null
   last_visit: string | null
   next_session: string | null
   programs: string[]
-  paid: { currency: string, amount: number }[]
+  paid: CurrencyAmount[]
+  vouchers_bought: number
+  vouchers_received: number
+  course_blocks: number
   regular: boolean
 }
 
-export interface Participant {
+export interface Client {
   id: string
+  kind: ClientKind
   name: string
   phone: string | null
   email: string | null
   instagram: string | null
+  tax_id: string | null
   birthday: string | null
   notes: string | null
   tags: string[]
+  channel: Channel | null
   source: string | null
   archived: boolean
   created_at: string
-  stats: ParticipantStats
+  stats: ClientStats
 }
 
 export interface Visit {
@@ -159,40 +345,197 @@ export interface Visit {
   starts_at: string
   program_id: string
   program_name: string
+  program_kind: ProgramKind
   program_color: string | null
   title: string | null
   session_status: SessionStatus
+  role: 'payer' | 'attendee'
   status: BookingStatus
-  price: number | null
+  seats: number
+  total: number | null
   currency: string
-  paid: boolean
-  money_entry_id: string | null
+  payment_status: PaymentStatus
+  moved: number
+  enrollment_id: string | null
 }
 
-export interface ParticipantDetail extends Participant {
+export interface ClientVoucher {
+  id: string
+  code: string
+  role: 'bought' | 'received'
+  value: number
+  currency: string
+  status: string
+  sold_on: string
+  other_name: string | null
+}
+
+export interface ClientDetail extends Client {
   history: Visit[]
+  payments: EntryBrief[]
+  vouchers: ClientVoucher[]
 }
 
-export type ParticipantPayload = Partial<Pick<Participant,
-  'name' | 'phone' | 'email' | 'instagram' | 'birthday' | 'notes' | 'tags' | 'source' | 'archived'>>
+export type ClientPayload = Partial<Pick<Client,
+  'kind' | 'name' | 'phone' | 'email' | 'instagram' | 'tax_id' | 'birthday' | 'notes' | 'tags'
+  | 'channel' | 'source' | 'archived'>>
 
-export interface BookingResult {
-  booking: Booking
-  /** "Over capacity: 9 people for 8 places" — allowed, but said */
+// --- Course blocks ----------------------------------------------------------------
+
+export interface EnrollmentMember {
+  client_id: string
+  name: string
+  used: number
+  attended: number
+  no_shows: number
+  booked: number
+  cancelled: number
+  left: number
+  to_schedule: number
+}
+
+export interface EnrollmentClass {
+  booking_id: string
+  session_id: string
+  starts_at: string
+  client_id: string
+  status: BookingStatus
+  is_makeup: boolean
+}
+
+export interface Enrollment {
+  id: string
+  program: ProgramBrief
+  client: { id: string, name: string, kind: ClientKind }
+  members: EnrollmentMember[]
+  classes_per_block: number
+  price: number | null
+  discount_amount: number | null
+  discount_percent: number | null
+  total: number | null
+  currency: string
+  payment: PaymentState
+  payments: EntryBrief[]
+  vouchers: VoucherBrief[]
+  classes: EnrollmentClass[]
+  starts_on: string
+  status: EnrollmentStatus
+  note: string | null
+  created_at: string
+}
+
+export interface EnrollmentResult {
+  enrollment: Enrollment
   warning: string | null
-  message: string | null
+  entry: EntryBrief | null
 }
+
+export interface EnrollmentCreate extends ClientRef {
+  program_id: string
+  members?: ClientRef[]
+  classes_per_block?: number
+  price?: number | null
+  discount_amount?: number | null
+  discount_percent?: number | null
+  total?: number | null
+  starts_on?: string
+  first_session_id?: string
+  session_ids?: string[]
+  note?: string | null
+  payment?: PaymentIn | null
+  voucher_ids?: string[]
+}
+
+export type EnrollmentUpdate = Partial<Pick<Enrollment,
+  'price' | 'discount_amount' | 'discount_percent' | 'total' | 'classes_per_block' | 'starts_on' | 'status' | 'note'>>
+
+// --- Events -----------------------------------------------------------------------
+
+export interface StudioEvent {
+  session: StudioSession
+  booking: Booking | null
+  event_type: EventType | null
+  agreed: number | null
+  payment: PaymentState | null
+  advances: EntryBrief[]
+  costs: EntryBrief[]
+  money: SessionMoney[]
+}
+
+export interface EventResult {
+  event: StudioEvent
+  warning: string | null
+  entry: EntryBrief | null
+}
+
+export interface EventCreate extends ClientRef {
+  program_id: string
+  starts_at: string
+  ends_at?: string
+  duration_minutes?: number
+  title?: string | null
+  team_ids?: string[]
+  adults?: number
+  children?: number
+  payer_attends?: boolean
+  adult_price?: number | null
+  child_price?: number | null
+  total?: number | null
+  note?: string | null
+  advance?: PaymentIn | null
+}
+
+// --- Payments ----------------------------------------------------------------------
+
+export type PaymentTarget = { booking_id: string } | { enrollment_id: string } | { voucher_id: string } | { sale_id: string }
+
+export interface PaymentResult {
+  entry: EntryBrief
+  target: 'booking' | 'enrollment' | 'voucher' | 'sale'
+  target_id: string
+  payment: PaymentState
+}
+
+// --- Labels ------------------------------------------------------------------------
 
 /** Three visits make a regular (the API's REGULAR_VISITS) */
 export const REGULAR_VISITS = 3
 
-export const PROGRAM_KINDS: { value: ProgramKind, label: string, icon: string }[] = [
-  { value: 'workshop', label: 'Workshop', icon: 'i-lucide-hand' },
-  { value: 'course', label: 'Course', icon: 'i-lucide-graduation-cap' }
+export const PROGRAM_KINDS: { value: ProgramKind, label: string, plural: string, icon: string }[] = [
+  { value: 'workshop', label: 'Workshop', plural: 'Workshops', icon: 'i-lucide-hand' },
+  { value: 'course', label: 'Course', plural: 'Courses', icon: 'i-lucide-graduation-cap' },
+  { value: 'event', label: 'Event', plural: 'Events', icon: 'i-lucide-party-popper' },
+  { value: 'service', label: 'Service', plural: 'Services', icon: 'i-lucide-flame' }
 ]
 
 export function programKindIcon(kind: ProgramKind) {
   return PROGRAM_KINDS.find(k => k.value === kind)?.icon ?? 'i-lucide-hand'
+}
+
+export function programKindLabel(kind: ProgramKind) {
+  return PROGRAM_KINDS.find(k => k.value === kind)?.label ?? kind
+}
+
+export const EVENT_TYPES: { value: EventType, label: string, icon: string }[] = [
+  { value: 'team_building', label: 'Team building', icon: 'i-lucide-briefcase' },
+  { value: 'birthday', label: 'Birthday', icon: 'i-lucide-cake' },
+  { value: 'other', label: 'Other', icon: 'i-lucide-party-popper' }
+]
+
+export function eventTypeLabel(type: EventType | null | undefined) {
+  return EVENT_TYPES.find(t => t.value === type)?.label ?? 'Event'
+}
+
+export const CHANNELS: { value: Channel, label: string, icon: string }[] = [
+  { value: 'instagram', label: 'Instagram', icon: 'i-lucide-instagram' },
+  { value: 'website', label: 'Website', icon: 'i-lucide-globe' },
+  { value: 'recommendation', label: 'Recommendation', icon: 'i-lucide-message-circle-heart' },
+  { value: 'walk_in', label: 'Walk-in', icon: 'i-lucide-door-open' },
+  { value: 'other', label: 'Other', icon: 'i-lucide-ellipsis' }
+]
+
+export function channelLabel(channel: Channel | null | undefined) {
+  return CHANNELS.find(c => c.value === channel)?.label ?? null
 }
 
 /** One icon and one colour per answer (docs/style.md) */
@@ -202,11 +545,68 @@ export const SESSION_STATUSES: Record<SessionStatus, { label: string, icon: stri
   cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'bg-money-out/12 text-money-out' }
 }
 
-export const BOOKING_STATUSES: Record<BookingStatus, { label: string, short: string, icon: string, pill: string }> = {
-  booked: { label: 'Booked', short: 'Booked', icon: 'i-lucide-circle-dashed', pill: 'bg-elevated text-muted' },
-  attended: { label: 'Attended', short: 'Came', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in' },
-  no_show: { label: 'No-show', short: 'No-show', icon: 'i-lucide-user-x', pill: 'bg-sys-orange/16 text-warning' },
-  cancelled: { label: 'Cancelled', short: 'Cancelled', icon: 'i-lucide-x', pill: 'bg-money-out/12 text-money-out' }
+export const BOOKING_STATUSES: Record<BookingStatus, { label: string, short: string, icon: string, pill: string, text: string }> = {
+  booked: { label: 'Booked', short: 'Booked', icon: 'i-lucide-circle-dashed', pill: 'bg-elevated text-muted', text: 'text-muted' },
+  attended: { label: 'Came', short: 'Came', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in', text: 'text-money-in' },
+  no_show: { label: 'No-show', short: 'No-show', icon: 'i-lucide-user-x', pill: 'bg-sys-orange/16 text-warning', text: 'text-warning' },
+  cancelled: { label: 'Cancelled', short: 'Cancelled', icon: 'i-lucide-x', pill: 'bg-money-out/12 text-money-out', text: 'text-money-out' }
+}
+
+export const ENROLLMENT_STATUSES: Record<EnrollmentStatus, { label: string, tone: 'done' | 'neutral' | 'quiet' | 'overdue' }> = {
+  active: { label: 'Active', tone: 'neutral' },
+  finished: { label: 'Finished', tone: 'quiet' },
+  cancelled: { label: 'Cancelled', tone: 'overdue' }
+}
+
+/**
+ * How a payment state reads in a pill: "Paid", "4,000 due", "Voucher",
+ * "Block". `tone` is a StatePill tone.
+ */
+export function paymentPill(payment: PaymentState | null | undefined, currency: string, marked = false): {
+  label: string
+  icon: string
+  tone: 'done' | 'attention' | 'quiet' | 'none' | 'empty'
+  title: string
+} {
+  if (!payment) {
+    return { label: '—', icon: 'i-lucide-minus', tone: 'none', title: 'No price' }
+  }
+  if (payment.status === 'in_block') {
+    return { label: 'Block', icon: 'i-lucide-layers', tone: 'quiet', title: 'Paid by its course block' }
+  }
+  if (payment.status === 'paid' || marked) {
+    const byVoucher = payment.vouchers > 0 && payment.paid <= 0
+    return {
+      label: byVoucher ? 'Voucher' : 'Paid',
+      icon: byVoucher ? 'i-lucide-gift' : 'i-lucide-check',
+      tone: 'done',
+      title: marked && payment.status !== 'paid' ? 'Settled outside the book' : `Paid ${formatMoney(payment.paid + payment.vouchers, currency)}`
+    }
+  }
+  if (payment.due === null) {
+    return { label: 'No price', icon: 'i-lucide-minus', tone: 'empty', title: 'No price set yet' }
+  }
+  return {
+    label: `${formatNumber(payment.due)} due`,
+    icon: 'i-lucide-hand-coins',
+    tone: payment.status === 'partly_paid' ? 'attention' : 'empty',
+    title: payment.status === 'partly_paid'
+      ? `${formatMoney(payment.paid, currency)} paid, ${formatMoney(payment.due, currency)} still due`
+      : `${formatMoney(payment.due, currency)} due`
+  }
+}
+
+/** "3 adults · 1 child" */
+export function seatsLabel(adults: number, children: number) {
+  return [
+    adults ? `${adults} ${adults === 1 ? 'adult' : 'adults'}` : null,
+    children ? `${children} ${children === 1 ? 'child' : 'children'}` : null
+  ].filter(Boolean).join(' · ') || 'No seats'
+}
+
+/** "JB" for Jovana Bokić — the monogram */
+export function initialsOf(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('')
 }
 
 /**
@@ -233,6 +633,10 @@ export function programColor(color: string | null | undefined) {
   return PROGRAM_COLORS[color ?? ''] ?? { dot: 'bg-sys-gray', edge: 'border-l-sys-gray', text: 'text-sys-gray' }
 }
 
+export function programTile(program: { color: string | null }): IconTileColor {
+  return tileColorOf(program.color)
+}
+
 /** "5/8" — or "5" when there is no capacity */
 export function fillLabel(session: Pick<StudioSession, 'taken' | 'effective_capacity'>) {
   return session.effective_capacity ? `${session.taken}/${session.effective_capacity}` : String(session.taken)
@@ -256,40 +660,81 @@ export function sessionName(session: { title: string | null, program: { name: st
   return session.title || session.program.name
 }
 
+/** "Milica, Tijana" — who ran it (the team, else the free-text name) */
+export function teamLabel(session: Pick<StudioSession, 'team' | 'led_by'>) {
+  return session.team?.length ? session.team.map(t => t.name).join(', ') : session.led_by
+}
+
+/** "Thu 10 Dec, 18:00" — or "To schedule" for a session with no date yet */
+export function sessionWhen(startsAt: string | null | undefined) {
+  if (!startsAt) {
+    return 'To schedule'
+  }
+  const day = dayOfIso(startsAt)
+  return `${weekdayOf(day)} ${shortDate(day)}, ${timeOf(startsAt)}`
+}
+
 export function useStudio() {
   const api = useApi()
+  const body = (value: object) => value as Record<string, unknown>
 
   return {
-    programs: () => api.get<Program[]>('/studio/programs'),
-    addProgram: (body: ProgramPayload) => api.post<Program>('/studio/programs', body),
-    updateProgram: (id: string, body: ProgramPayload) => api.patch<Program>(`/studio/programs/${id}`, body),
+    programs: (kind?: ProgramKind) => api.get<Program[]>('/studio/programs', { query: kind ? { kind } : {} }),
+    addProgram: (payload: ProgramPayload) => api.post<Program>('/studio/programs', body(payload)),
+    updateProgram: (id: string, payload: ProgramPayload) => api.patch<Program>(`/studio/programs/${id}`, body(payload)),
     removeProgram: (id: string) => api.del(`/studio/programs/${id}`),
 
     overview: (from: string, to: string) => api.get<Overview>('/studio/overview', { query: { from, to } }),
-    sessions: (query: { from?: string, to?: string, program_id?: string, status?: SessionStatus }) =>
+    sessions: (query: { from?: string, to?: string, program_id?: string, status?: SessionStatus, kind?: ProgramKind }) =>
       api.get<StudioSession[]>('/studio/sessions', { query }),
     session: (id: string) => api.get<SessionDetail>(`/studio/sessions/${id}`),
-    addSession: (body: SessionPayload) => api.post<StudioSession>('/studio/sessions', body as Record<string, unknown>),
-    addSeries: (body: SeriesPayload) => api.post<StudioSession[]>('/studio/sessions/series', body as unknown as Record<string, unknown>),
-    updateSession: (id: string, body: SessionPayload) => api.patch<SessionDetail>(`/studio/sessions/${id}`, body as Record<string, unknown>),
+    addSession: (payload: SessionPayload) => api.post<StudioSession>('/studio/sessions', body(payload)),
+    addSeries: (payload: SeriesPayload) => api.post<StudioSession[]>('/studio/sessions/series', body(payload)),
+    updateSession: (id: string, payload: SessionPayload) => api.patch<SessionDetail>(`/studio/sessions/${id}`, body(payload)),
     removeSession: (id: string) => api.del(`/studio/sessions/${id}`),
     markAllAttended: (id: string) => api.post<{ session: SessionDetail, changed: number }>(`/studio/sessions/${id}/attended`),
 
-    book: (sessionId: string, body: { participant_id?: string, name?: string, phone?: string, status?: BookingStatus }) =>
-      api.post<BookingResult>(`/studio/sessions/${sessionId}/bookings`, body),
-    updateBooking: (id: string, body: { status?: BookingStatus, price?: number | null, note?: string | null }) =>
-      api.patch<BookingResult>(`/studio/bookings/${id}`, body),
+    book: (sessionId: string, payload: BookingCreate) =>
+      api.post<BookingResult>(`/studio/sessions/${sessionId}/bookings`, body(payload)),
+    booking: (id: string) => api.get<BookingResult>(`/studio/bookings/${id}`),
+    updateBooking: (id: string, payload: BookingUpdate) => api.patch<BookingResult>(`/studio/bookings/${id}`, body(payload)),
     removeBooking: (id: string) => api.del(`/studio/bookings/${id}`),
-    pay: (id: string, body: { amount?: number, account_id?: string, date?: string, record?: boolean } = {}) =>
-      api.post<BookingResult>(`/studio/bookings/${id}/pay`, body),
+    addAttendees: (id: string, attendees: AttendeeIn[]) =>
+      api.post<BookingResult>(`/studio/bookings/${id}/attendees`, attendees as unknown as Record<string, unknown>),
+    updateAttendee: (id: string, payload: { child?: boolean, status?: BookingStatus | null }) =>
+      api.patch<BookingResult>(`/studio/attendees/${id}`, body(payload)),
+    removeAttendee: (id: string) => api.del<BookingResult>(`/studio/attendees/${id}`),
+    move: (id: string, payload: { session_id: string, note?: string | null }) =>
+      api.post<BookingResult>(`/studio/bookings/${id}/move`, body(payload)),
+    cancel: (id: string, payload: { adults?: number, children?: number, attendee_ids?: string[], refund?: RefundIn | null, note?: string | null }) =>
+      api.post<BookingResult>(`/studio/bookings/${id}/cancel`, body(payload)),
+    refundBooking: (id: string, payload: RefundIn) => api.post<BookingResult>(`/studio/bookings/${id}/refund`, body(payload)),
     unpay: (id: string) => api.del<BookingResult>(`/studio/bookings/${id}/pay`),
 
-    participants: (query: { q?: string, sort?: 'last_visit' | 'visits' | 'name', include_archived?: boolean } = {}) =>
-      api.get<Participant[]>('/studio/participants', { query }),
-    participant: (id: string) => api.get<ParticipantDetail>(`/studio/participants/${id}`),
-    addParticipant: (body: ParticipantPayload) => api.post<Participant>('/studio/participants', body),
-    updateParticipant: (id: string, body: ParticipantPayload) => api.patch<ParticipantDetail>(`/studio/participants/${id}`, body),
-    removeParticipant: (id: string) => api.del(`/studio/participants/${id}`),
+    clients: (query: { q?: string, kind?: ClientKind, sort?: 'last_visit' | 'visits' | 'name', include_archived?: boolean, limit?: number } = {}) =>
+      api.get<Client[]>('/studio/clients', { query }),
+    client: (id: string) => api.get<ClientDetail>(`/studio/clients/${id}`),
+    addClient: (payload: ClientPayload) => api.post<Client>('/studio/clients', body(payload)),
+    updateClient: (id: string, payload: ClientPayload) => api.patch<ClientDetail>(`/studio/clients/${id}`, body(payload)),
+    removeClient: (id: string) => api.del(`/studio/clients/${id}`),
+
+    enrollments: (query: { program_id?: string, client_id?: string, status?: EnrollmentStatus } = {}) =>
+      api.get<EnrollmentResult[]>('/studio/enrollments', { query }),
+    enrollment: (id: string) => api.get<EnrollmentResult>(`/studio/enrollments/${id}`),
+    addEnrollment: (payload: EnrollmentCreate) => api.post<EnrollmentResult>('/studio/enrollments', body(payload)),
+    updateEnrollment: (id: string, payload: EnrollmentUpdate) => api.patch<EnrollmentResult>(`/studio/enrollments/${id}`, body(payload)),
+    removeEnrollment: (id: string) => api.del(`/studio/enrollments/${id}`),
+    addClass: (id: string, payload: { client_id: string, session_id: string, makeup?: boolean }) =>
+      api.post<EnrollmentResult>(`/studio/enrollments/${id}/classes`, body(payload)),
+
+    events: (query: { from?: string, to?: string } = {}) => api.get<StudioEvent[]>('/studio/events', { query }),
+    event: (sessionId: string) => api.get<StudioEvent>(`/studio/events/${sessionId}`),
+    addEvent: (payload: EventCreate) => api.post<EventResult>('/studio/events', body(payload)),
+
+    pay: (target: PaymentTarget, payment: PaymentIn = {}) =>
+      api.post<PaymentResult>('/studio/payments', body({ ...payment, ...target })),
+    refund: (target: PaymentTarget, refund: RefundIn) =>
+      api.post<PaymentResult>('/studio/refunds', body({ ...refund, ...target })),
 
     leaders: () => api.get<string[]>('/studio/leaders'),
     tags: () => api.get<string[]>('/studio/tags')

@@ -28,9 +28,6 @@ onMounted(async () => {
 
 // --- Accounts -----------------------------------------------------------------------
 
-/** The icon tile per kind: cash green, bank blue, anything else orange */
-const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
-
 const accountOpen = ref(false)
 const editingAccount = ref<MoneyAccount | null>(null)
 
@@ -79,7 +76,7 @@ function categoryRemoved(category: MoneyCategory) {
 
 const GROUPS = [
   { direction: 'income' as const, title: 'Income Categories', footer: 'What money comes in for.' },
-  { direction: 'expense' as const, title: 'Expense Categories', footer: 'What money goes out on. Archived categories stay on the lines that use them.' }
+  { direction: 'expense' as const, title: 'Expense Categories', footer: 'What money goes out on, each in a group (fixed, marketing, payouts…) the month adds up. Archived categories stay on the lines that use them.' }
 ]
 
 /** A row opens its form only for someone who may change it */
@@ -151,6 +148,7 @@ function categoriesOf(direction: Direction) {
           v-for="category in categoriesOf(group.direction)"
           :key="category.id"
           :title="category.name"
+          :subtitle="group.direction === 'expense' ? groupMeta(category.group).label : undefined"
           :icon="category.icon ?? 'i-lucide-tag'"
           :icon-color="category.archived ? 'gray' : (category.color ? tileColorOf(category.color) : (group.direction === 'income' ? 'green' : 'red'))"
           :value="category.archived ? 'Archived' : undefined"

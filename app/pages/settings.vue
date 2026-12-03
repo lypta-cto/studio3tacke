@@ -210,6 +210,8 @@ async function saveAll() {
       </div>
     </ListSection>
 
+    <StudioTeamSection />
+
     <ListSection footer="The cash jar, the bank account and any other place money sits; the categories income and expenses are sorted by.">
       <ListRow
         title="Accounts and Categories"

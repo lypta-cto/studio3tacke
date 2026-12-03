@@ -2,32 +2,42 @@
 import type { MonthSummary } from '~/composables/useMoney'
 
 /**
- * The month at a glance, at the top of the page: what came in, went out and
- * what is left over, a row per currency; each account from where the month
- * opened to where it closes; and what is owed an invoice.
+ * The month at a glance: what came in (net of refunds), went out and what
+ * is left over, a row per currency; under it the refunds given back, the
+ * jar-count differences (kept apart: not real income or expense), the
+ * result before payouts to the team, and what is owed an invoice.
  */
 const props = defineProps<{
   summary: MonthSummary | null
   loading?: boolean
-  /** The account the ledger is filtered to: its row carries a checkmark */
-  active?: string | null
 }>()
-
-const emit = defineEmits<{ account: [string] }>()
 
 // A currency only carried over (euros sitting in the jar) has no row of its own
 const totals = computed(() => {
   const all = props.summary?.totals ?? []
-  const moved = all.filter(t => t.income || t.expense)
+  const moved = all.filter(t => t.income || t.expense || t.refunds || t.adjustments)
   return moved.length ? moved : all.slice(0, 1)
 })
 const toInvoice = computed(() => props.summary?.to_invoice ?? [])
 
-const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
+/** The lines under the strip, when they say something */
+const notes = computed(() => totals.value.flatMap((t) => {
+  const lines: { icon: string, text: string, tone: string }[] = []
+  if (t.refunds) {
+    lines.push({ icon: 'i-lucide-undo-2', text: `Refunds given back: ${formatMoney(t.refunds, t.currency)} (already out of In)`, tone: 'text-muted' })
+  }
+  if (t.adjustments) {
+    lines.push({ icon: 'i-lucide-hand-coins', text: `Count differences: ${formatSigned(t.adjustments, t.currency)}`, tone: 'text-muted' })
+  }
+  if (t.net_before_payouts !== undefined && t.net_before_payouts !== null && t.net_before_payouts !== t.net) {
+    lines.push({ icon: 'i-lucide-users', text: `Before payouts to the team: ${formatSigned(t.net_before_payouts, t.currency)}`, tone: 'text-muted' })
+  }
+  return lines
+}))
 </script>
 
 <template>
-  <div class="grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
+  <div>
     <!-- In / out / net, a row per currency -->
     <ListSection
       header="This Month"
@@ -82,6 +92,18 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
         </div>
       </div>
       <div
+        v-for="note in notes"
+        :key="note.text"
+        class="flex items-center gap-2 px-4 py-2.5 text-footnote"
+        :class="note.tone"
+      >
+        <UIcon
+          :name="note.icon"
+          class="size-4 shrink-0"
+        />
+        <span>{{ note.text }}</span>
+      </div>
+      <div
         v-if="toInvoice.length"
         class="flex items-center gap-2 px-4 py-2.5 text-footnote text-warning"
       >
@@ -94,32 +116,6 @@ const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
           {{ toInvoice.map(t => `${formatMoney(t.amount, t.currency)} (${t.count} ${t.count === 1 ? 'line' : 'lines'})`).join(' · ') }}
         </span>
       </div>
-    </ListSection>
-
-    <!-- Each account, where the month opened → where it closes -->
-    <ListSection
-      v-if="summary?.accounts.length"
-      header="Accounts"
-      footer="Tap an account to see only its lines."
-    >
-      <ListRow
-        v-for="row in summary.accounts"
-        :key="`${row.account_id}-${row.currency}`"
-        :title="row.name"
-        :subtitle="`From ${formatMoney(row.opening, row.currency)}`"
-        :icon="accountIcon(row.kind)"
-        :icon-color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
-        :selected="active === row.account_id"
-        numeric
-        @click="emit('account', row.account_id)"
-      >
-        <template #value>
-          <span
-            class="font-medium"
-            :class="row.closing < 0 ? 'text-money-out' : 'text-highlighted'"
-          >{{ formatMoney(row.closing, row.currency) }}</span>
-        </template>
-      </ListRow>
     </ListSection>
   </div>
 </template>

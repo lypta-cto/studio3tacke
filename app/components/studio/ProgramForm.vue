@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { Program, ProgramKind, ProgramPayload } from '~/composables/useStudio'
+import type { EventType, Program, ProgramKind, ProgramPayload } from '~/composables/useStudio'
 
 /**
- * A program: something the studio offers. Its price, capacity and length
- * are what a new session and a new booking start from. Archived rather than
+ * A program: something the studio offers — a workshop, a course (sold in
+ * blocks of classes), an event (a birthday, a team building) or a service
+ * (kiln firing, sold like a product). Its prices, capacity and length are
+ * what a new session and a new booking start from. Archived rather than
  * deleted once it has sessions.
  */
 const props = defineProps<{
@@ -28,6 +30,9 @@ const form = reactive({
   name: '',
   kind: 'workshop' as ProgramKind,
   price: '',
+  child_price: '',
+  event_type: 'birthday' as EventType,
+  classes: 4 as number | null,
   currency: 'RSD',
   capacity: '',
   duration: '120',
@@ -45,6 +50,9 @@ watch(() => [open.value, props.program] as const, ([isOpen, program]) => {
         name: program.name,
         kind: program.kind,
         price: numberInput(program.price),
+        child_price: numberInput(program.child_price),
+        event_type: program.event_type ?? 'other',
+        classes: program.classes_per_block ?? 4,
         currency: program.currency,
         capacity: numberInput(program.capacity),
         duration: String(program.duration_minutes),
@@ -52,7 +60,7 @@ watch(() => [open.value, props.program] as const, ([isOpen, program]) => {
         description: program.description ?? '',
         archived: program.archived
       }
-    : { name: '', kind: 'workshop', price: '', currency: 'RSD', capacity: '', duration: '120', color: 'orange', description: '', archived: false })
+    : { name: '', kind: 'workshop', price: '', child_price: '', event_type: 'birthday', classes: 4, currency: 'RSD', capacity: '', duration: '120', color: 'orange', description: '', archived: false })
 }, { immediate: true })
 
 const problem = computed(() => {
@@ -62,6 +70,13 @@ const problem = computed(() => {
   const price = parseAmount(form.price)
   if (form.price.trim() && (price === null || price < 0)) {
     return 'The price is a number'
+  }
+  const childPrice = parseAmount(form.child_price)
+  if (form.child_price.trim() && (childPrice === null || childPrice < 0)) {
+    return 'The child price is a number'
+  }
+  if (form.kind === 'course' && (!form.classes || form.classes < 1)) {
+    return 'How many classes in a block?'
   }
   const capacity = Number(form.capacity)
   if (form.capacity.trim() && (!Number.isInteger(capacity) || capacity < 1)) {
@@ -97,6 +112,9 @@ async function save() {
     name: form.name.trim(),
     kind: form.kind,
     price: form.price.trim() ? parseAmount(form.price) : null,
+    child_price: form.kind === 'workshop' || form.kind === 'event' ? (form.child_price.trim() ? parseAmount(form.child_price) : null) : null,
+    ...(form.kind === 'event' ? { event_type: form.event_type } : {}),
+    ...(form.kind === 'course' ? { classes_per_block: form.classes ?? 4 } : {}),
     currency: form.currency,
     capacity: form.capacity.trim() ? Number(form.capacity) : null,
     duration_minutes: Number(form.duration),
@@ -153,7 +171,7 @@ async function remove() {
     <SegmentedControl
       v-model="form.kind"
       label="Kind"
-      :items="PROGRAM_KINDS.map(option => ({ label: option.label, value: option.value, icon: option.icon }))"
+      :items="PROGRAM_KINDS.map(option => ({ label: option.label, value: option.value }))"
     />
 
     <ListSection footer="What a new session and a new booking start from.">
@@ -167,7 +185,20 @@ async function remove() {
           autofocus
         />
       </FieldRow>
-      <FieldRow :label="form.kind === 'course' ? 'Price a month' : 'Price'">
+      <FieldRow
+        v-if="form.kind === 'event'"
+        label="Type"
+      >
+        <USelect
+          v-model="form.event_type"
+          :items="EVENT_TYPES.map(t => ({ label: t.label, value: t.value }))"
+          variant="none"
+          class="w-full min-w-0"
+          :ui="{ base: 'justify-end text-end', value: 'text-end' }"
+          aria-label="Event type"
+        />
+      </FieldRow>
+      <FieldRow :label="form.kind === 'course' ? 'Price a block' : form.kind === 'workshop' || form.kind === 'event' ? 'Price a person' : 'Price'">
         <UInput
           v-model="form.price"
           variant="none"
@@ -183,6 +214,34 @@ async function remove() {
           aria-label="Currency"
           class="shrink-0"
           :ui="{ base: 'pe-6 ps-1.5 text-muted', trailingIcon: 'text-dimmed' }"
+        />
+      </FieldRow>
+      <FieldRow
+        v-if="form.kind === 'workshop' || form.kind === 'event'"
+        label="A child"
+        :hint="form.child_price.trim() ? undefined : 'Same as adult'"
+      >
+        <UInput
+          v-model="form.child_price"
+          variant="none"
+          inputmode="decimal"
+          placeholder="—"
+          class="min-w-0 flex-1"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
+        />
+        <span class="ps-1.5 text-body text-muted">{{ form.currency }}</span>
+      </FieldRow>
+      <FieldRow
+        v-if="form.kind === 'course'"
+        label="Classes a block"
+      >
+        <UInputNumber
+          v-model="form.classes"
+          :min="1"
+          :max="52"
+          class="w-32"
+          :ui="{ base: 'text-center tabular-nums' }"
+          aria-label="Classes a block"
         />
       </FieldRow>
     </ListSection>

@@ -64,8 +64,6 @@ function invoiceMark(entry: MoneyEntry) {
   return null
 }
 
-const KIND_TILE = { income: 'green', expense: 'red', transfer: 'gray' } as const
-
 function title(entry: MoneyEntry) {
   return entry.counterparty ?? entry.note ?? (entry.kind === 'transfer' ? 'Transfer' : categoryOf(entry.category_id)?.name ?? '—')
 }

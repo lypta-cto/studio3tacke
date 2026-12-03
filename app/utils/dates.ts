@@ -75,13 +75,13 @@ export function weekdayOf(value: string): string {
 // the browser's zone.
 
 /** "2026-12-10T18:00:00+01:00" → "18:00" */
-export function timeOf(value: string): string {
-  return value.slice(11, 16)
+export function timeOf(value: string | null | undefined): string {
+  return value ? value.slice(11, 16) : ''
 }
 
 /** "2026-12-10T18:00:00+01:00" → "2026-12-10" */
-export function dayOfIso(value: string): string {
-  return value.slice(0, 10)
+export function dayOfIso(value: string | null | undefined): string {
+  return value ? value.slice(0, 10) : ''
 }
 
 /** A Belgrade day and time as the API reads them (no offset: Belgrade's) */

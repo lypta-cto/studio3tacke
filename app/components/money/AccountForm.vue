@@ -59,9 +59,6 @@ const problem = computed(() => {
 
 const saving = ref(false)
 
-/** The icon tile per kind: cash green, bank blue, anything else orange */
-const ACCOUNT_TILE = { cash: 'green', bank: 'blue', other: 'orange' } as const
-
 async function save() {
   if (problem.value) {
     return

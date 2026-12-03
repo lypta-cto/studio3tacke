@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Overview, Program, StudioSession } from '~/composables/useStudio'
+import type { BookingResult, Overview, StudioSession } from '~/composables/useStudio'
 
 /**
  * Sessions — the studio's week as an agenda: every day Monday to Sunday,
@@ -34,8 +34,7 @@ function setWeek(value: string) {
 // --- Data ----------------------------------------------------------------------
 
 const overview = ref<Overview | null>(null)
-const programs = ref<Program[]>([])
-const leaders = ref<string[]>([])
+const { programs, ensure, refresh: refreshLookups } = useLookups()
 const loading = ref(true)
 
 async function loadWeek() {
@@ -49,17 +48,7 @@ async function loadWeek() {
   }
 }
 
-async function loadHelpers() {
-  try {
-    const [p, l] = await Promise.all([api.programs(), api.leaders()])
-    programs.value = p
-    leaders.value = l
-  } catch {
-    // The forms say what is missing
-  }
-}
-
-onMounted(() => Promise.all([loadWeek(), loadHelpers()]))
+onMounted(() => Promise.all([loadWeek(), ensure('programs', 'team', 'accounts')]))
 watch(week, loadWeek)
 
 const byDay = computed(() => {
@@ -75,10 +64,10 @@ const byDay = computed(() => {
 
 function paidPill(session: StudioSession) {
   if (session.unpaid) {
-    return { icon: 'i-lucide-hand-coins', label: `${session.unpaid} to pay`, tone: 'attention' as const, title: `${session.unpaid} came and have not paid` }
+    return { icon: 'i-lucide-hand-coins', label: `${session.unpaid} to pay`, tone: 'attention' as const, title: `${session.unpaid} ${session.unpaid === 1 ? 'booking' : 'bookings'} came and have not paid` }
   }
   if (session.paid) {
-    return { icon: 'i-lucide-check', label: String(session.paid), tone: 'done' as const, title: `${session.paid} paid` }
+    return { icon: 'i-lucide-check', label: `${session.paid}/${session.booking_count}`, tone: 'done' as const, title: `${session.paid} of ${session.booking_count} bookings paid` }
   }
   return { icon: null, label: null, tone: 'none' as const, title: 'Nobody has paid yet' }
 }
@@ -121,11 +110,32 @@ async function created(sessions: StudioSession[]) {
   } else {
     await loadWeek()
   }
-  await loadHelpers()
+  await refreshLookups('programs')
 }
 
-// The one "+" → Session lands here as ?add=session
-useQuickActions().consumeAdd(['session'], () => newSession(false))
+// --- A booking from the "+" (Payment in → Workshop booking) -------------------------
+
+const bookingOpen = ref(false)
+
+async function booked(result: BookingResult) {
+  toast.add({
+    title: `${result.booking.client_name} booked`,
+    description: result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} paid — in Money.` : seatsLabel(result.booking.adults, result.booking.children),
+    color: 'success',
+    icon: 'i-lucide-user-plus',
+    actions: [{ label: 'Open', to: `/studio/bookings/${result.booking.id}`, color: 'neutral', variant: 'outline' }]
+  })
+  await loadWeek()
+}
+
+// The one "+" → Session lands here as ?add=session; Payment in → Workshop booking as ?add=booking
+useQuickActions().consumeAdd(['session', 'series', 'booking'] as const, (what) => {
+  if (what === 'booking') {
+    bookingOpen.value = true
+  } else {
+    newSession(what === 'series')
+  }
+})
 
 const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p.archived))
 </script>
@@ -292,7 +302,7 @@ const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p
             :class="session.status === 'cancelled' ? 'text-muted line-through decoration-dimmed' : 'text-highlighted'"
           >{{ sessionName(session) }}</span>
           <span class="mt-0.5 block truncate text-subhead text-muted">
-            {{ [session.title ? session.program.name : PROGRAM_KINDS.find(k => k.value === session.program.kind)?.label, session.led_by].filter(Boolean).join(' · ') }}
+            {{ [session.title ? session.program.name : programKindLabel(session.program.kind), teamLabel(session), session.rescheduled_from ? 'moved' : null].filter(Boolean).join(' · ') }}
           </span>
 
           <template #trailing>
@@ -332,8 +342,12 @@ const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p
       :series="series"
       :day="newDay"
       :programs="programs"
-      :leaders="leaders"
       @created="created"
+    />
+    <StudioBookingForm
+      v-model:open="bookingOpen"
+      pay-now
+      @saved="booked"
     />
   </AppPage>
 </template>

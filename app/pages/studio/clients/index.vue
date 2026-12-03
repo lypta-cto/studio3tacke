@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { Participant } from '~/composables/useStudio'
+import type { Client } from '~/composables/useStudio'
 
 /**
- * Participants — everyone who comes to the studio, as a ledger: how many
- * times they came, when they came last, whether they are a regular (three
- * visits or more), the next session they are booked on. Profiles she keeps;
- * nobody here has an account.
+ * People — everyone who comes to the studio or pays it (persons and
+ * companies), as a ledger: how they found the studio, how many times they
+ * came, when they came last, whether they are a regular (three visits or
+ * more), the next session they are booked on. Profiles she keeps; nobody
+ * here has an account.
  *
  * Search and sort live in the URL (`?q=&sort=visits`).
  */
@@ -27,6 +28,7 @@ const sort = computed<Sort>(() => SORTS.some(s => s.value === route.query.sort) 
 const showArchived = computed(() => route.query.archived === '1')
 const search = ref(String(route.query.q ?? ''))
 const onlyRegulars = computed(() => route.query.regulars === '1')
+const onlyCompanies = computed(() => route.query.who === 'companies')
 
 function go(query: Record<string, string | undefined>) {
   const next = Object.fromEntries(
@@ -37,16 +39,16 @@ function go(query: Record<string, string | undefined>) {
 
 watch(search, value => go({ q: value.trim() || undefined }))
 
-const people = ref<Participant[]>([])
+const people = ref<Client[]>([])
 const tags = ref<string[]>([])
 const loading = ref(true)
 
 async function load() {
   loading.value = true
   try {
-    people.value = await api.participants({ sort: sort.value, include_archived: showArchived.value })
+    people.value = await api.clients({ sort: sort.value, include_archived: showArchived.value })
   } catch (error) {
-    toast.add({ title: apiErrorMessage(error, 'Could not load participants'), color: 'error', icon: 'i-lucide-circle-alert' })
+    toast.add({ title: apiErrorMessage(error, 'Could not load people'), color: 'error', icon: 'i-lucide-circle-alert' })
   } finally {
     loading.value = false
   }
@@ -67,6 +69,7 @@ const visible = computed(() => {
   const needle = search.value.trim().toLowerCase()
   return people.value.filter(p =>
     (!onlyRegulars.value || p.stats.regular)
+    && (!onlyCompanies.value || p.kind === 'company')
     && (!needle
       || p.name.toLowerCase().includes(needle)
       || (p.phone ?? '').replace(/\s/g, '').includes(needle.replace(/\s/g, ''))
@@ -79,10 +82,11 @@ const visible = computed(() => {
 const regulars = computed(() => people.value.filter(p => p.stats.regular).length)
 
 /** All / Regulars — the filter under the search field */
-const filter = computed<'all' | 'regulars'>({
-  get: () => (onlyRegulars.value ? 'regulars' : 'all'),
-  set: value => go({ regulars: value === 'regulars' ? '1' : undefined })
+const filter = computed<'all' | 'regulars' | 'companies'>({
+  get: () => (onlyRegulars.value ? 'regulars' : onlyCompanies.value ? 'companies' : 'all'),
+  set: value => go({ regulars: value === 'regulars' ? '1' : undefined, who: value === 'companies' ? 'companies' : undefined })
 })
+const companies = computed(() => people.value.filter(p => p.kind === 'company').length)
 
 /** Sort and archived, in the nav bar's menu (as iOS Mail / Files do) */
 const viewMenu = computed(() => [
@@ -101,28 +105,24 @@ const viewMenu = computed(() => [
   }]
 ])
 
-/** "JB" for Jovana Bokić — the monogram */
-function initialsOf(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('')
-}
-
-/** "5 visits · last 3 Dec · next Sat 6 Dec" */
-function factsOf(p: Participant) {
+/** "Instagram · 5 visits · last 3 Dec · next Sat 6 Dec" */
+function factsOf(p: Client) {
   const visits = p.stats.visits ? `${p.stats.visits} ${p.stats.visits === 1 ? 'visit' : 'visits'}` : null
   const last = lastVisit(p)
   return [
+    channelLabel(p.channel),
     visits,
     last ? `last ${last}` : 'not yet came',
     p.stats.next_session ? `next ${shortDate(dayOfIso(p.stats.next_session))}` : null
   ].filter(Boolean).join(' · ')
 }
 
-function lastVisit(p: Participant) {
+function lastVisit(p: Client) {
   const last = p.stats.last_visit
   return last ? shortDate(dayOfIso(last)) : null
 }
 
-function lastVisitTitle(p: Participant) {
+function lastVisitTitle(p: Client) {
   const last = p.stats.last_visit
   if (!last) {
     return 'Has not come yet'
@@ -133,8 +133,8 @@ function lastVisitTitle(p: Participant) {
 
 const formOpen = ref(false)
 
-async function saved(participant: Participant) {
-  await navigateTo(`/studio/participants/${participant.id}`)
+async function saved(client: Client) {
+  await navigateTo(`/studio/clients/${client.id}`)
 }
 
 const emptyLine = computed(() => {
@@ -180,14 +180,14 @@ const emptyLine = computed(() => {
         <SegmentedControl
           v-model="filter"
           label="Who"
-          :items="[{ label: 'All', value: 'all' }, { label: regulars ? `Regulars (${regulars})` : 'Regulars', value: 'regulars' }]"
+          :items="[{ label: 'All', value: 'all' }, { label: regulars ? `Regulars (${regulars})` : 'Regulars', value: 'regulars' }, { label: companies ? `Companies (${companies})` : 'Companies', value: 'companies' }]"
         />
       </div>
     </template>
 
     <ListSection v-if="can('member')">
       <ListRow
-        title="Add Participant"
+        title="Add Person or Company"
         icon="i-lucide-user-plus"
         tint
         @click="formOpen = true"
@@ -220,14 +220,18 @@ const emptyLine = computed(() => {
         <ListRow
           v-for="person in visible"
           :key="person.id"
-          :to="`/studio/participants/${person.id}`"
+          :to="`/studio/clients/${person.id}`"
         >
           <template #leading>
             <span
-              class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white lg:size-8"
-              :class="person.archived ? 'opacity-50' : ''"
+              class="flex size-9 shrink-0 items-center justify-center bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white lg:size-8"
+              :class="[person.archived ? 'opacity-50' : '', person.kind === 'company' ? 'rounded-[9px]' : 'rounded-full']"
               aria-hidden="true"
-            >{{ initialsOf(person.name) }}</span>
+            ><UIcon
+              v-if="person.kind === 'company'"
+              name="i-lucide-building-2"
+              class="size-4.5"
+            /><template v-else>{{ initialsOf(person.name) }}</template></span>
           </template>
 
           <span
@@ -261,9 +265,9 @@ const emptyLine = computed(() => {
       </template>
     </ListSection>
 
-    <StudioParticipantForm
+    <StudioClientForm
       v-model:open="formOpen"
-      :participant="null"
+      :client="null"
       :tags="tags"
       @saved="saved"
     />

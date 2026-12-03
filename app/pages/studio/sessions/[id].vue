@@ -1,25 +1,24 @@
 <script setup lang="ts">
-import type { Booking, BookingResult, BookingStatus, Participant, Program, SessionDetail } from '~/composables/useStudio'
+import type { Booking, BookingResult, BookingStatus, PaymentResult, SessionDetail } from '~/composables/useStudio'
 
 /**
- * One session and its roster — the screen she has open in the studio,
- * often on her phone: who is coming, tick who came (or everyone at once),
- * tap "paid" as the money comes in (that writes the line in Money's cash
- * jar), and add someone by typing their name — picked from the people
- * already in the book, or added as someone new.
+ * One session — the screen she has open in the studio, often on her phone:
+ * the group bookings (who pays, how many adults and children, the total,
+ * paid or what is due), who came (a tap per group; per person on the
+ * booking), Pay as the money comes in (cash or bank), who ran it (the team,
+ * as chips), and what the session earned. A booking opens its own screen
+ * for moving, cancelling seats with a refund, names and vouchers.
  */
 const route = useRoute()
 const api = useStudio()
 const { can } = useAuth()
 const { confirm } = useConfirm()
 const toast = useToast()
+const { programs, ensure, categories, team } = useLookups()
 
 const id = computed(() => String(route.params.id))
 
 const session = ref<SessionDetail | null>(null)
-const participants = ref<Participant[]>([])
-const programs = ref<Program[]>([])
-const leaders = ref<string[]>([])
 const loading = ref(true)
 const missing = ref(false)
 
@@ -37,51 +36,47 @@ async function load() {
   }
 }
 
-async function loadPeople() {
-  try {
-    participants.value = await api.participants()
-  } catch {
-    // Adding someone new by name still works
-  }
-}
+onMounted(() => {
+  load()
+  ensure('programs', 'team', 'categories', 'accounts')
+})
+watch(id, () => {
+  loading.value = true
+  load()
+})
 
-async function loadHelpers() {
-  try {
-    const [p, l] = await Promise.all([api.programs(), api.leaders()])
-    programs.value = p
-    leaders.value = l
-  } catch {
-    // Only the edit form needs them
-  }
-}
-
-onMounted(() => Promise.all([load(), loadPeople(), loadHelpers()]))
-
-const day = computed(() => session.value ? dayOfIso(session.value.starts_at) : '')
+const day = computed(() => dayOfIso(session.value?.starts_at))
 const title = computed(() => session.value ? sessionName(session.value) : 'Session')
 const subtitle = computed(() => {
   const s = session.value
   if (!s) {
     return undefined
   }
-  return [
-    `${weekdayLong(day.value)} ${longDate(day.value)}`,
-    `${timeOf(s.starts_at)}–${timeOf(s.ends_at)}`,
-    s.title ? s.program.name : null,
-    s.led_by ? `led by ${s.led_by}` : null
-  ].filter(Boolean).join(' · ')
+  if (!s.starts_at) {
+    return 'To schedule'
+  }
+  return `${weekdayLong(day.value)} ${longDate(day.value)} · ${timeOf(s.starts_at)}–${timeOf(s.ends_at)}`
 })
+
+const kind = computed(() => session.value?.program.kind ?? 'workshop')
+const isEvent = computed(() => kind.value === 'event')
+const isCourse = computed(() => kind.value === 'course')
 
 const roster = computed(() => [...(session.value?.bookings ?? [])].sort((a, b) =>
   Number(a.status === 'cancelled') - Number(b.status === 'cancelled')
-  || a.participant_name.localeCompare(b.participant_name)
+  || (a.client_name ?? '').localeCompare(b.client_name ?? '')
 ))
 
 const stillBooked = computed(() => roster.value.filter(b => b.status === 'booked').length)
 const cancelled = computed(() => session.value?.status === 'cancelled')
 const writable = computed(() => can('member'))
 
-/** Re-read the counts after a change; the roster row is already updated */
+function replace(booking: Booking) {
+  if (session.value) {
+    session.value.bookings = session.value.bookings.map(b => (b.id === booking.id ? booking : b))
+  }
+}
+
 async function refresh() {
   try {
     session.value = await api.session(id.value)
@@ -90,45 +85,14 @@ async function refresh() {
   }
 }
 
-function replace(booking: Booking) {
-  if (session.value) {
-    session.value.bookings = session.value.bookings.map(b => (b.id === booking.id ? booking : b))
-  }
-}
-
-function warn(result: BookingResult) {
-  if (result.warning) {
-    toast.add({ title: result.warning, color: 'warning', icon: 'i-lucide-users' })
-  }
-}
-
-// --- Adding someone ----------------------------------------------------------------
-
-const adding = ref(false)
-
-async function add(who: { participant_id?: string, name?: string }) {
-  adding.value = true
-  try {
-    const result = await api.book(id.value, who)
-    warn(result)
-    if (who.name) {
-      toast.add({ title: `${result.booking.participant_name} added`, description: 'A new profile — fill in a phone number from Participants.', color: 'success', icon: 'i-lucide-user-plus' })
-      await loadPeople()
-    }
-    await refresh()
-  } catch (error) {
-    toast.add({ title: apiErrorMessage(error, 'Could not add them'), color: 'error', icon: 'i-lucide-circle-alert' })
-  } finally {
-    adding.value = false
-  }
-}
-
 // --- Who came ------------------------------------------------------------------------
-
-const STATUS_ORDER: BookingStatus[] = ['booked', 'attended', 'no_show', 'cancelled']
 
 async function setStatus(booking: Booking, status: BookingStatus) {
   if (booking.status === status || !writable.value) {
+    return
+  }
+  if (status === 'cancelled') {
+    cancelOf(booking)
     return
   }
   const before = booking.status
@@ -136,7 +100,6 @@ async function setStatus(booking: Booking, status: BookingStatus) {
   try {
     const result = await api.updateBooking(booking.id, { status })
     replace(result.booking)
-    warn(result)
     await refresh()
   } catch (error) {
     replace({ ...booking, status: before })
@@ -164,77 +127,64 @@ async function everyoneCame() {
   }
 }
 
-// --- Paid → Money ------------------------------------------------------------------------
-
-const paying = ref<string | null>(null)
-
-async function togglePaid(booking: Booking) {
-  if (!writable.value || paying.value) {
-    return
-  }
-  if (booking.paid) {
-    const ok = await confirm({
-      title: `Unmark ${booking.participant_name}’s payment?`,
-      description: booking.money_entry_id
-        ? `Its line in Money (${formatMoney(booking.price ?? 0, booking.currency)}) is deleted with it.`
-        : 'There is no line in Money for it.',
-      confirmLabel: 'Unmark paid',
-      color: 'warning',
-      icon: 'i-lucide-banknote'
-    })
-    if (!ok) {
-      return
-    }
-  }
-  paying.value = booking.id
-  try {
-    const result = booking.paid ? await api.unpay(booking.id) : await api.pay(booking.id)
-    replace(result.booking)
-    toast.add(booking.paid
-      ? { title: 'Unmarked', description: result.message ?? undefined, color: 'neutral', icon: 'i-lucide-undo-2' }
-      : {
-          title: `${result.booking.participant_name} paid`,
-          description: `${formatMoney(result.booking.price ?? 0, result.booking.currency)} — added to Money`,
-          color: 'success',
-          icon: 'i-lucide-banknote',
-          actions: [{ label: 'Money', to: `/money?month=${day.value.slice(0, 7)}`, color: 'neutral', variant: 'outline' }]
-        })
-    await refresh()
-  } catch (error) {
-    const message = apiErrorMessage(error, 'Could not record the payment')
-    toast.add({ title: message, color: 'error', icon: 'i-lucide-circle-alert' })
-    // No price yet: open the booking so it can be set
-    if (message.includes('price')) {
-      openBooking(booking)
-    }
-  } finally {
-    paying.value = null
-  }
-}
-
-// --- Forms ------------------------------------------------------------------------------
+// --- Booking, paying, cancelling ----------------------------------------------------
 
 const bookingOpen = ref(false)
-const editingBooking = ref<Booking | null>(null)
 
-function openBooking(booking: Booking) {
-  if (!writable.value) {
+async function booked(result: BookingResult) {
+  toast.add({
+    title: `${result.booking.client_name} booked`,
+    description: result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} paid — in Money.` : seatsLabel(result.booking.adults, result.booking.children),
+    color: 'success',
+    icon: 'i-lucide-user-plus'
+  })
+  await refresh()
+}
+
+const payOpen = ref(false)
+const paying = ref<Booking | null>(null)
+
+function payOf(booking: Booking) {
+  if (booking.enrollment_id) {
+    navigateTo(`/studio/courses/${booking.enrollment_id}`)
     return
   }
-  editingBooking.value = booking
-  bookingOpen.value = true
+  paying.value = booking
+  payOpen.value = true
 }
 
-async function bookingSaved(result: BookingResult) {
-  replace(result.booking)
-  warn(result)
+async function paid(_result: PaymentResult) {
   await refresh()
 }
 
-async function bookingRemoved(booking: Booking) {
-  toast.add({ title: `${booking.participant_name} taken off`, color: 'neutral', icon: 'i-lucide-user-minus' })
-  await refresh()
+const cancelOpen = ref(false)
+const cancelling = ref<Booking | null>(null)
+
+function cancelOf(booking: Booking) {
+  cancelling.value = booking
+  cancelOpen.value = true
 }
+
+// --- Who ran it ---------------------------------------------------------------------
+
+const teamIds = computed({
+  get: () => session.value?.team.map(t => t.id) ?? [],
+  set: async (ids: string[]) => {
+    if (!session.value) {
+      return
+    }
+    const before = session.value.team
+    session.value.team = team.value.filter(t => ids.includes(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color }))
+    try {
+      session.value = await api.updateSession(id.value, { team_ids: ids })
+    } catch (error) {
+      session.value.team = before
+      toast.add({ title: apiErrorMessage(error, 'Could not change who ran it'), color: 'error', icon: 'i-lucide-circle-alert' })
+    }
+  }
+})
+
+// --- The session itself --------------------------------------------------------------
 
 const sessionOpen = ref(false)
 
@@ -245,16 +195,16 @@ function sessionSaved(detail: SessionDetail) {
 
 async function sessionRemoved() {
   toast.add({ title: 'Session deleted', color: 'neutral', icon: 'i-lucide-trash-2' })
-  await navigateTo(`/studio?week=${weekStart(day.value)}`)
+  await navigateTo(day.value ? `/studio?week=${weekStart(day.value)}` : '/studio')
 }
 
 async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   if (status === 'cancelled') {
     const ok = await confirm({
       title: 'Cancel this session?',
-      description: 'It stays on the agenda, crossed out; the people booked stay on it.',
-      confirmLabel: 'Cancel session',
-      cancelLabel: 'Keep it',
+      description: 'It stays on the agenda, crossed out; the bookings stay on it — move them or cancel them with a refund.',
+      confirmLabel: 'Cancel Session',
+      cancelLabel: 'Keep It',
       color: 'warning',
       icon: 'i-lucide-ban'
     })
@@ -269,7 +219,6 @@ async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   }
 }
 
-// The status, changed from the action sheet under the header row
 const statusOpen = ref(false)
 
 const statusActions = computed(() => {
@@ -284,24 +233,24 @@ const statusActions = computed(() => {
   ]
 })
 
-// Delete lives in the session form (its confirm and its API call); the row
-// at the bottom of the page asks the form to do it
 const sessionForm = useTemplateRef<{ remove: () => Promise<void> }>('sessionForm')
 
-function priceText(booking: Booking) {
-  return booking.price === null ? null : formatMoney(booking.price, booking.currency)
-}
+const lengthMinutes = computed(() => {
+  const s = session.value
+  if (!s?.starts_at || !s.ends_at) {
+    return null
+  }
+  return Math.round((new Date(s.ends_at).getTime() - new Date(s.starts_at).getTime()) / 60000)
+})
 
-/** "JB" for Jovana Bokić — the roster's monogram */
-function initialsOf(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]!.toUpperCase()).join('')
-}
+const categoryName = (id: string | null) => categories.value.find(c => c.id === id)?.name ?? 'Expense'
 
-const STATUS_TEXT: Record<BookingStatus, string> = {
-  booked: 'text-muted',
-  attended: 'text-money-in',
-  no_show: 'text-warning',
-  cancelled: 'text-money-out'
+function bookingLine(booking: Booking) {
+  return [
+    booking.enrollment_id ? (booking.is_makeup ? 'Make-up class' : 'Course block') : seatsLabel(booking.adults, booking.children),
+    !booking.enrollment_id && booking.total !== null ? formatMoney(booking.total, booking.currency) : null,
+    booking.moves.length ? `moved from ${shortDate(dayOfIso(booking.moves.at(-1)!.from_starts_at))}` : null
+  ].filter(Boolean).join(' · ')
 }
 </script>
 
@@ -340,14 +289,14 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
         color="error"
         variant="subtle"
         title="This session is cancelled"
-        description="Nobody new can be added; the people booked stay on it."
+        description="Move its bookings to another session, or cancel them with a refund."
       />
 
       <!-- The program, the status (tap to change it) and the numbers -->
       <ListSection divided>
         <ListRow
           :title="session.program.name"
-          :subtitle="[PROGRAM_KINDS.find(k => k.value === session!.program.kind)?.label, durationLabel(Math.round((new Date(session.ends_at).getTime() - new Date(session.starts_at).getTime()) / 60000))].filter(Boolean).join(' · ')"
+          :subtitle="[programKindLabel(session.program.kind), lengthMinutes ? durationLabel(lengthMinutes) : null].filter(Boolean).join(' · ')"
           :chevron="writable"
           v-on="writable ? { click: () => { statusOpen = true } } : {}"
         >
@@ -380,10 +329,7 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
               {{ fillLabel(session) }}
             </p>
           </div>
-          <div
-            class="min-w-0"
-            :title="session.no_show ? `${session.no_show} no-show` : undefined"
-          >
+          <div class="min-w-0">
             <p class="text-footnote text-muted">
               Came
             </p>
@@ -402,7 +348,7 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
               Paid
             </p>
             <p class="truncate text-headline tabular-nums text-highlighted">
-              {{ session.paid }}
+              {{ session.paid }}/{{ session.booking_count }}
             </p>
           </div>
           <div
@@ -421,6 +367,19 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
           </div>
         </div>
 
+        <ListRow
+          v-if="session.rescheduled_from"
+          title="Moved"
+          icon="i-lucide-calendar-sync"
+          :value="`from ${sessionWhen(session.rescheduled_from)}`"
+        />
+        <ListRow
+          v-if="isEvent"
+          title="Event — agreed, advances, costs"
+          icon="i-lucide-party-popper"
+          icon-color="pink"
+          :to="`/studio/events/${session.id}`"
+        />
         <p
           v-if="session.note"
           class="flex items-start gap-2 px-4 py-3 text-subhead text-muted"
@@ -433,10 +392,10 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
         </p>
       </ListSection>
 
-      <!-- The roster -->
-      <ListSection :footer="writable && !cancelled ? 'Tap Pay as the money comes in — it adds the line to Money’s cash jar.' : undefined">
+      <!-- The bookings: a row per group order -->
+      <ListSection :footer="writable && !cancelled && roster.length ? 'Tap a booking to move it, cancel seats with a refund, add names or redeem a voucher.' : undefined">
         <template #header>
-          People · {{ fillLabel(session) }}
+          {{ isCourse ? 'Classes' : 'Bookings' }} · {{ session.booking_count }}
         </template>
         <template
           v-if="writable && stillBooked && !cancelled"
@@ -450,7 +409,6 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
             size="sm"
             class="px-0 font-normal"
             :loading="markingAll"
-            :title="`Mark the ${stillBooked} still booked as came, and the session done`"
             @click="everyoneCame"
           />
         </template>
@@ -461,106 +419,71 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
           class="group/row flex items-start gap-3 ps-4"
           :class="booking.status === 'cancelled' ? 'opacity-60' : ''"
         >
-          <!-- Monogram, as in Contacts -->
-          <span
+          <NuxtLink
+            :to="`/studio/bookings/${booking.id}`"
             class="mt-2.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white lg:size-8"
-            aria-hidden="true"
-          >{{ initialsOf(booking.participant_name) }}</span>
+            :aria-label="`Open ${booking.client_name}’s booking`"
+          >{{ initialsOf(booking.client_name) }}</NuxtLink>
 
           <div class="flex min-w-0 flex-1 flex-col gap-2 py-2.5 pe-4 shadow-[inset_0_-0.5px_0_var(--ui-border)] group-last/row:shadow-none sm:flex-row sm:items-center sm:gap-3">
-            <div class="min-w-0 flex-1">
-              <div class="flex min-w-0 items-center gap-1.5">
-                <NuxtLink
-                  :to="`/studio/participants/${booking.participant_id}`"
-                  class="truncate text-body text-highlighted outline-none focus-visible:underline"
-                  :class="booking.status === 'cancelled' ? 'line-through decoration-dimmed' : ''"
-                >{{ booking.participant_name }}</NuxtLink>
+            <NuxtLink
+              :to="`/studio/bookings/${booking.id}`"
+              class="s3t-pressable -my-1 min-w-0 flex-1 rounded-lg py-1 outline-none focus-visible:bg-elevated"
+            >
+              <span class="flex min-w-0 items-center gap-1.5">
                 <span
-                  v-if="booking.participant_regular"
+                  class="truncate text-body text-highlighted"
+                  :class="booking.status === 'cancelled' ? 'line-through decoration-dimmed' : ''"
+                >{{ booking.client_name }}</span>
+                <UIcon
+                  v-if="booking.client_kind === 'company'"
+                  name="i-lucide-building-2"
+                  class="size-3.5 shrink-0 text-muted"
+                />
+                <span
+                  v-if="booking.client_regular"
                   class="shrink-0 rounded-full bg-primary/12 px-1.5 text-caption-2 font-semibold text-primary"
-                  :title="`${booking.participant_visits} visits`"
                 >Regular</span>
                 <span
-                  v-else-if="booking.participant_visits === 0 && booking.status !== 'attended'"
+                  v-else-if="booking.client_visits === 0 && booking.status !== 'attended'"
                   class="shrink-0 rounded-full bg-sys-blue/12 px-1.5 text-caption-2 font-semibold text-sys-blue"
-                  title="Has not come before"
                 >New</span>
-              </div>
-              <p
-                v-if="priceText(booking) || booking.note"
-                class="truncate text-subhead text-muted"
-              >
-                <span
-                  v-if="priceText(booking)"
-                  class="tabular-nums"
-                >{{ priceText(booking) }}</span><template v-if="priceText(booking) && booking.note">
-                  ·
-                </template>{{ booking.note }}
-              </p>
-            </div>
+                <UIcon
+                  v-if="booking.vouchers.length"
+                  name="i-lucide-gift"
+                  class="size-3.5 shrink-0 text-sys-purple"
+                  :title="booking.vouchers.map(v => v.code).join(', ')"
+                />
+              </span>
+              <span class="block truncate text-subhead tabular-nums text-muted">{{ bookingLine(booking) }}</span>
+            </NuxtLink>
 
             <div class="flex shrink-0 items-center gap-2">
-              <!-- Came? — one tap per answer, a segmented control of glyphs -->
-              <span
-                class="grid flex-1 grid-cols-4 rounded-[9px] bg-elevated p-0.5 sm:w-40 sm:flex-none"
-                role="radiogroup"
-                :aria-label="`${booking.participant_name}: came?`"
-              >
-                <button
-                  v-for="status in STATUS_ORDER"
-                  :key="status"
-                  type="button"
-                  role="radio"
-                  :aria-checked="booking.status === status"
-                  :aria-label="BOOKING_STATUSES[status].label"
-                  :title="BOOKING_STATUSES[status].label"
-                  :disabled="!writable"
-                  class="flex h-8 items-center justify-center rounded-[7px] transition-colors duration-150 disabled:cursor-default lg:h-7"
-                  :class="booking.status === status
-                    ? ['bg-white shadow-[0_3px_8px_rgb(0_0_0/12%),0_3px_1px_rgb(0_0_0/4%)] dark:bg-[#636366]', STATUS_TEXT[status]]
-                    : 'text-dimmed'"
-                  @click="setStatus(booking, status)"
-                >
-                  <UIcon
-                    :name="BOOKING_STATUSES[status].icon"
-                    class="size-4"
-                  />
-                </button>
-              </span>
-
-              <!-- Paid — writes (or takes back) the line in Money -->
+              <StudioAttendance
+                :model-value="booking.status"
+                :label="`${booking.client_name}: came?`"
+                :disabled="!writable || booking.status === 'cancelled'"
+                @update:model-value="setStatus(booking, $event)"
+              />
+              <!-- Paid, or what is due: tap to take the payment -->
               <button
                 type="button"
-                class="flex h-8 w-[4.25rem] shrink-0 items-center justify-center gap-1 rounded-full text-[13px] font-semibold transition-colors disabled:cursor-default lg:h-7"
+                class="flex h-8 min-w-[5.5rem] shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-[13px] font-semibold tabular-nums transition-colors disabled:cursor-default lg:h-7"
                 :class="booking.paid
                   ? 'bg-money-in/14 text-money-in'
-                  : booking.status === 'attended'
+                  : booking.payment.status === 'partly_paid' || booking.status === 'attended'
                     ? 'bg-sys-orange/16 text-warning'
-                    : 'text-dimmed ring-1 ring-inset ring-default'"
-                :disabled="!writable || paying === booking.id || booking.status === 'cancelled'"
-                :title="booking.paid ? (booking.money_entry_id ? 'Paid — in Money. Tap to unmark.' : 'Paid (no line in Money). Tap to unmark.') : 'Mark paid — adds the line to Money'"
-                :aria-label="booking.paid ? 'Paid' : 'Mark paid'"
-                @click="togglePaid(booking)"
+                    : 'text-primary ring-1 ring-inset ring-primary/40'"
+                :disabled="!writable || booking.paid || booking.status === 'cancelled'"
+                :title="paymentPill(booking.payment, booking.currency, booking.marked_paid).title"
+                @click="payOf(booking)"
               >
                 <UIcon
-                  :name="paying === booking.id ? 'i-lucide-loader-circle' : booking.paid ? 'i-lucide-check' : 'i-lucide-banknote'"
+                  :name="booking.paid ? paymentPill(booking.payment, booking.currency, booking.marked_paid).icon : 'i-lucide-banknote'"
                   class="size-4 shrink-0"
-                  :class="paying === booking.id ? 'animate-spin' : ''"
                 />
-                {{ booking.paid ? 'Paid' : 'Pay' }}
+                {{ booking.paid ? paymentPill(booking.payment, booking.currency, booking.marked_paid).label : booking.payment.due ? `Pay ${formatNumber(booking.payment.due)}` : 'Pay' }}
               </button>
-
-              <UButton
-                v-if="writable"
-                icon="i-lucide-ellipsis"
-                color="neutral"
-                variant="soft"
-                size="sm"
-                square
-                class="shrink-0"
-                :aria-label="`${booking.participant_name}: price, note, take off`"
-                @click="openBooking(booking)"
-              />
             </div>
           </div>
         </div>
@@ -569,16 +492,103 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
           v-if="!roster.length"
           class="flex min-h-11 items-center px-4 text-subhead text-dimmed shadow-[inset_0_-0.5px_0_var(--ui-border)] last:shadow-none"
         >
-          Nobody yet{{ writable && !cancelled ? ' — type a name below.' : '.' }}
+          Nobody booked yet.
         </p>
 
-        <StudioAddParticipant
-          v-if="writable && !cancelled"
-          :participants="participants"
-          :booked="session.bookings.map(b => b.participant_id)"
-          :busy="adding"
-          @add="add"
+        <ListRow
+          v-if="writable && !cancelled && !isCourse"
+          title="Add Booking"
+          icon="i-lucide-user-plus"
+          tint
+          @click="bookingOpen = true"
         />
+        <ListRow
+          v-if="writable && isCourse"
+          title="Course blocks"
+          subtitle="Enrol or book a make-up from the block"
+          icon="i-lucide-layers"
+          tint
+          :to="`/studio/courses?program=${session.program_id}`"
+        />
+      </ListSection>
+
+      <!-- Who ran it -->
+      <ListSection
+        header="Who ran it"
+        padded
+        footer="Counts toward their sessions in Settings → Team."
+      >
+        <StudioTeamChips
+          v-if="writable"
+          v-model="teamIds"
+        />
+        <p
+          v-else
+          class="text-body text-highlighted"
+        >
+          {{ teamLabel(session) || '—' }}
+        </p>
+        <p
+          v-if="session.led_by && !session.team.length"
+          class="mt-2 text-footnote text-muted"
+        >
+          Led by {{ session.led_by }} (typed before the team list).
+        </p>
+      </ListSection>
+
+      <!-- What it earned -->
+      <ListSection
+        v-if="session.money.length || session.costs.length"
+        header="Money"
+        divided
+      >
+        <div
+          v-for="m in session.money"
+          :key="m.currency"
+          class="grid grid-cols-3 gap-2 px-4 py-3"
+        >
+          <div class="min-w-0">
+            <p class="text-footnote text-muted">
+              In
+            </p>
+            <p class="truncate text-callout font-semibold tabular-nums text-money-in sm:text-headline">
+              {{ formatNumber(m.income) }}
+            </p>
+          </div>
+          <div class="min-w-0">
+            <p class="text-footnote text-muted">
+              Costs
+            </p>
+            <p class="truncate text-callout font-semibold tabular-nums text-money-out sm:text-headline">
+              {{ formatNumber(m.costs) }}
+            </p>
+          </div>
+          <div class="min-w-0">
+            <p class="text-footnote text-muted">
+              Result
+            </p>
+            <p
+              class="truncate text-callout font-semibold tabular-nums sm:text-headline"
+              :class="m.result < 0 ? 'text-money-out' : 'text-highlighted'"
+            >
+              {{ formatSigned(m.result) }} <span class="text-caption-1 font-normal text-muted">{{ m.currency }}</span>
+            </p>
+          </div>
+        </div>
+        <ListRow
+          v-for="cost in session.costs"
+          :key="cost.id"
+          :title="cost.note ?? categoryName(cost.category_id)"
+          :subtitle="`${categoryName(cost.category_id)} · ${shortDate(cost.date)}`"
+          icon="i-lucide-arrow-up-right"
+          icon-color="red"
+          :to="`/money?line=${cost.id}`"
+          numeric
+        >
+          <template #value>
+            <span class="text-money-out">−{{ formatMoney(cost.amount, cost.currency) }}</span>
+          </template>
+        </ListRow>
       </ListSection>
 
       <!-- Changing the session itself -->
@@ -612,16 +622,28 @@ const STATUS_TEXT: Record<BookingStatus, string> = {
     />
     <StudioBookingForm
       v-model:open="bookingOpen"
-      :booking="editingBooking"
-      @saved="bookingSaved"
-      @removed="bookingRemoved"
+      :session="session"
+      :exclude="session?.bookings.map(b => b.client_id)"
+      @saved="booked"
+    />
+    <StudioPayForm
+      v-model:open="payOpen"
+      :target="paying ? { booking_id: paying.id } : null"
+      :description="paying ? `${paying.client_name} · ${seatsLabel(paying.adults, paying.children)}` : undefined"
+      :due="paying?.payment.due"
+      :currency="paying?.currency"
+      @saved="paid"
+    />
+    <StudioCancelForm
+      v-model:open="cancelOpen"
+      :booking="cancelling"
+      @saved="refresh"
     />
     <StudioSessionForm
       ref="sessionForm"
       v-model:open="sessionOpen"
       :session="session"
       :programs="programs"
-      :leaders="leaders"
       @saved="sessionSaved"
       @removed="sessionRemoved"
     />

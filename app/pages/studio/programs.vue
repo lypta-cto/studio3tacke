@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { Program } from '~/composables/useStudio'
+import type { Program, ProgramKind } from '~/composables/useStudio'
 
 /**
  * Programs — what the studio offers: one-off workshops (a wheel-throwing
- * evening, a kids' birthday, a team building) and courses that run for
- * weeks. Each carries the price, places and length its sessions and
- * bookings start from. Archived rather than deleted once it has run.
+ * evening), courses sold in blocks of classes, events (a kids' birthday, a
+ * team building) and services (kiln firing). Each carries the prices,
+ * places and length its sessions and bookings start from. Archived rather
+ * than deleted once it has run.
  */
 const api = useStudio()
 const { can } = useAuth()
@@ -27,21 +28,28 @@ onMounted(async () => {
 
 const archivedCount = computed(() => programs.value.filter(p => p.archived).length)
 
-function listOf(kind: 'workshop' | 'course') {
+function listOf(kind: ProgramKind) {
   return programs.value
     .filter(p => p.kind === kind && (showArchived.value || !p.archived))
     .sort((a, b) => Number(a.archived) - Number(b.archived) || a.sort_order - b.sort_order || a.name.localeCompare(b.name))
 }
 
 const GROUPS = [
-  { kind: 'workshop' as const, title: 'Workshops', icon: 'i-lucide-hand', empty: 'No workshops yet — a wheel-throwing evening, a kids’ birthday, a team building.' },
-  { kind: 'course' as const, title: 'Courses', icon: 'i-lucide-graduation-cap', empty: 'No courses yet — a program that meets every week for a month or more.' }
+  { kind: 'workshop' as const, title: 'Workshops', icon: 'i-lucide-hand', empty: 'No workshops yet — a wheel-throwing evening.' },
+  { kind: 'course' as const, title: 'Courses', icon: 'i-lucide-graduation-cap', empty: 'No courses yet — classes sold in blocks (4 a month).' },
+  { kind: 'event' as const, title: 'Events', icon: 'i-lucide-party-popper', empty: 'No events yet — a kids’ birthday, a team building.' },
+  { kind: 'service' as const, title: 'Services', icon: 'i-lucide-flame', empty: 'No services yet — kiln firing, glazing; sold like a product.' }
 ]
 
-/** "4,000 RSD/mo · 8 places · 2h" */
+/** "4,000 RSD · child 3,000 · 8 places · 2h", "12,000 RSD / 4 classes" */
 function factsOf(program: Program) {
+  if (program.kind === 'service') {
+    return program.price === null ? 'No price' : formatMoney(program.price, program.currency)
+  }
   return [
-    program.price === null ? null : `${formatMoney(program.price, program.currency)}${program.kind === 'course' ? '/mo' : ''}`,
+    program.kind === 'event' ? eventTypeLabel(program.event_type) : null,
+    program.price === null ? null : `${formatMoney(program.price, program.currency)}${program.kind === 'course' ? ` / ${program.classes_per_block ?? 4} classes` : ''}`,
+    program.child_price === null ? null : `child ${formatNumber(program.child_price)}`,
     program.capacity ? `${program.capacity} places` : null,
     durationLabel(program.duration_minutes)
   ].filter(Boolean).join(' · ')
@@ -131,7 +139,10 @@ function sessionsTitle(program: Program) {
         >{{ program.name }}</span>
         <span class="mt-0.5 block truncate text-subhead text-muted tabular-nums">{{ factsOf(program) }}</span>
 
-        <template #value>
+        <template
+          v-if="group.kind !== 'service'"
+          #value
+        >
           <span
             :class="program.upcoming_count ? 'text-primary' : 'text-muted'"
             :title="sessionsTitle(program)"
