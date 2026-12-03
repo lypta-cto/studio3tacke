@@ -214,6 +214,33 @@ const currentRadius = computed(() => RADII.find(r => r.value === theme.value.rad
       </SettingsRow>
     </div>
 
+    <!-- Money -->
+    <div class="app-card px-4 sm:px-6">
+      <div class="flex items-center gap-2.5 pt-5 pb-1">
+        <UIcon
+          name="i-lucide-banknote"
+          class="size-[18px] text-muted"
+        />
+        <h2 class="font-semibold text-highlighted">
+          Money
+        </h2>
+      </div>
+
+      <SettingsRow
+        title="Accounts and categories"
+        description="The cash jar, the bank account and any other place money sits; the categories income and expenses are sorted by."
+      >
+        <UButton
+          to="/money/settings"
+          label="Manage"
+          icon="i-lucide-arrow-right"
+          trailing
+          color="neutral"
+          variant="outline"
+        />
+      </SettingsRow>
+    </div>
+
     <!-- Appearance -->
     <div class="app-card px-4 sm:px-6">
       <div class="flex items-center gap-2.5 pt-5 pb-1">

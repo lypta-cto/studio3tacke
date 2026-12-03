@@ -5,8 +5,9 @@ lives in the sibling repo `../studio3tacke-backend` (FastAPI, **port 8006**)
 and must be running for anything past the login screen to work.
 
 Created on 2026-12-03 from Positive Vibes' shell (`lypta-cto/positivevibes`
-@ `6d148a4`, itself from `admin-dashboard-template-front`), stripped to two surfaces — **Home** and **Settings**. Everything else is
-deliberately empty; the domain is defined with the owner first (`docs/vision.md`).
+@ `6d148a4`, itself from `admin-dashboard-template-front`), stripped to **Home** and **Settings**. The first module is
+**Money** (the cash book); every module is defined from her documents first
+(`docs/vision.md`, `docs/domain.md`).
 
 ## Stack
 
@@ -32,16 +33,21 @@ running app in the browser.
 
 - `app/pages/`
   - `index.vue` — Home, empty on purpose
+  - `money/index.vue` — Money: the cash book a month at a time (`?month=`,
+    `?tab=year`, filters in the query); `money/settings.vue` — accounts and
+    categories. Pieces in `components/money/`, API in `useMoney.ts`
   - `settings.vue` — profile, workspace name/tagline, appearance
   - `login.vue` — Google first, email form folded behind it
   - `auth/callback.vue` — where Google sign-in lands
+- `app/utils/` — `format.ts` (`formatMoney`, `parseAmount`, `parseQuickAmount`),
+  `dates.ts` (Belgrade's today, months), `api-error.ts`
 - `app/composables/` — `useApi` (fetch + one retry through `/auth/refresh`),
   `useAuth` (`can(role)` mirrors the backend's `Role.can` — keep them in step),
   `useNavigation` (the sidebar), `useThemeSettings`, `useWorkspace`,
   `useConfirm`, `useCommandPalette`, `useNotifications` (empty stub feed)
 - `app/components/` — the shell and its building blocks: `AppPage`,
   `AppSidebar`, `ContentCard`, `DataTable`, `SheetCard`, `FormSlideover`,
-  `StatCard`, `EmptyState`, `ConfirmDialog`, `AvatarUpload`
+  `StatCard`, `StatePill`, `EmptyState`, `ConfirmDialog`, `AvatarUpload`
 - **The mark** — `AppLogoMark.vue` is an inline SVG of three dots painted
   with `currentColor`, so `text-primary` / `text-white` tint it. A real logo
   from the studio replaces that file and `public/favicon.svg`.
@@ -64,6 +70,7 @@ running app in the browser.
 ## Docs
 
 `docs/vision.md` (what this is becoming, and the questions still open),
+`domain.md` (the modules' model, the decisions and the questions for Milica),
 `architecture.md` (the two-repo shape), `style.md` (the UI style the owner
 signed off), `deploy.md` (the runbook: Vercel ×2 + Azure), `changelog.md`.
 

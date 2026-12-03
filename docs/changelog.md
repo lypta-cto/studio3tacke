@@ -4,6 +4,18 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-03
 
+- **Money** — the first module, a cash book built from Milica's Notes
+  (Jul 2025 → Dec 2026): accounts (Cash jar, Bank account), categories
+  seeded in English, entries in / out / transfer with a counterparty and a
+  "needs invoice" flag for Fakturify later. `/money`: the month's in / out /
+  net per currency and each account opening → closing, a quick-add row that
+  reads her shorthand (`+8000`, `-3100`, `40e`) and stays open for the next
+  line, the month's ledger with filters, balances, a breakdown by category,
+  and a Year tab. `/money/settings` for accounts and categories. Transfers
+  move money between accounts and are never income; currencies are never
+  converted. Model, decisions and questions for Milica in `domain.md`.
+  `AppPage` now keys on the path (as Positive Vibes does), so query-string
+  state does not remount the page.
 - **Created** from Positive Vibes' shell (frontend `6d148a4`, backend
   `c32851a`): Google sign-in, invited accounts, roles, Settings, workspace
   branding, `/privacy` and `/terms`, the Vercel → Render → Azure Postgres deploy

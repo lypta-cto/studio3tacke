@@ -80,8 +80,11 @@ useHead({ title: props.title })
     </template>
 
     <template #body>
+      <!-- Keyed on the path, not the full URL: a page that keeps state in the
+           query (Money's ?month=) must not replay its entrance — or lose a
+           half-typed form — on every change (from Positive Vibes) -->
       <div
-        :key="$route.fullPath"
+        :key="$route.path"
         class="app-page-in flex flex-col gap-6"
       >
         <div class="flex flex-wrap items-start justify-between gap-3">
