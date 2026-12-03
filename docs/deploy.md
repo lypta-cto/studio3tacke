@@ -119,6 +119,9 @@ Settings → Environment Variables, **Production**:
 | `SECRET_KEY` | `.venv/bin/python -m app.cli secret` | **secret** |
 | `GOOGLE_CLIENT_ID` | from step 5 | **secret** |
 | `GOOGLE_CLIENT_SECRET` | from step 5 | **secret** |
+| `FAKTURIFY_ADMIN_KEY` | Fakturify's metrics admin key — see "Fakturify" below | **secret**, optional |
+| `FAKTURIFY_ACCOUNT_ID` | her Fakturify account's id (skips discovery) | **secret**, optional |
+| `FAKTURIFY_ACCOUNT_PIB` | her PIB, if the id is not known yet | **secret**, optional |
 
 Then Deployments → the latest → **Redeploy**. `/health` reports the database
 and the live commit.
@@ -173,6 +176,37 @@ No password is set, so there is nothing to send and nothing to guess.
 `GOOGLE_ALLOWED_EMAILS` covers the same ground from the other side: an address
 listed there gets an account created on first sign-in, with the default
 `member` role. Both together means Milica gets in either way, as owner.
+
+### 7. Fakturify (invoices) — optional
+
+Without these the Invoices page says "Connect Fakturify" and nothing else
+changes. With them, the API reads her invoices from Fakturify's metrics API
+(`FAKTURIFY_API_BASE`, default `https://fakturio-api.onrender.com/api/v1/metrics`,
+header `X-API-Key`):
+
+- `GET /accounts?only=all` — only to find her account by `agency_pib`, and
+  only while `FAKTURIFY_ACCOUNT_ID` is unset
+- `GET /accounts/{id}/invoices?since=2020-01-01` — the sync
+- `GET /accounts/{id}/invoices/{invoice id}/pdf` — a PDF, streamed through
+
+**The key is too strong for the job.** Fakturify's per-account routes refuse
+its "read" key, so the weakest key that works is the metrics **admin** key —
+the one that, on Fakturify's side, can also list every account (with emails)
+and change or delete them. This app never does: its client
+(`studio3tacke-backend/app/services/fakturify.py`) only sends GETs, only to the
+three paths above, only for her one account, and refuses anything else before
+a request leaves the server (checked twice; `tests/test_fakturify.py`). But
+the key itself sits in a second project on Vercel Hobby. So:
+
+- Set **`FAKTURIFY_ACCOUNT_ID`**, not just the PIB, once the first sync has
+  found it — then even the account listing is refused.
+- Mark all three **Sensitive** in Vercel.
+- **The proper fix is on Fakturify's side:** a per-account, read-only key
+  (scoped to one `user_id`, GET on its invoices and PDFs only). When it
+  exists, it replaces `FAKTURIFY_ADMIN_KEY` here and nothing else changes.
+
+A rejected key comes back as a 400 ("Fakturify rejected the key"), never a
+401 — a 401 would sign her out of the app.
 
 ## Verifying a deploy
 

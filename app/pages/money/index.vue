@@ -59,6 +59,19 @@ const yearSummary = ref<YearSummary | null>(null)
 const counterparties = ref<Counterparty[]>([])
 const loading = ref(true)
 const loadingYear = ref(false)
+// Lines with a Fakturify invoice linked (entry id → its number), for the ledger's icon
+const invoiceLinks = ref<Record<string, string>>({})
+const invoicesApi = useInvoices()
+
+async function loadInvoiceLinks() {
+  try {
+    const links = await invoicesApi.links(month.value)
+    invoiceLinks.value = Object.fromEntries(links.map(link => [link.money_entry_id, link.number]))
+  } catch {
+    // Only an icon — the ledger works without it
+    invoiceLinks.value = {}
+  }
+}
 
 async function loadBook() {
   // Accounts and categories first: the first visit creates the defaults
@@ -70,6 +83,7 @@ async function loadBook() {
 async function loadMonth() {
   loading.value = true
   try {
+    loadInvoiceLinks()
     const [list, sums] = await Promise.all([api.entries({ month: month.value }), api.summary(month.value)])
     entries.value = list
     summary.value = sums
@@ -362,6 +376,7 @@ async function removed(entry: MoneyEntry) {
           :categories="categories"
           :loading="loading"
           :empty="emptyLine"
+          :invoice-links="invoiceLinks"
           @open="openEntry"
         />
       </div>

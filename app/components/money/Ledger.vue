@@ -15,6 +15,8 @@ const props = defineProps<{
   /** Shown in the header: "12 of 40" when filtered */
   total: number
   empty: string
+  /** Entry id → the number of the Fakturify invoice linked to it */
+  invoiceLinks?: Record<string, string>
 }>()
 
 const emit = defineEmits<{ open: [MoneyEntry] }>()
@@ -48,6 +50,18 @@ function where(entry: MoneyEntry) {
 
 function amountText(entry: MoneyEntry) {
   return `${ENTRY_KINDS[entry.kind].sign}${formatMoney(entry.amount, entry.currency)}`
+}
+
+/** The invoice column: linked (emerald), still owed (amber), or nothing */
+function invoiceMark(entry: MoneyEntry) {
+  const number = props.invoiceLinks?.[entry.id]
+  if (number) {
+    return { icon: 'i-lucide-receipt-text', class: 'text-emerald-500', title: `Invoice ${number} (Fakturify)` }
+  }
+  if (entry.needs_invoice) {
+    return { icon: 'i-lucide-receipt-text', class: 'text-warning', title: 'Needs an invoice (company customer)' }
+  }
+  return null
 }
 
 const hint = computed(() =>
@@ -106,9 +120,10 @@ const hint = computed(() =>
         <!-- Phone: category and account fold under the name -->
         <span class="flex min-w-0 items-center gap-1 truncate text-xs text-dimmed sm:hidden">
           <UIcon
-            v-if="entry.needs_invoice"
-            name="i-lucide-receipt-text"
-            class="size-3 shrink-0 text-warning"
+            v-if="invoiceMark(entry)"
+            :name="invoiceMark(entry)!.icon"
+            class="size-3 shrink-0"
+            :class="invoiceMark(entry)!.class"
           />
           <span class="truncate">{{ [entry.kind === 'transfer' ? null : categoryOf(entry.category_id)?.name, where(entry)].filter(Boolean).join(' · ') }}</span>
         </span>
@@ -140,10 +155,11 @@ const hint = computed(() =>
 
       <span class="hidden justify-center sm:flex">
         <UIcon
-          v-if="entry.needs_invoice"
-          name="i-lucide-receipt-text"
-          class="size-4 text-warning"
-          title="Needs an invoice (company customer)"
+          v-if="invoiceMark(entry)"
+          :name="invoiceMark(entry)!.icon"
+          class="size-4"
+          :class="invoiceMark(entry)!.class"
+          :title="invoiceMark(entry)!.title"
         />
       </span>
     </div>

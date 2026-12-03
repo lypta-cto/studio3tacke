@@ -25,7 +25,8 @@ export function useNavigation() {
     ],
     [
       { label: 'Economy', type: 'label' },
-      { label: 'Money', icon: 'i-lucide-banknote', to: '/money', active: under('/money') }
+      { label: 'Money', icon: 'i-lucide-banknote', to: '/money', active: under('/money') },
+      { label: 'Invoices', icon: 'i-lucide-receipt-text', to: '/invoices', active: under('/invoices') }
     ]
   ])
 

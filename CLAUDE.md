@@ -44,6 +44,9 @@ running app in the browser.
     the people, their visits and history. Pieces in `components/studio/`,
     API and labels in `useStudio.ts`; session times are read off the API's
     string (`timeOf`, `dayOfIso` in `utils/dates.ts`), never through `Date`
+  - `invoices.vue` — Invoices: her Fakturify invoices, mirrored read-only
+    (sync, filters in the query, PDF, link to a Money line in
+    `components/invoices/LinkPanel.vue`). API in `useInvoices.ts`
   - `settings.vue` — profile, workspace name/tagline, appearance
   - `login.vue` — Google first, email form folded behind it
   - `auth/callback.vue` — where Google sign-in lands
