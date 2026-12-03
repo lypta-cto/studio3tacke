@@ -4,6 +4,19 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-03
 
+- **Quick actions, walk-in, events v2, People** — Home and the "+" share
+  grouped quick actions (People · Sell · Studio · Money). Walk-in sheet: find
+  or create a person, pick a session or course, seats, pay (cash, bank,
+  voucher) in one sheet; also "Add Person" on a session. Events v2: kind
+  instead of program, date to be set with a length, orderer, per person or
+  one total, participants by name linked to profiles, advance and rest,
+  costs and result, status planned / done / cancelled (backend migration
+  b4d8e2a6c1f3). People: instant search, today & recent faces, contact-card
+  profile with Sign Up · Voucher · Payment · Call · Instagram. Studio lists
+  get a side column of totals; detail pages are two columns on a Mac. The
+  studio's logo replaces the three-dot mark (sidebar, sign-in, favicon, app
+  icons).
+
 - **Full width, one bar** — AppPage uses the panel's full width (16 / 24 /
   32 / 40 px sides, capped at 1536 px on a very large display) and the bar's
   items share that column, so "+" and the avatar sit on the right edge;

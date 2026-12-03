@@ -87,6 +87,10 @@ function applyType(type: EventType, keepPeople = false) {
   const start = DEFAULTS[type]
   const first = programs.value.find(p => p.kind === 'event' && !p.archived && (p.event_type ?? 'other') === type)
   form.program_id = first?.id
+  if (editing.value) {
+    // Another kind for an event already agreed: its length and price stay
+    return
+  }
   form.duration = first?.duration_minutes ?? start.minutes
   if (!form.orderer.client_id && !form.orderer.name.trim()) {
     form.orderer = emptyClient(start.kind)
@@ -301,7 +305,7 @@ async function save() {
         needs_invoice: form.needs_invoice,
         ...(form.type !== (e.event_type ?? 'other') ? { event_type: form.type } : {}),
         ...(form.program_id && form.program_id !== e.session.program_id && program.value?.id === form.program_id ? { program_id: form.program_id } : {}),
-        ...(form.orderer.client_id !== e.booking?.client_id ? orderer() : {})
+        ...(!e.booking || form.orderer.client_id !== e.booking.client_id ? orderer() : {})
       }
       result = await api.updateEvent(e.session.id, body)
     } else {

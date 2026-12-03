@@ -220,13 +220,21 @@ Every form opens in a **sheet**: a bottom sheet with a grabber on a phone
 
 ### The one "+": `AddButton` + `useQuickActions`
 
-The tint circle in every page's navigation bar opens *What happened?*:
-Payment in · Expense · Transfer · Session · Voucher. Each choice routes to
-its page with `?add=<id>`; the page opens its sheet via
+The tint circle in every page's navigation bar opens *What happened?*: the
+same grouped tiles as Home (`QuickGrid`, groups from `useQuickActions().groups`):
+**People** (Walk-in, New person) · **Sell** (Voucher, Product sale) ·
+**Studio** (Session, Course block, Event, Service) · **Money** (Payment in,
+Expense, Transfer, Count the jar). A choice either opens its sheet in place
+(`QuickSheets`, mounted once in AddButton: the walk-in and New person) or
+routes to its page with `?add=<id>`, where the page opens its sheet via
 `useQuickActions().consumeAdd(['income', …], open)`. Payment in first asks
-*what for* (workshop booking, course block, event, service, voucher, product
-sale, other income). A new form adds its action in `useQuickActions.ts` and
-reads `?add=` the same way — never a second "+" on a page.
+*what for*. A new form adds its action to a group in `useQuickActions.ts`
+and reads `?add=` the same way — never a second "+" on a page.
+
+**Walk-in** (`studio/WalkIn`) is the fast path for someone at the door: find
+or create the person → a session today/upcoming, a course block or just the
+profile → seats and total → paid now (cash / bank), voucher, or not yet →
+Book. The session page's "Add Person" opens it with the session chosen.
 
 ### Domain pieces (forms share them, never copy them)
 
