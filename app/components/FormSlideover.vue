@@ -1,4 +1,19 @@
 <script setup lang="ts">
+/**
+ * A form in a Sheet (docs/style.md): Cancel · title · Save in the header,
+ * the fields in the body, an optional destructive "Delete …" at the bottom.
+ * Enter in a field submits, like the header's Save.
+ *
+ *   <FormSlideover v-model:open="open" title="Edit line" submit-label="Save"
+ *                  :loading="saving" :disabled="!!problem"
+ *                  delete-label="Delete Line" @delete="remove" @submit="save">
+ *     <ListSection>…fields…</ListSection>
+ *   </FormSlideover>
+ *
+ * The `footer` slot is still honoured (rendered under the fields) for
+ * anything that is not a delete; the old Cancel / Save footer buttons are
+ * not needed any more — the header has them.
+ */
 withDefaults(defineProps<{
   title: string
   description?: string
@@ -7,16 +22,23 @@ withDefaults(defineProps<{
   loading?: boolean
   /** Disable the submit button — pass your form's validity */
   disabled?: boolean
+  /** Shows a red "Delete …" button at the bottom of the sheet */
+  deleteLabel?: string
+  size?: 'md' | 'lg'
 }>(), {
+  description: undefined,
   submitLabel: 'Save',
   cancelLabel: 'Cancel',
   loading: false,
-  disabled: false
+  disabled: false,
+  deleteLabel: undefined,
+  size: 'md'
 })
 
 const emit = defineEmits<{
   submit: []
   cancel: []
+  delete: []
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
@@ -24,52 +46,50 @@ const open = defineModel<boolean>('open', { default: false })
 defineSlots<{
   /** Form fields */
   default?: () => unknown
-  /** Replaces the footer buttons entirely */
+  /** Extra content under the fields */
   footer?: () => unknown
 }>()
 
-function cancel() {
-  emit('cancel')
-  open.value = false
-}
+/** One id per sheet, so two open forms never submit each other */
+const formId = useId()
 </script>
 
 <template>
-  <USlideover
+  <AppSheet
     v-model:open="open"
     :title="title"
     :description="description"
-    :ui="{ content: 'max-w-lg', body: 'flex-1 overflow-y-auto' }"
+    :cancel-label="cancelLabel"
+    :done-label="submitLabel"
+    :done-disabled="disabled"
+    :loading="loading"
+    :form="formId"
+    :size="size"
+    @cancel="emit('cancel')"
   >
-    <template #body>
-      <form
-        id="form-slideover"
-        class="space-y-5"
-        @submit.prevent="emit('submit')"
-      >
-        <slot />
-      </form>
-    </template>
+    <form
+      :id="formId"
+      class="flex flex-col gap-6"
+      @submit.prevent="emit('submit')"
+    >
+      <slot />
 
-    <template #footer>
-      <slot name="footer">
-        <div class="flex w-full justify-end gap-2">
-          <UButton
-            :label="cancelLabel"
-            color="neutral"
-            variant="outline"
-            :disabled="loading"
-            @click="cancel"
-          />
-          <UButton
-            type="submit"
-            form="form-slideover"
-            :label="submitLabel"
-            :loading="loading"
-            :disabled="disabled"
-          />
-        </div>
-      </slot>
-    </template>
-  </USlideover>
+      <div
+        v-if="$slots.footer"
+        class="flex flex-col gap-2"
+      >
+        <slot name="footer" />
+      </div>
+
+      <ListSection v-if="deleteLabel">
+        <ListRow
+          :title="deleteLabel"
+          destructive
+          :disabled="loading"
+          class="justify-center"
+          @click="emit('delete')"
+        />
+      </ListSection>
+    </form>
+  </AppSheet>
 </template>

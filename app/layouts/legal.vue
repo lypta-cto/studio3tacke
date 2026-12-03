@@ -6,27 +6,35 @@ await load()
 </script>
 
 <template>
-  <div class="app-canvas min-h-svh">
-    <header class="flex items-center justify-between gap-3 p-6">
-      <NuxtLink to="/login">
-        <AppLogo />
-      </NuxtLink>
-      <ThemeToggle />
+  <div class="min-h-svh bg-grouped pt-[env(safe-area-inset-top)]">
+    <header class="s3t-bar s3t-hairline-b sticky top-0 z-20">
+      <div class="mx-auto flex h-12 max-w-2xl items-center px-4 sm:px-6">
+        <NuxtLink
+          to="/login"
+          class="-ms-1 flex min-h-11 items-center gap-0.5 text-[17px] text-primary active:opacity-50"
+        >
+          <UIcon
+            name="i-lucide-chevron-left"
+            class="size-7"
+          />
+          Sign in
+        </NuxtLink>
+      </div>
     </header>
 
-    <main class="app-page-in mx-auto w-full max-w-2xl px-6 pb-20 pt-6">
+    <main class="app-page-in mx-auto w-full max-w-2xl px-4 pt-6 pb-16 sm:px-6">
       <slot />
     </main>
 
-    <footer class="mx-auto w-full max-w-2xl px-6 pb-10 text-sm text-dimmed">
+    <footer class="mx-auto w-full max-w-2xl px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] text-footnote text-muted sm:px-6">
       © {{ new Date().getFullYear() }} {{ appName }} ·
       <NuxtLink
         to="/privacy"
-        class="hover:text-default"
+        class="text-primary"
       >Privacy</NuxtLink> ·
       <NuxtLink
         to="/terms"
-        class="hover:text-default"
+        class="text-primary"
       >Terms</NuxtLink>
     </footer>
   </div>

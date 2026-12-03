@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Applies the colour / font / radius preferences from Settings → Appearance
+// Keeps the browser chrome the colour of the page (light / dark)
 useApplyTheme()
 
 // Falls back to app.config.ts until the workspace loads
@@ -13,12 +13,6 @@ const showApp = computed(() => import.meta.server || ready.value)
 
 useHead({
   titleTemplate: title => (title ? `${title} · ${appName.value}` : appName.value),
-  meta: [
-    { name: 'viewport', content: 'width=device-width, initial-scale=1' }
-  ],
-  link: [
-    { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }
-  ],
   htmlAttrs: {
     lang: 'en'
   }
@@ -26,14 +20,14 @@ useHead({
 </script>
 
 <template>
-  <UApp>
+  <UApp :toaster="{ position: 'top-center', duration: 3000 }">
     <NuxtLayout v-if="showApp">
       <NuxtPage />
     </NuxtLayout>
 
     <div
       v-else
-      class="app-canvas flex min-h-svh items-center justify-center"
+      class="flex min-h-svh items-center justify-center bg-grouped"
     >
       <AppLogoMark class="size-10 animate-pulse text-primary" />
     </div>

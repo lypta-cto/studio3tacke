@@ -70,6 +70,7 @@ export const RADII = [
   { value: 0, label: '0' },
   { value: 0.25, label: 'XS' },
   { value: 0.375, label: 'S' },
+  { value: 0.4167, label: 'Apple' },
   { value: 0.5, label: 'M' },
   { value: 0.75, label: 'L' },
   { value: 1, label: 'XL' }
@@ -78,8 +79,8 @@ export const RADII = [
 export const DEFAULT_THEME: ThemeSettings = {
   primary: 'brand',
   neutral: 'ink',
-  font: 'inter',
-  radius: 0.5
+  font: 'system',
+  radius: 0.4167
 }
 
 /** A stale or hand-edited cookie shouldn't be able to break rendering */
@@ -129,26 +130,20 @@ export function useThemeSettings() {
 }
 
 /**
- * Applies the preferences to the document. Call exactly once, from app.vue.
+ * Applies the appearance to the document. Call exactly once, from app.vue.
+ *
+ * The design system (docs/style.md) fixes the font (the system font), the
+ * radii and the one tint colour, so the stored colour / font / radius
+ * preferences are no longer applied — only light / dark (useColorMode) is the
+ * owner's to pick. What this does now: keeps the browser chrome (Safari's
+ * bar, the Home Screen app's status bar) the colour of the page behind it.
  */
 export function useApplyTheme() {
-  const { theme } = useThemeSettings()
-  const appConfig = useAppConfig()
-
-  // Nuxt UI regenerates its colour variables whenever these change
-  watchEffect(() => {
-    appConfig.ui.colors.primary = theme.value.primary
-    appConfig.ui.colors.neutral = theme.value.neutral
-  })
-
-  const css = computed(() => {
-    const stack = FONTS.find(f => f.value === theme.value.font)?.stack ?? FONTS[0]!.stack
-
-    // Doubled :root beats the default in main.css without needing !important
-    return `:root:root { --ui-radius: ${theme.value.radius}rem; --font-sans: ${stack}; font-family: var(--font-sans); }`
-  })
+  const colorMode = useColorMode()
 
   useHead({
-    style: [{ id: 'app-theme', innerHTML: css, tagPriority: 'critical' }]
+    meta: [
+      { name: 'theme-color', content: computed(() => (colorMode.value === 'dark' ? '#000000' : '#f2f2f7')) }
+    ]
   })
 }

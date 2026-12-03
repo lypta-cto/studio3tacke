@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { AuthFormField, FormError, FormSubmitEvent } from '@nuxt/ui'
-
 definePageMeta({ layout: 'auth' })
 
 useHead({ title: 'Sign in' })
@@ -34,55 +32,37 @@ onMounted(() => {
   }
 })
 
-const fields: AuthFormField[] = [
-  {
-    name: 'email',
-    type: 'email',
-    label: 'Email',
-    placeholder: 'you@company.com',
-    required: true
-  },
-  {
-    name: 'password',
-    type: 'password',
-    label: 'Password',
-    placeholder: '••••••••',
-    required: true
-  },
-  {
-    name: 'remember',
-    type: 'checkbox',
-    label: 'Keep me signed in'
-  }
-]
+const { name: appName, tagline } = useWorkspace()
+
+const form = reactive({ email: '', password: '' })
+const fieldErrors = ref<Record<string, string>>({})
 
 // Plain function rather than a schema library, so the app stays dependency-free
-function validate(state: Record<string, unknown>): FormError[] {
-  const errors: FormError[] = []
-  const email = String(state.email ?? '')
-  const password = String(state.password ?? '')
-
-  if (!email) {
-    errors.push({ name: 'email', message: 'Email is required' })
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.push({ name: 'email', message: 'Enter a valid email address' })
+function validate(): boolean {
+  const errors: Record<string, string> = {}
+  if (!form.email) {
+    errors.email = 'Email is required'
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+    errors.email = 'Enter a valid email address'
   }
-
-  if (!password) {
-    errors.push({ name: 'password', message: 'Password is required' })
+  if (!form.password) {
+    errors.password = 'Password is required'
   }
-
-  return errors
+  fieldErrors.value = errors
+  return !Object.keys(errors).length
 }
 
-async function onSubmit(event: FormSubmitEvent<Record<string, unknown>>) {
+async function onSubmit() {
+  if (!validate()) {
+    return
+  }
   loading.value = true
   serverError.value = null
 
   try {
     await login({
-      email: String(event.data.email),
-      password: String(event.data.password)
+      email: form.email,
+      password: form.password
     })
 
     toast.add({ title: 'Signed in', icon: 'i-lucide-circle-check', color: 'success' })
@@ -98,71 +78,132 @@ async function onSubmit(event: FormSubmitEvent<Record<string, unknown>>) {
 </script>
 
 <template>
-  <div class="flex flex-col">
-    <div class="text-center">
-      <h1 class="text-2xl font-semibold text-highlighted">
-        Welcome back
-      </h1>
-      <p class="mt-1 text-sm text-muted">
-        Sign in to your workspace to continue.
-      </p>
-    </div>
+  <div class="flex flex-col items-center text-center">
+    <!-- The mark on its tile, like an app icon -->
+    <span class="flex size-20 items-center justify-center rounded-[22px] bg-primary text-white shadow-[0_8px_24px_-8px_color-mix(in_oklab,var(--s3t-tint)_60%,transparent)]">
+      <AppLogoMark class="size-14" />
+    </span>
 
-    <UAlert
-      v-if="serverError"
-      color="error"
-      variant="subtle"
-      icon="i-lucide-circle-alert"
-      :title="serverError"
-      class="mt-5"
-    />
-
-    <!-- Google is the front door -->
-    <UButton
-      label="Sign in with Google"
-      icon="i-lucide-chrome"
-      size="lg"
-      block
-      class="mt-6"
-      :href="googleUrl"
-      external
-    />
-
-    <!-- The email form waits folded behind this -->
-    <UButton
-      :label="emailOpen ? 'Hide email sign-in' : 'Sign in with email instead'"
-      color="neutral"
-      variant="ghost"
-      size="sm"
-      block
-      class="mt-3"
-      :trailing-icon="emailOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-      :aria-expanded="emailOpen"
-      @click="emailOpen = !emailOpen"
-    />
+    <h1 class="mt-6 text-title-1 font-bold text-highlighted">
+      {{ appName }}
+    </h1>
+    <p class="mt-1.5 max-w-xs text-pretty text-subhead text-muted">
+      {{ tagline }}
+    </p>
 
     <div
-      class="grid transition-all duration-300 ease-out"
+      v-if="serverError"
+      role="alert"
+      class="mt-6 flex w-full items-start gap-2 rounded-section bg-money-out/10 px-4 py-3 text-start text-subhead text-money-out"
+    >
+      <UIcon
+        name="i-lucide-circle-alert"
+        class="mt-0.5 size-4 shrink-0"
+      />
+      <span>{{ serverError }}</span>
+    </div>
+
+    <!-- Google is the front door — drawn like "Sign in with Apple": a black pill (white in dark) -->
+    <a
+      :href="googleUrl"
+      class="mt-10 flex h-[50px] w-full items-center justify-center gap-2.5 rounded-full bg-black text-[17px] font-semibold text-white outline-none transition-[opacity,transform] duration-150 active:scale-[0.98] active:opacity-80 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-(--s3t-bg) dark:bg-white dark:text-black"
+    >
+      <UIcon
+        name="i-simple-icons-google"
+        class="size-[18px]"
+      />
+      Sign in with Google
+    </a>
+
+    <!-- The email form waits folded behind this -->
+    <button
+      type="button"
+      class="mt-3 flex min-h-11 items-center gap-1 px-3 text-[15px] text-primary outline-none active:opacity-50 focus-visible:underline"
+      :aria-expanded="emailOpen"
+      @click="emailOpen = !emailOpen"
+    >
+      {{ emailOpen ? 'Hide email sign-in' : 'Sign in with email instead' }}
+      <UIcon
+        name="i-lucide-chevron-down"
+        class="size-4 transition-transform duration-200"
+        :class="emailOpen && 'rotate-180'"
+      />
+    </button>
+
+    <div
+      class="grid w-full transition-[grid-template-rows,opacity] duration-300 ease-out"
       :class="emailOpen ? 'mt-2 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
     >
       <div
         class="overflow-hidden"
         :inert="!emailOpen"
       >
-        <UAuthForm
-          :fields="fields"
-          :validate="validate"
-          :loading="loading"
-          :submit="{ label: 'Sign in', size: 'lg', block: true }"
-          @submit="onSubmit"
-        />
+        <form
+          class="flex flex-col gap-4 pt-1 text-start"
+          novalidate
+          @submit.prevent="onSubmit"
+        >
+          <ListSection>
+            <FieldRow
+              label="Email"
+              for="login-email"
+            >
+              <UInput
+                id="login-email"
+                v-model="form.email"
+                type="email"
+                variant="none"
+                autocomplete="username"
+                placeholder="you@studio.com"
+                class="w-full"
+                :ui="{ base: 'px-0 text-end' }"
+              />
+            </FieldRow>
+            <FieldRow
+              label="Password"
+              for="login-password"
+            >
+              <UInput
+                id="login-password"
+                v-model="form.password"
+                type="password"
+                variant="none"
+                autocomplete="current-password"
+                placeholder="Required"
+                class="w-full"
+                :ui="{ base: 'px-0 text-end' }"
+              />
+            </FieldRow>
+          </ListSection>
+          <p
+            v-if="fieldErrors.email || fieldErrors.password"
+            class="-mt-2 px-4 text-footnote text-money-out"
+          >
+            {{ fieldErrors.email ?? fieldErrors.password }}
+          </p>
+          <UButton
+            type="submit"
+            label="Sign In"
+            size="xl"
+            block
+            :loading="loading"
+          />
+        </form>
       </div>
     </div>
 
     <!-- No public sign-up: accounts are created by an admin, then linked on
          the person's first Google sign-in. -->
-    <p class="mt-6 text-center text-xs text-dimmed">
-      Access is by invitation.
+    <p class="mt-10 text-footnote text-muted">
+      Access is by invitation ·
+      <NuxtLink
+        to="/privacy"
+        class="text-primary"
+      >Privacy</NuxtLink> ·
+      <NuxtLink
+        to="/terms"
+        class="text-primary"
+      >Terms</NuxtLink>
     </p>
   </div>
 </template>

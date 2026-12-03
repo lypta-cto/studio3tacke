@@ -6,7 +6,6 @@ export default defineNuxtConfig({
   // A private workspace needs no SEO; render where the truth lives.
   modules: [
     '@nuxt/eslint',
-    '@nuxt/fonts',
     '@nuxt/ui'
   ],
 
@@ -14,6 +13,28 @@ export default defineNuxtConfig({
 
   devtools: {
     enabled: true
+  },
+
+  // Feels native when added to the Home Screen: edge to edge under the
+  // status bar (the shell pads with env(safe-area-inset-*)), standalone,
+  // the studio's icon. theme-color follows light / dark in useApplyTheme.
+  app: {
+    head: {
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+        { name: 'apple-mobile-web-app-title', content: 'Studio 3 tačke' },
+        { name: 'application-name', content: 'Studio 3 tačke' },
+        { name: 'format-detection', content: 'telephone=no' }
+      ],
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
+        { rel: 'manifest', href: '/manifest.webmanifest' }
+      ]
+    }
   },
 
   css: ['~/assets/css/main.css'],
@@ -49,18 +70,5 @@ export default defineNuxtConfig({
         braceStyle: '1tbs'
       }
     }
-  },
-
-  // Families offered in Settings → Appearance (see app/assets/css/main.css)
-  fonts: {
-    defaults: {
-      weights: [400, 500, 600, 700]
-    },
-    families: [
-      { name: 'Inter', provider: 'google' },
-      { name: 'Geist', provider: 'google' },
-      { name: 'DM Sans', provider: 'google' },
-      { name: 'Plus Jakarta Sans', provider: 'google' }
-    ]
   }
 })

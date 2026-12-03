@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
- * A card that reads like a sheet: a one-line header (title · count · hint ·
- * link), a column-heading row, then rows the page renders on the SAME grid
- * template it passes in — so every value sits in its column down the
- * whole list. This is the house style for lists (see docs/style.md).
+ * A dense table in the Apple manner (Numbers / Finder list view): a section
+ * header above (title · count · hint · link), then on the rounded card a
+ * column-heading row and rows the page renders on the SAME grid template it
+ * passes in, so every value sits in its column down the whole list.
+ *
+ * Only for lists that need columns on a wide screen (the Money ledger, the
+ * year). Everything else is a ListSection of ListRows (docs/style.md).
  */
 defineProps<{
   title: string
@@ -32,69 +35,64 @@ defineSlots<{
 </script>
 
 <template>
-  <!-- Fills its grid cell: cards in one row stand equally tall, a long list scrolls inside -->
-  <section class="app-card flex h-full min-h-0 flex-col overflow-hidden">
-    <header class="flex items-center gap-2 px-4 py-2.5 sm:px-5">
-      <UIcon
-        v-if="icon"
-        :name="icon"
-        class="size-4 shrink-0 text-muted"
-      />
-      <h2 class="text-sm font-semibold text-highlighted">
+  <section class="flex min-h-0 min-w-0 flex-col">
+    <header class="flex min-h-7 items-end gap-2 px-4 pb-1.5">
+      <h2 class="truncate text-footnote uppercase text-muted">
         {{ title }}
       </h2>
       <span
         v-if="count !== undefined && count !== null"
-        class="rounded-full bg-elevated px-2 py-0.5 text-[11px] font-semibold tabular-nums text-default"
+        class="text-footnote tabular-nums text-dimmed"
       >{{ count }}</span>
       <span
         v-if="hint"
-        class="truncate text-xs text-muted"
+        class="truncate text-footnote text-dimmed"
       >{{ hint }}</span>
-      <span class="ml-auto flex items-center gap-1">
+      <span class="-mb-1 ml-auto flex shrink-0 items-center gap-1">
         <slot name="actions" />
         <UButton
           v-if="to"
           :to="to"
-          :label="toLabel ?? 'Open'"
-          icon="i-lucide-arrow-right"
-          trailing
-          color="neutral"
-          variant="ghost"
-          size="xs"
+          :label="toLabel ?? 'See All'"
+          color="primary"
+          variant="link"
+          size="sm"
+          class="px-0 font-normal"
         />
       </span>
     </header>
 
-    <div
-      v-if="headers?.length && !isEmpty"
-      class="hidden border-t border-default px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed sm:grid sm:px-5"
-      :class="columns"
-    >
-      <span
-        v-for="(header, index) in headers"
-        :key="index"
-        :class="header.align === 'right' ? 'text-right' : header.align === 'center' ? 'text-center' : ''"
-      >{{ header.label }}</span>
-    </div>
+    <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-section bg-default">
+      <div
+        v-if="headers?.length && !isEmpty"
+        class="hidden px-4 py-1.5 text-caption-1 font-medium text-muted shadow-[inset_0_-0.5px_0_var(--ui-border)] sm:grid"
+        :class="columns"
+      >
+        <span
+          v-for="(header, index) in headers"
+          :key="index"
+          :class="header.align === 'right' ? 'text-right' : header.align === 'center' ? 'text-center' : ''"
+        >{{ header.label }}</span>
+      </div>
 
-    <div
-      v-if="loading && isEmpty"
-      class="border-t border-default px-4 py-3 sm:px-5"
-    >
-      <USkeleton class="h-4 w-2/3" />
-    </div>
-    <p
-      v-else-if="isEmpty"
-      class="border-t border-default px-4 py-3 text-xs text-muted sm:px-5"
-    >
-      {{ empty ?? 'Nothing here.' }}
-    </p>
-    <div
-      v-else
-      class="min-h-0 flex-1 divide-y divide-default overflow-y-auto border-t border-default"
-    >
-      <slot />
+      <div
+        v-if="loading && isEmpty"
+        class="px-4 py-3.5"
+      >
+        <USkeleton class="h-4 w-2/3" />
+      </div>
+      <p
+        v-else-if="isEmpty"
+        class="px-4 py-3 text-subhead text-muted"
+      >
+        {{ empty ?? 'Nothing here.' }}
+      </p>
+      <div
+        v-else
+        class="s3t-scroll min-h-0 flex-1 overflow-y-auto [&>*+*]:shadow-[inset_0_0.5px_0_var(--ui-border)]"
+      >
+        <slot />
+      </div>
     </div>
   </section>
 </template>

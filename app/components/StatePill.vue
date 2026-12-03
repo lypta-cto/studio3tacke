@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The state pill of docs/style.md: fixed height, the full width of its grid
+ * A capsule (docs/style.md → StatePill): fixed height, the full width of its grid
  * column, an icon and a short label (a word, a date, "3/5"). One colour per
  * answer, by `tone`:
  *
@@ -36,12 +36,12 @@ const props = withDefaults(defineProps<{
 
 const TONES = {
   none: 'text-dimmed',
-  empty: 'ring-1 ring-default text-dimmed',
-  neutral: 'bg-elevated text-default',
+  empty: 'ring-1 ring-inset ring-default text-dimmed',
+  neutral: 'bg-elevated text-highlighted',
   quiet: 'bg-elevated text-muted',
-  done: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  attention: 'bg-amber-400/15 text-warning',
-  overdue: 'bg-red-500/15 text-red-400'
+  done: 'bg-money-in/14 text-money-in',
+  attention: 'bg-sys-orange/16 text-warning',
+  overdue: 'bg-money-out/12 text-money-out'
 }
 
 const text = computed(() =>
@@ -51,7 +51,7 @@ const text = computed(() =>
 
 <template>
   <span
-    class="h-6 w-full items-center justify-center gap-1 rounded-md px-1 text-[11px] font-medium tabular-nums"
+    class="h-6 w-full items-center justify-center gap-1 rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
     :class="[smUp ? 'hidden sm:flex' : 'flex', color ?? TONES[tone]]"
     :title="title"
   >

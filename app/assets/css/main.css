@@ -2,13 +2,30 @@
 @import "@nuxt/ui";
 
 /*
- * Design tokens.
- * Swap the brand scale below to re-skin the whole template for a new app.
+ * Studio 3 tačke — the design system (docs/style.md).
+ *
+ * Apple's Human Interface Guidelines are the guide: the system font, grouped
+ * backgrounds with white (dark: graphite) inset sections, hairline separators,
+ * label greys, one tint colour (the studio's terracotta), system green / red
+ * only for money in / out. Every colour has a light and a dark value.
+ *
+ * Three layers, top to bottom:
+ *   1. `@theme` — Tailwind tokens: the font, the type scale, the brand and
+ *      grey scales, the system colours as utilities (`text-money-in`,
+ *      `bg-sys-blue`, `bg-grouped`, `border-separator`…).
+ *   2. `--s3t-*` — the raw Apple values, light in :root, dark in .dark.
+ *   3. `--ui-*` — Nuxt UI's semantic variables mapped onto layer 2, so every
+ *      Nuxt UI component (and `text-muted`, `bg-elevated`, `border-default`)
+ *      already speaks Apple.
  */
-@theme static {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
 
-  /* Brand — terracotta (fired clay): active nav, primary buttons, focus rings */
+@theme static {
+  /* San Francisco on Apple devices, the platform UI font elsewhere */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+  /* Brand — terracotta (fired clay). The tint is --s3t-tint, not a shade
+     of this scale; the scale is here for washes and illustrations. */
   --color-brand-50: #fbf5f1;
   --color-brand-100: #f5e7de;
   --color-brand-200: #ebcdbb;
@@ -21,89 +38,384 @@
   --color-brand-900: #613126;
   --color-brand-950: #351712;
 
-  /* Ink — warm stone grey used for surfaces, borders and text */
-  --color-ink-50: #f7f6f4;
-  --color-ink-100: #efedea;
-  --color-ink-200: #e3e0db;
-  --color-ink-300: #cdc8c0;
-  --color-ink-400: #a29b90;
-  --color-ink-500: #776f64;
-  --color-ink-600: #5c554c;
-  --color-ink-700: #48423b;
-  --color-ink-800: #2e2a26;
-  --color-ink-900: #1d1a17;
-  --color-ink-950: #12100e;
+  /* Ink — Apple's system greys (systemGray6 … systemGray), the neutral scale */
+  --color-ink-50: #f9f9fb;
+  --color-ink-100: #f2f2f7;
+  --color-ink-200: #e5e5ea;
+  --color-ink-300: #d1d1d6;
+  --color-ink-400: #aeaeb2;
+  --color-ink-500: #8e8e93;
+  --color-ink-600: #636366;
+  --color-ink-700: #48484a;
+  --color-ink-800: #2c2c2e;
+  --color-ink-900: #1c1c1e;
+  --color-ink-950: #0d0d0e;
 }
 
+/* Tokens that change with light / dark resolve through --s3t-* (inline, so
+   a nested surface such as .s3t-elevated can redefine them) */
+@theme inline {
+  /* Surfaces */
+  --color-grouped: var(--s3t-bg);
+  --color-cell: var(--s3t-surface);
+  --color-cell-2: var(--s3t-surface-2);
+  --color-separator: var(--s3t-separator);
+  --color-fill: var(--s3t-fill);
+  --color-fill-2: var(--s3t-fill-2);
+  --color-fill-3: var(--s3t-fill-3);
+  --color-label: var(--s3t-label);
+  --color-label-2: var(--s3t-label-2);
+  --color-label-3: var(--s3t-label-3);
+  --color-tint: var(--s3t-tint);
+
+  /* Money: in / out (accessible system green and red) */
+  --color-money-in: var(--s3t-green);
+  --color-money-out: var(--s3t-red);
+
+  /* System colours — the fills behind row icons (white glyph on top) */
+  --color-sys-red: var(--s3t-sys-red);
+  --color-sys-orange: var(--s3t-sys-orange);
+  --color-sys-yellow: var(--s3t-sys-yellow);
+  --color-sys-green: var(--s3t-sys-green);
+  --color-sys-mint: var(--s3t-sys-mint);
+  --color-sys-teal: var(--s3t-sys-teal);
+  --color-sys-cyan: var(--s3t-sys-cyan);
+  --color-sys-blue: var(--s3t-sys-blue);
+  --color-sys-indigo: var(--s3t-sys-indigo);
+  --color-sys-purple: var(--s3t-sys-purple);
+  --color-sys-pink: var(--s3t-sys-pink);
+  --color-sys-brown: var(--s3t-sys-brown);
+  --color-sys-gray: var(--s3t-sys-gray);
+  --color-sys-tint: var(--s3t-tint);
+
+  /* Type scale — iOS sizes on a phone, macOS-dense from lg up (see :root) */
+  --text-large-title: var(--s3t-large-title);
+  --text-large-title--line-height: 1.2;
+  --text-large-title--letter-spacing: 0.01em;
+  --text-large-title--font-weight: 700;
+  --text-title-1: var(--s3t-title-1);
+  --text-title-1--line-height: 1.2;
+  --text-title-2: var(--s3t-title-2);
+  --text-title-2--line-height: 1.25;
+  --text-title-3: var(--s3t-title-3);
+  --text-title-3--line-height: 1.25;
+  --text-headline: var(--s3t-body);
+  --text-headline--line-height: 1.3;
+  --text-headline--font-weight: 600;
+  --text-body: var(--s3t-body);
+  --text-body--line-height: 1.3;
+  --text-callout: var(--s3t-callout);
+  --text-callout--line-height: 1.3;
+  --text-subhead: var(--s3t-subhead);
+  --text-subhead--line-height: 1.33;
+  --text-footnote: var(--s3t-footnote);
+  --text-footnote--line-height: 1.38;
+  --text-caption-1: var(--s3t-caption-1);
+  --text-caption-1--line-height: 1.33;
+  --text-caption-2: var(--s3t-caption-2);
+  --text-caption-2--line-height: 1.2;
+
+  /* Shape */
+  --radius-section: var(--s3t-radius-section);
+  --radius-control: 10px;
+  --radius-sheet: 14px;
+
+  /* Motion — fast and ease-out, like UIKit's default curve */
+  --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* ---------------------------------------------------------------------------
+ * Raw Apple values — light
+ * ------------------------------------------------------------------------- */
 :root,
 .light {
-  --ui-radius: 0.5rem;
+  color-scheme: light;
 
-  /* Grey canvas the white cards sit on */
-  --app-canvas: #f4f1ec;
-  --app-card-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 1px 3px rgb(16 24 40 / 6%);
+  /* Backgrounds (systemGroupedBackground and friends) */
+  --s3t-bg: #f2f2f7;
+  --s3t-surface: #fff;
+  --s3t-surface-2: #f2f2f7;
+  --s3t-elevated: #fff;
+
+  /* Labels */
+  --s3t-label: #000;
+  --s3t-label-2: rgb(60 60 67 / 60%);
+  --s3t-label-3: rgb(60 60 67 / 30%);
+  --s3t-label-dimmed: rgb(60 60 67 / 42%);
+
+  /* Separators and fills */
+  --s3t-separator: rgb(60 60 67 / 29%);
+  --s3t-separator-opaque: #c6c6c8;
+  --s3t-fill: rgb(120 120 128 / 20%);
+  --s3t-fill-2: rgb(120 120 128 / 16%);
+  --s3t-fill-3: rgb(118 118 128 / 12%);
+  --s3t-fill-4: rgb(116 116 128 / 8%);
+
+  /* The tint: terracotta, 5:1 on white, 4.5:1 on the grouped grey */
+  --s3t-tint: #b05437;
+
+  /* Money in / out — Apple's accessible green and red (text on white) */
+  --s3t-green: #248a3d;
+  --s3t-red: #d70015;
+  --s3t-orange: #c93400;
+
+  /* System colours for icon tiles */
+  --s3t-sys-red: #ff3b30;
+  --s3t-sys-orange: #ff9500;
+  --s3t-sys-yellow: #fc0;
+  --s3t-sys-green: #34c759;
+  --s3t-sys-mint: #00c7be;
+  --s3t-sys-teal: #30b0c7;
+  --s3t-sys-cyan: #32ade6;
+  --s3t-sys-blue: #007aff;
+  --s3t-sys-indigo: #5856d6;
+  --s3t-sys-purple: #af52de;
+  --s3t-sys-pink: #ff2d55;
+  --s3t-sys-brown: #a2845e;
+  --s3t-sys-gray: #8e8e93;
+
+  /* Materials: bars and the sidebar, translucent over the content */
+  --s3t-bar: rgb(249 249 249 / 80%);
+  --s3t-sidebar: rgb(236 236 240 / 72%);
+  --s3t-sheet-shadow: 0 10px 40px -12px rgb(0 0 0 / 25%), 0 0 0 0.5px rgb(0 0 0 / 5%);
+  --s3t-overlay: rgb(0 0 0 / 22%);
+
+  /* Type scale — iOS (Dynamic Type "Large", the default) */
+  --s3t-large-title: 2.125rem;
+  --s3t-title-1: 1.75rem;
+  --s3t-title-2: 1.375rem;
+  --s3t-title-3: 1.25rem;
+  --s3t-body: 1.0625rem;
+  --s3t-callout: 1rem;
+  --s3t-subhead: 0.9375rem;
+  --s3t-footnote: 0.8125rem;
+  --s3t-caption-1: 0.75rem;
+  --s3t-caption-2: 0.6875rem;
+
+  --s3t-radius-section: 12px;
+
+  /* Nuxt UI, mapped onto the above */
+  --ui-radius: 0.4167rem;
+  --ui-primary: var(--s3t-tint);
+  --ui-success: var(--s3t-green);
+  --ui-error: var(--s3t-red);
+  --ui-warning: var(--s3t-orange);
+  --ui-info: #0066cc;
+  --ui-bg: var(--s3t-surface);
+  --ui-bg-muted: var(--s3t-fill-4);
+  --ui-bg-elevated: var(--s3t-fill-3);
+  --ui-bg-accented: var(--s3t-fill);
+  --ui-bg-inverted: #000;
+  --ui-text-highlighted: var(--s3t-label);
+  --ui-text: var(--s3t-label);
+  --ui-text-toned: rgb(60 60 67 / 82%);
+  --ui-text-muted: var(--s3t-label-2);
+  --ui-text-dimmed: var(--s3t-label-dimmed);
+  --ui-text-inverted: #fff;
+  --ui-border: var(--s3t-separator);
+  --ui-border-muted: rgb(60 60 67 / 16%);
+  --ui-border-accented: var(--s3t-separator-opaque);
+  --ui-border-inverted: #000;
 }
 
+/* From lg up the app is on a Mac: macOS sizes, denser rows */
+@media (min-width: 1024px) {
+  :root {
+    --s3t-large-title: 1.75rem;
+    --s3t-title-1: 1.5rem;
+    --s3t-title-2: 1.25rem;
+    --s3t-title-3: 1.125rem;
+    --s3t-body: 0.9375rem;
+    --s3t-callout: 0.875rem;
+    --s3t-subhead: 0.8125rem;
+    --s3t-footnote: 0.75rem;
+    --s3t-caption-1: 0.6875rem;
+    --s3t-caption-2: 0.625rem;
+    --s3t-radius-section: 10px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Raw Apple values — dark
+ * ------------------------------------------------------------------------- */
 .dark {
-  /* Cards are lighter than the canvas in dark mode, so --ui-bg is lifted */
-  --ui-bg: #1c1916;
-  --app-canvas: #12100e;
-  --app-card-shadow: none;
+  color-scheme: dark;
+
+  --s3t-bg: #000;
+  --s3t-surface: #1c1c1e;
+  --s3t-surface-2: #2c2c2e;
+  --s3t-elevated: #1c1c1e;
+
+  --s3t-label: #fff;
+  --s3t-label-2: rgb(235 235 245 / 60%);
+  --s3t-label-3: rgb(235 235 245 / 30%);
+  --s3t-label-dimmed: rgb(235 235 245 / 40%);
+
+  --s3t-separator: rgb(84 84 88 / 65%);
+  --s3t-separator-opaque: #38383a;
+  --s3t-fill: rgb(120 120 128 / 36%);
+  --s3t-fill-2: rgb(120 120 128 / 32%);
+  --s3t-fill-3: rgb(118 118 128 / 24%);
+  --s3t-fill-4: rgb(118 118 128 / 18%);
+
+  /* Lifted for dark: 4.7:1 on #1c1c1e, white text on it 3.6:1 like systemBlue */
+  --s3t-tint: #d4693f;
+
+  --s3t-green: #30d158;
+  --s3t-red: #ff453a;
+  --s3t-orange: #ff9f0a;
+
+  --s3t-sys-red: #ff453a;
+  --s3t-sys-orange: #ff9f0a;
+  --s3t-sys-yellow: #ffd60a;
+  --s3t-sys-green: #30d158;
+  --s3t-sys-mint: #63e6e2;
+  --s3t-sys-teal: #40c8e0;
+  --s3t-sys-cyan: #64d2ff;
+  --s3t-sys-blue: #0a84ff;
+  --s3t-sys-indigo: #5e5ce6;
+  --s3t-sys-purple: #bf5af2;
+  --s3t-sys-pink: #ff375f;
+  --s3t-sys-brown: #ac8e68;
+  --s3t-sys-gray: #8e8e93;
+
+  --s3t-bar: rgb(22 22 23 / 80%);
+  --s3t-sidebar: rgb(30 30 32 / 72%);
+  --s3t-sheet-shadow: 0 10px 40px -12px rgb(0 0 0 / 70%), 0 0 0 0.5px rgb(255 255 255 / 10%);
+  --s3t-overlay: rgb(0 0 0 / 48%);
+
+  --ui-primary: var(--s3t-tint);
+  --ui-success: var(--s3t-green);
+  --ui-error: var(--s3t-red);
+  --ui-warning: var(--s3t-orange);
+  --ui-info: #0a84ff;
+  --ui-bg: var(--s3t-surface);
+  --ui-bg-muted: var(--s3t-fill-4);
+  --ui-bg-elevated: var(--s3t-fill-3);
+  --ui-bg-accented: var(--s3t-fill);
+  --ui-bg-inverted: #fff;
+  --ui-text-highlighted: var(--s3t-label);
+  --ui-text: var(--s3t-label);
+  --ui-text-toned: rgb(235 235 245 / 82%);
+  --ui-text-muted: var(--s3t-label-2);
+  --ui-text-dimmed: var(--s3t-label-dimmed);
+  --ui-text-inverted: #000;
+  --ui-border: var(--s3t-separator);
+  --ui-border-muted: rgb(84 84 88 / 40%);
+  --ui-border-accented: var(--s3t-separator-opaque);
+  --ui-border-inverted: #fff;
 }
 
-/* The dashboard canvas — sidebar and page body sit on this */
-.app-canvas {
-  background-color: var(--app-canvas);
+/*
+ * Elevated surfaces — sheets, popovers. In dark mode iOS lifts a sheet to
+ * #1c1c1e and the cells on it to #2c2c2e; light mode stays the same.
+ */
+.dark .s3t-elevated {
+  --s3t-bg: #1c1c1e;
+  --s3t-surface: #2c2c2e;
+  --ui-bg: #2c2c2e;
 }
 
-/* White rounded card matching the reference design */
+/* ---------------------------------------------------------------------------
+ * Base
+ * ------------------------------------------------------------------------- */
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizelegibility;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--s3t-bg);
+  color: var(--s3t-label);
+  font-feature-settings: 'kern';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/*
+ * iOS Safari zooms into any field whose text is under 16px. Under a finger
+ * every field is at least 16px; on a Mac the components' own sizes stand.
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Numbers that line up: money, times, counts */
+.s3t-money {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The grouped background every page sits on */
+.app-canvas,
+.s3t-grouped {
+  background-color: var(--s3t-bg);
+}
+
+/* An inset grouped section's surface — for blocks that are not a ListSection */
 .app-card {
-  @apply bg-default rounded-2xl border border-default;
-
-  box-shadow: var(--app-card-shadow);
-  transition: box-shadow 200ms ease, border-color 200ms ease;
+  background-color: var(--s3t-surface);
+  border-radius: var(--s3t-radius-section);
 }
 
-/* Square white icon button used in the top bar */
-.app-icon-btn {
-  @apply size-9 justify-center rounded-xl bg-default border border-default text-toned;
-
-  box-shadow: var(--app-card-shadow);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+/* Translucent chrome: navigation bar, tab bar, toolbars */
+.s3t-bar {
+  background-color: var(--s3t-bar);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
 
-.app-icon-btn:hover {
-  @apply bg-elevated border-accented;
+/* The Mac sidebar's vibrancy: the canvas shows through, blurred */
+.s3t-sidebar {
+  background-color: var(--s3t-sidebar);
+  backdrop-filter: saturate(180%) blur(30px);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
 }
 
-.app-icon-btn:active {
-  transform: scale(0.94);
+/* Hairlines: 0.5px on retina, drawn as inset shadows so they add no height */
+.s3t-hairline-b {
+  box-shadow: inset 0 -0.5px 0 var(--s3t-separator);
+}
+
+.s3t-hairline-t {
+  box-shadow: inset 0 0.5px 0 var(--s3t-separator);
+}
+
+/* Press feedback for rows and tiles: no hover-only affordances */
+.s3t-pressable {
+  transition: background-color 120ms var(--ease-apple);
+}
+
+.s3t-pressable:active {
+  background-color: var(--s3t-fill-3);
+}
+
+@media (hover: hover) {
+  .s3t-pressable:hover {
+    background-color: var(--s3t-fill-4);
+  }
+}
+
+/* Scrollbars as on a Mac: thin, only the thumb */
+.s3t-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--s3t-label-3) transparent;
 }
 
 /*
- * Small round button on the sidebar's edge. Kept separate from .app-icon-btn
- * because these rules are unlayered and would otherwise win over any size or
- * radius utility set on the element.
+ * Page entrance — content only fades up, chrome never flickers. Keyed on the
+ * path in AppPage, so a query change (Money's ?month=) does not replay it.
  */
-.app-edge-btn {
-  @apply size-6 justify-center rounded-full bg-default border border-default text-toned;
-
-  box-shadow: var(--app-card-shadow);
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-.app-edge-btn:hover {
-  @apply bg-elevated border-accented text-highlighted;
-}
-
-/*
- * One-shot entrance for page content. A leave transition would blank the panel
- * between routes, so content only animates in — the top bar never flickers.
- */
-@keyframes app-page-in {
+@keyframes s3t-page-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
 
   to {
@@ -113,95 +425,56 @@
 }
 
 .app-page-in {
-  animation: app-page-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: s3t-page-in 240ms var(--ease-apple) both;
 }
 
-/* Stagger the direct children so cards cascade in rather than arriving as a block */
-.app-page-in > * {
-  animation: app-page-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.app-page-in > :nth-child(2) {
-  animation-delay: 40ms;
-}
-
-.app-page-in > :nth-child(3) {
-  animation-delay: 80ms;
-}
-
-.app-page-in > :nth-child(n + 4) {
-  animation-delay: 120ms;
-}
-
-/* Slow drift for the artwork on the sign-in screen's brand column */
-@keyframes s3t-drift {
+@keyframes s3t-sheet-up {
   from {
-    transform: scale(1) translate3d(0, 0, 0);
+    transform: translateY(100%);
   }
 
   to {
-    transform: scale(1.08) translate3d(-2%, -1.5%, 0);
+    transform: none;
   }
 }
 
-.s3t-drift {
-  animation: s3t-drift 34s ease-in-out infinite alternate;
-  transform-origin: 60% 50%;
-  will-change: transform;
+@keyframes s3t-sheet-down {
+  from {
+    transform: none;
+  }
+
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes s3t-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes s3t-fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-card,
-  .app-icon-btn {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
-
-  .app-page-in,
-  .app-page-in > *,
-  .s3t-drift {
-    animation: none;
-  }
-}
-
-/*
- * No `scrollbar-gutter` on <html> on purpose. Both shells pin themselves to the
- * viewport — the dashboard is `fixed inset-0`, the auth screen is `h-svh
- * overflow-hidden` — so the document never scrolls and a reserved gutter would
- * only show up as a dead strip down the right edge of the login artwork.
- */
-
-/*
- * Font choices offered in Settings → Appearance.
- * The literal `font-family` is what @nuxt/fonts scans to generate @font-face;
- * the `--font-sans` override is what Tailwind's `font-sans` utility reads.
- * Add a family here and in `FONTS` in useThemeSettings.ts to offer a new one.
- */
-.app-font-inter {
-  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-}
-
-.app-font-geist {
-  font-family: 'Geist', ui-sans-serif, system-ui, sans-serif;
-
-  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
-}
-
-.app-font-dm-sans {
-  font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
-
-  --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
-}
-
-.app-font-jakarta {
-  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-
-  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-}
-
-.app-font-system {
-  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-
-  --font-sans: ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
