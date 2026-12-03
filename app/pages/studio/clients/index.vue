@@ -160,6 +160,7 @@ const emptyLine = computed(() => {
           color="primary"
           variant="ghost"
           square
+          class="p-1.5"
           aria-label="Sort and show archived"
         />
       </UDropdownMenu>
@@ -167,18 +168,19 @@ const emptyLine = computed(() => {
 
     <!-- Search, then All / Regulars -->
     <template #header>
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
         <UInput
           v-model="search"
           icon="i-lucide-search"
           placeholder="Name, phone, Instagram or tag"
-          class="w-full"
+          class="w-full lg:max-w-sm"
           type="search"
           enterkeyhint="search"
           aria-label="Search people"
         />
         <SegmentedControl
           v-model="filter"
+          class="lg:ms-auto lg:w-96"
           label="Who"
           :items="[{ label: 'All', value: 'all' }, { label: regulars ? `Regulars (${regulars})` : 'Regulars', value: 'regulars' }, { label: companies ? `Companies (${companies})` : 'Companies', value: 'companies' }]"
         />

@@ -9,7 +9,10 @@ const { name } = useWorkspace()
 </script>
 
 <template>
-  <!-- The mark on its tint tile heads the sidebar; collapsed, it sits on the rail's centre line -->
+  <!-- The mark on its tint tile heads the sidebar; collapsed, it sits on the rail's centre line.
+       The studio's name is never cut to an ellipsis on one line: it wraps
+       onto a second (14px, tight) when it doesn't fit, as a macOS sidebar
+       title does -->
   <NuxtLink
     to="/"
     class="flex min-w-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
@@ -22,7 +25,7 @@ const { name } = useWorkspace()
 
     <span
       v-if="!collapsed"
-      class="truncate text-[15px] font-semibold text-highlighted"
+      class="line-clamp-2 min-w-0 flex-1 text-[14px] leading-[17px] font-semibold text-pretty break-words text-highlighted"
     >
       {{ name }}
     </span>

@@ -4,6 +4,16 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-03
 
+- **Full width, one bar** — AppPage uses the panel's full width (16 / 24 /
+  32 / 40 px sides, capped at 1536 px on a very large display) and the bar's
+  items share that column, so "+" and the avatar sit on the right edge;
+  `wide` is gone. Home is two columns from xl (balance, what happened,
+  recent · this month, this week), Settings two columns from xl. Sidebar:
+  sections show a disclosure chevron and start open (`s3t-nav-folded`
+  replaces `s3t-nav-open`, which left Studio folded with no chevron); the
+  studio's name wraps instead of being cut off; the sidebar has a fixed id
+  so its size cookie no longer changes per build.
+
 - **Studio v1** — the whole v1 domain on screen. The "+" offers Payment in
   (asks what for: workshop booking, course block, event, service, voucher,
   product sale, other income), Expense (group → category → cash or bank),

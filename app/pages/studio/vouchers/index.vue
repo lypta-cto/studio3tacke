@@ -67,16 +67,17 @@ useQuickActions().consumeAdd(['voucher'] as const, () => {
 <template>
   <AppPage title="Vouchers">
     <template #header>
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
         <UInput
           v-model="search"
           icon="i-lucide-search"
           placeholder="Code, for whom or bought by"
           type="search"
-          class="w-full"
+          class="w-full lg:max-w-sm"
         />
         <SegmentedControl
           v-model="status"
+          class="lg:ms-auto lg:w-96"
           label="Show"
           :items="[{ label: 'To use', value: 'sold' }, { label: 'Redeemed', value: 'redeemed' }, { label: 'All', value: 'all' }]"
         />

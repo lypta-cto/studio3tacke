@@ -152,6 +152,7 @@ const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p
           color="primary"
           variant="ghost"
           square
+          class="p-1.5"
           aria-label="New course schedule"
           @click="newSession(true)"
         />

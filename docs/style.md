@@ -9,7 +9,8 @@ design at 375 px first, then let it breathe on a wide screen.
 
 ## Principles
 
-1. **Clarity.** One column of inset grouped sections on a grey background.
+1. **Clarity.** Inset grouped sections on a grey background — one column
+   on a phone; on a Mac the page uses the window's width (see AppPage).
    Text is legible, icons are precise, nothing decorative competes with
    content. Big, bold page titles; everything else quiet.
 2. **Deference.** The chrome (bars, sidebar, sheets) is translucent and
@@ -77,10 +78,15 @@ restyle a Nuxt UI component on a page; fix it in `app.config.ts`.
 ## Shell
 
 - **Mac / iPad landscape (`lg` and up)** — `AppSidebar`: the CTO app's
-  source list made macOS: translucent vibrancy surface, Home on top, then
-  **Studio** and **Economy** under quiet headings that fold, tinted glyphs,
-  the current page on a rounded **accent pill**, Settings and Sign out in
-  the footer, collapsible to an icon rail. Content is centred.
+  source list made macOS: translucent vibrancy surface, the studio's name
+  on top (wraps to two lines rather than cutting off), Home, then
+  **Studio** and **Economy** under quiet headings with an always-visible
+  disclosure chevron (Finder): open by default, a fold is remembered in the
+  cookie `s3t-nav-folded`, and a folded section opens by itself when you
+  land on one of its pages. Tinted glyphs, the current page on a rounded
+  **accent pill**, Settings and Sign out in the footer, collapsible to an
+  icon rail (`id="main"`, so its size is remembered as
+  `s3t-dashboard-sidebar-main`). Content fills the panel next to it.
 - **Phone / iPad portrait (below `lg`)** — `TabBar`: Home · Sessions ·
   People · Money · More. Everything else (Programs, Invoices, Settings,
   Privacy, Terms, Sign out) is in **More** (`pages/more.vue`).
@@ -94,9 +100,32 @@ restyle a Nuxt UI component on a page; fix it in `app.config.ts`.
 
 ### `AppPage` — every signed-in screen
 
-Navigation bar + Large Title + content column. The bar is see-through until
+Navigation bar + Large Title + content. The bar is see-through until
 the title scrolls under it, then it turns into material with a hairline and
-the title appears small in its centre.
+the title appears small in its centre. **The bar is the same on every
+screen** — no page builds its own header or sticky toolbar:
+
+- 44 px tall on a phone, 52 px on a Mac; the material spans the whole panel.
+- Leading: "‹ Back" when `back` is set (the chevron's glyph sits on the
+  content's edge on a Mac, a little outside it on a phone, as in iOS).
+  Middle: the collapsed title. Trailing, in this order: the page's
+  `#actions` (ghost tint buttons; an icon-only one is `square class="p-1.5"`),
+  the "+", and on a Mac the avatar on the far right. Below `lg` the avatar
+  is hidden (the account is in More).
+- **Width** — the bar's items and the content share one column (`COLUMN`
+  in `AppPage.vue`, the only place it is set): the panel's full width, sides
+  16 px phone · 24 px `sm` · 32 px `lg` · 40 px `xl`, capped at 96rem
+  (1536 px) only on a very large display, centred there. So the back
+  button, the large title and the sections start on one line and the avatar
+  ends where the sections end. There is no narrow or `wide` mode any more.
+- A page that would be a lone list of rows stretched across a Mac lays its
+  sections out in a grid itself, one column below `xl`:
+  `<div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">` with a
+  column wrapper per side. When the phone's order differs from the
+  columns', make the wrappers `contents xl:flex xl:flex-col xl:gap-8` and
+  put `order-N xl:order-none` on each section (Home, Settings).
+- Controls in `#header` keep their natural width on a Mac (a search field
+  `lg:max-w-sm`, a SegmentedControl `lg:w-80`), never a 1400 px slider.
 
 ```vue
 <AppPage title="Programs" back="Studio" back-to="/studio" :add="false">
@@ -107,9 +136,9 @@ the title appears small in its centre.
 ```
 
 `back` (true or the previous screen's title) shows "‹ Studio"; `add`
-(default on) shows the one "+"; `wide` widens the column from `max-w-3xl`
-to `max-w-6xl` for a dense table; `description` is one quiet line under the
-title. Sections in the default slot are spaced for you (`gap-7`).
+(default on) shows the one "+"; `description` is one quiet line under the
+title. Sections in the default slot are spaced for you (`gap-7`, `gap-8`
+on a Mac).
 
 ### `ListSection` + `ListRow` — the building block
 

@@ -78,6 +78,7 @@ useQuickActions().consumeAdd(['event'] as const, () => {
     <template #header>
       <SegmentedControl
         v-model="when"
+        class="lg:w-80"
         label="When"
         :items="[{ label: 'Coming', value: 'coming' }, { label: 'Past', value: 'past' }]"
       />

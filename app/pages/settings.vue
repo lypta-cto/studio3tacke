@@ -129,134 +129,153 @@ async function saveAll() {
       </p>
     </div>
 
-    <ListSection
-      header="Profile"
-      footer="Your name is how you're shown to the rest of the studio. The email is how you sign in; changing it isn't supported yet."
-    >
-      <FieldRow
-        label="Name"
-        for="settings-name"
-      >
-        <UInput
-          id="settings-name"
-          v-model="profile.full_name"
-          variant="none"
-          placeholder="Your name"
-          autocomplete="name"
-          class="w-full"
-          :ui="{ base: 'px-0 text-end' }"
-          @keyup.enter="profileChanged && saveProfile()"
-        />
-      </FieldRow>
-      <ListRow
-        title="Email"
-        :value="user?.email"
-      />
-    </ListSection>
-
-    <ListSection
-      header="Studio"
-      :footer="canEditWorkspace
-        ? 'The name shows in the sidebar, the browser tab and on the sign-in screen; the tagline under it.'
-        : 'Only an admin can change the studio\'s name and tagline.'"
-    >
-      <FieldRow
-        label="Name"
-        for="settings-workspace"
-      >
-        <UInput
-          id="settings-workspace"
-          v-model="workspaceForm.name"
-          variant="none"
-          placeholder="Studio 3 tačke"
-          class="w-full"
-          :ui="{ base: 'px-0 text-end' }"
-          :disabled="!canEditWorkspace"
-          @keyup.enter="workspaceChanged && saveWorkspace()"
-        />
-      </FieldRow>
-      <FieldRow
-        label="Tagline"
-        for="settings-tagline"
-        stacked
-      >
-        <UTextarea
-          id="settings-tagline"
-          v-model="workspaceForm.tagline"
-          variant="none"
-          placeholder="Clay, classes and invoices in one place."
-          :rows="2"
-          autoresize
-          class="w-full"
-          :ui="{ base: 'px-0' }"
-          :disabled="!canEditWorkspace"
-        />
-      </FieldRow>
-    </ListSection>
-
-    <ListSection
-      header="Appearance"
-      footer="Automatic follows your iPhone or Mac. The accent colour marks buttons, links and what's selected. Both are kept on this device."
-      divided
-    >
-      <div class="p-3">
-        <ClientOnly>
-          <SegmentedControl
-            v-model="mode"
-            :items="MODES"
-            label="Appearance"
-          />
-          <template #fallback>
-            <div class="h-8 rounded-[9px] bg-elevated" />
-          </template>
-        </ClientOnly>
-      </div>
-      <div class="px-4 py-3">
-        <div class="flex items-baseline justify-between gap-3">
-          <span class="text-body text-highlighted">Accent Colour</span>
-          <span class="text-body text-muted">{{ currentAccent.label }}</span>
-        </div>
-        <ClientOnly>
-          <div
-            role="radiogroup"
-            aria-label="Accent colour"
-            class="mt-3 grid grid-cols-5 justify-items-center gap-y-3 sm:flex sm:flex-wrap sm:gap-3"
+    <!-- One column on a phone; on a wide screen two, as macOS Settings
+         groups its panes: you and the studio · how it looks and who works.
+         Below xl the columns dissolve (`contents`) and `order-*` keeps the
+         phone's order -->
+    <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
+      <div class="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-8">
+        <ListSection
+          class="order-1 xl:order-none"
+          header="Profile"
+          footer="Your name is how you're shown to the rest of the studio. The email is how you sign in; changing it isn't supported yet."
+        >
+          <FieldRow
+            label="Name"
+            for="settings-name"
           >
-            <button
-              v-for="color in ACCENT_COLORS"
-              :key="color.value"
-              type="button"
-              role="radio"
-              :aria-checked="accent === color.value"
-              :aria-label="color.label"
-              :title="color.label"
-              class="relative size-8 rounded-full cursor-pointer ring-1 ring-inset ring-black/10 transition-transform duration-150 active:scale-90 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              :class="accent === color.value && 'ring-2 ring-offset-2 ring-offset-default ring-(--swatch)'"
-              :style="{ '--swatch': $colorMode.value === 'dark' ? color.dark : color.light, 'backgroundColor': 'var(--swatch)' }"
-              @click="setAccent(color.value)"
-            >
-              <span
-                v-if="accent === color.value"
-                class="absolute inset-0 m-auto size-2.5 rounded-full bg-white"
-              />
-            </button>
-          </div>
-          <template #fallback>
-            <div class="mt-3 h-8" />
-          </template>
-        </ClientOnly>
+            <UInput
+              id="settings-name"
+              v-model="profile.full_name"
+              variant="none"
+              placeholder="Your name"
+              autocomplete="name"
+              class="w-full"
+              :ui="{ base: 'px-0 text-end' }"
+              @keyup.enter="profileChanged && saveProfile()"
+            />
+          </FieldRow>
+          <ListRow
+            title="Email"
+            :value="user?.email"
+          />
+        </ListSection>
+
+        <ListSection
+          class="order-2 xl:order-none"
+          header="Studio"
+          :footer="canEditWorkspace
+            ? 'The name shows in the sidebar, the browser tab and on the sign-in screen; the tagline under it.'
+            : 'Only an admin can change the studio\'s name and tagline.'"
+        >
+          <FieldRow
+            label="Name"
+            for="settings-workspace"
+          >
+            <UInput
+              id="settings-workspace"
+              v-model="workspaceForm.name"
+              variant="none"
+              placeholder="Studio 3 tačke"
+              class="w-full"
+              :ui="{ base: 'px-0 text-end' }"
+              :disabled="!canEditWorkspace"
+              @keyup.enter="workspaceChanged && saveWorkspace()"
+            />
+          </FieldRow>
+          <FieldRow
+            label="Tagline"
+            for="settings-tagline"
+            stacked
+          >
+            <UTextarea
+              id="settings-tagline"
+              v-model="workspaceForm.tagline"
+              variant="none"
+              placeholder="Clay, classes and invoices in one place."
+              :rows="2"
+              autoresize
+              class="w-full"
+              :ui="{ base: 'px-0' }"
+              :disabled="!canEditWorkspace"
+            />
+          </FieldRow>
+        </ListSection>
+
+        <ListSection
+          class="order-5 xl:order-none"
+          footer="The cash jar, the bank account and any other place money sits; the categories income and expenses are sorted by."
+        >
+          <ListRow
+            title="Accounts and Categories"
+            icon="i-lucide-banknote"
+            icon-color="green"
+            to="/money/settings"
+          />
+        </ListSection>
       </div>
-    </ListSection>
 
-    <StudioTeamSection />
+      <div class="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-8">
+        <ListSection
+          class="order-3 xl:order-none"
+          header="Appearance"
+          footer="Automatic follows your iPhone or Mac. The accent colour marks buttons, links and what's selected. Both are kept on this device."
+          divided
+        >
+          <div class="p-3">
+            <ClientOnly>
+              <SegmentedControl
+                v-model="mode"
+                :items="MODES"
+                label="Appearance"
+              />
+              <template #fallback>
+                <div class="h-8 rounded-[9px] bg-elevated" />
+              </template>
+            </ClientOnly>
+          </div>
+          <div class="px-4 py-3">
+            <div class="flex items-baseline justify-between gap-3">
+              <span class="text-body text-highlighted">Accent Colour</span>
+              <span class="text-body text-muted">{{ currentAccent.label }}</span>
+            </div>
+            <ClientOnly>
+              <div
+                role="radiogroup"
+                aria-label="Accent colour"
+                class="mt-3 grid grid-cols-5 justify-items-center gap-y-3 sm:flex sm:flex-wrap sm:gap-3"
+              >
+                <button
+                  v-for="color in ACCENT_COLORS"
+                  :key="color.value"
+                  type="button"
+                  role="radio"
+                  :aria-checked="accent === color.value"
+                  :aria-label="color.label"
+                  :title="color.label"
+                  class="relative size-8 rounded-full cursor-pointer ring-1 ring-inset ring-black/10 transition-transform duration-150 active:scale-90 motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  :class="accent === color.value && 'ring-2 ring-offset-2 ring-offset-default ring-(--swatch)'"
+                  :style="{ '--swatch': $colorMode.value === 'dark' ? color.dark : color.light, 'backgroundColor': 'var(--swatch)' }"
+                  @click="setAccent(color.value)"
+                >
+                  <span
+                    v-if="accent === color.value"
+                    class="absolute inset-0 m-auto size-2.5 rounded-full bg-white"
+                  />
+                </button>
+              </div>
+              <template #fallback>
+                <div class="mt-3 h-8" />
+              </template>
+            </ClientOnly>
+          </div>
+        </ListSection>
 
-    <ListSection footer="The cash jar, the bank account and any other place money sits; the categories income and expenses are sorted by.">
-      <ListRow
-        title="Accounts and Categories"
-        icon="i-lucide-banknote"
-        icon-color="green"
-        to="/money/settings"
-      />
-    </ListSection>
+        <!-- Wrapped: the section has more than one root (its sheet), so a class would not land -->
+        <div class="order-4 min-w-0 xl:order-none">
+          <StudioTeamSection />
+        </div>
+      </div>
+    </div>
   </AppPage>
 </template>

@@ -251,7 +251,6 @@ function updated(invoice: Invoice) {
   <AppPage
     title="Invoices"
     :description="syncedLine"
-    wide
   >
     <template
       v-if="canSync"

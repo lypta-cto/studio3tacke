@@ -11,9 +11,14 @@ import type { BreadcrumbItem } from '@nuxt/ui'
  * - `back` puts "‹ Previous" on the left (the previous screen's title, from
  *   `back` as a string, else the breadcrumb's last link, else "Back").
  * - The trailing side holds the page's `actions`, the one "+" (AddButton;
- *   `:add="false"` hides it) and, on a Mac, the user's face.
- * - Content is one column, `max-w-3xl` (iPad Settings width) or `wide` for
- *   a screen with a dense table; it clears the phone's tab bar.
+ *   `:add="false"` hides it) and, on a Mac, the user's face — always in
+ *   that order, the face on the far right.
+ * - The bar's material spans the whole panel; its items and the content
+ *   share one column (`COLUMN`): the panel's full width with 16 / 24 / 32 /
+ *   40 px sides (phone / tablet / Mac / wide Mac), capped at 96rem (1536 px)
+ *   only on a very large display. A page that would be a lone list of rows
+ *   at that width lays its sections out in a grid itself (Home, Settings).
+ *   It clears the phone's tab bar.
  *
  *   <AppPage title="Programs" back="Studio" back-to="/studio">
  *     <template #actions><UButton … /></template>
@@ -32,16 +37,20 @@ const props = withDefaults(defineProps<{
   backTo?: string
   /** The "+" in the bar (on by default) */
   add?: boolean
-  /** Wide content for dense tables (Money on a Mac) */
-  wide?: boolean
 }>(), {
   description: undefined,
   breadcrumb: undefined,
   back: false,
   backTo: undefined,
-  add: true,
-  wide: false
+  add: true
 })
+
+/**
+ * The one column the bar's items and the content share, so the back button,
+ * the large title and the sections start on the same line and the avatar
+ * ends where the sections end. Change it here only (docs/style.md → AppPage).
+ */
+const COLUMN = 'mx-auto w-full max-w-[96rem] px-4 sm:px-6 lg:px-8 xl:px-10'
 
 defineSlots<{
   /** Buttons in the navigation bar, before the "+" */
@@ -112,14 +121,16 @@ onBeforeUnmount(() => observer?.disconnect())
         :class="collapsed ? 's3t-bar s3t-hairline-b' : 'bg-grouped'"
       >
         <div
-          class="mx-auto grid h-11 w-full grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 sm:px-4 lg:h-13 lg:px-8"
-          :class="wide ? 'max-w-6xl' : 'max-w-3xl'"
+          class="grid h-11 grid-cols-[1fr_auto_1fr] items-center gap-2 lg:h-13"
+          :class="COLUMN"
         >
           <div class="flex min-w-0 items-center">
+            <!-- Pulled out so the chevron's glyph, not its box, sits on the
+                 column's edge (on a phone a little outside it, as in iOS) -->
             <button
               v-if="back"
               type="button"
-              class="-ms-1 flex min-h-11 min-w-0 items-center gap-0.5 rounded-lg pe-2 text-[17px] text-primary outline-none transition-opacity active:opacity-50 focus-visible:ring-2 focus-visible:ring-primary/40 lg:text-[15px]"
+              class="-ms-3 flex min-h-11 min-w-0 items-center gap-0.5 rounded-lg pe-2 text-[17px] text-primary outline-none transition-opacity active:opacity-50 focus-visible:ring-2 focus-visible:ring-primary/40 lg:-ms-2 lg:text-[15px]"
               @click="goBack"
             >
               <UIcon
@@ -131,17 +142,24 @@ onBeforeUnmount(() => observer?.disconnect())
           </div>
 
           <p
-            class="max-w-[50vw] truncate text-center text-headline text-highlighted transition-opacity duration-200 sm:max-w-sm"
+            class="max-w-[50vw] truncate text-center text-headline text-highlighted transition-opacity duration-200 sm:max-w-md"
             :class="collapsed ? 'opacity-100' : 'opacity-0'"
             :aria-hidden="!collapsed"
           >
             {{ title }}
           </p>
 
+          <!-- Page actions · "+" · the face on the far right (Mac only; on a
+               phone the account lives in More) -->
           <div class="flex min-w-0 items-center justify-end gap-3">
-            <slot name="actions" />
+            <div
+              v-if="$slots.actions"
+              class="flex min-w-0 items-center justify-end gap-1"
+            >
+              <slot name="actions" />
+            </div>
             <AddButton v-if="add" />
-            <div class="hidden lg:block">
+            <div class="hidden shrink-0 lg:flex">
               <UserMenu />
             </div>
           </div>
@@ -153,12 +171,12 @@ onBeforeUnmount(() => observer?.disconnect())
            half-typed form — on every change -->
       <div
         :key="$route.path"
-        class="app-page-in mx-auto w-full px-4 pb-[calc(50px+env(safe-area-inset-bottom)+2.5rem)] sm:px-6 lg:px-8 lg:pb-12"
-        :class="wide ? 'max-w-6xl' : 'max-w-3xl'"
+        class="app-page-in pb-[calc(50px+env(safe-area-inset-bottom)+2.5rem)] lg:pb-12"
+        :class="COLUMN"
       >
         <div
           ref="titleEl"
-          class="px-0 pt-0.5 pb-5 sm:px-0"
+          class="pt-0.5 pb-5"
         >
           <h1 class="text-large-title text-pretty text-highlighted">
             {{ title }}

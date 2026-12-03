@@ -357,7 +357,6 @@ async function removed(entry: MoneyEntry) {
   <AppPage
     title="Money"
     :description="book === 'radnja' ? 'Radnja (Milica) — her own shop book' : undefined"
-    wide
   >
     <template #actions>
       <UDropdownMenu

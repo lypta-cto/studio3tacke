@@ -93,6 +93,7 @@ const programName = computed(() => programs.value.find(p => p.id === programFilt
     <template #header>
       <SegmentedControl
         v-model="status"
+        class="lg:w-80"
         label="Show"
         :items="[{ label: 'Active', value: 'active' }, { label: 'Finished', value: 'finished' }, { label: 'All', value: 'all' }]"
       />

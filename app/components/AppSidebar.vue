@@ -6,46 +6,78 @@ import type { NavSection } from '~/composables/useNavigation'
  * CTO app's source list, pushed further toward macOS:
  *
  * - a translucent, blurred surface (vibrancy) over the window's canvas;
- * - Home on top, then sections under small quiet headings that fold (and
- *   remember it, cookie `s3t-nav-open`);
+ * - Home on top, then sections under small quiet headings with a
+ *   disclosure chevron, as in Finder: open by default, a fold is remembered
+ *   (cookie `s3t-nav-folded`), and a folded section opens by itself when
+ *   you land on one of its pages;
  * - tinted glyphs, 13px labels, the current page on a rounded accent pill;
  * - Settings and Sign out in a footer of their own;
  * - collapsed, a centred icon rail: links with tooltips, a section as one
  *   glyph whose entries open in a popover on hover.
  */
-const { sections, settingsLink, openGroups, isActive } = useNavigation()
+const { sections, settingsLink, foldedGroups, isActive } = useNavigation()
 const { logout } = useAuth()
+const route = useRoute()
+
+// The old cookie listed the *open* sections; it is replaced by the folded
+// list, so drop it rather than let it linger
+const legacyOpen = useCookie('s3t-nav-open')
+if (legacyOpen.value !== undefined) {
+  legacyOpen.value = null
+}
+// …and the sidebar's old per-build size cookies (see `id="main"` below)
+for (const pair of document.cookie.split('; ')) {
+  const key = pair.split('=')[0]
+  if (key?.startsWith('s3t-dashboard-sidebar-v-')) {
+    document.cookie = `${key}=; max-age=0; path=/`
+  }
+}
 
 // Tracked here so the footer can be centred in the collapsed rail
 const collapsed = ref(false)
 
-const isOpen = (section: NavSection) => !section.label || openGroups.value.includes(section.id)
+const isOpen = (section: NavSection) => !section.label || !foldedGroups.value.includes(section.id)
+
+function unfold(section: NavSection) {
+  if (foldedGroups.value.includes(section.id)) {
+    foldedGroups.value = foldedGroups.value.filter(id => id !== section.id)
+  }
+}
 
 function toggle(section: NavSection) {
-  openGroups.value = isOpen(section)
-    ? openGroups.value.filter(id => id !== section.id)
-    : [...openGroups.value, section.id]
+  if (isOpen(section)) {
+    foldedGroups.value = [...foldedGroups.value, section.id]
+  } else {
+    unfold(section)
+  }
 }
 
 const holdsCurrent = (section: NavSection) => section.items.some(item => isActive(item.to))
 
+// Never hide where you are: landing on a page in a folded section opens it
+watch(() => route.path, () => {
+  sections.value.filter(holdsCurrent).forEach(unfold)
+}, { immediate: true })
+
 /** A section glyph in the rail, clicked: the sidebar comes back with that section open */
 function openFromRail(section: NavSection, collapse?: (value: boolean) => void) {
-  if (!openGroups.value.includes(section.id)) {
-    openGroups.value = [...openGroups.value, section.id]
-  }
+  unfold(section)
   collapse?.(false)
 }
 
 /** The section heading: quiet, 11px semibold, a fixed line so nothing shifts */
-const headingClass = 'group/heading mt-3 flex h-6 w-full items-center gap-1 rounded-md px-2 text-start text-[11px] leading-4 font-semibold text-dimmed outline-none transition-colors duration-150 hover:text-muted focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none pointer-coarse:h-11'
+const headingClass = 'group/heading mt-3 flex h-6 w-full items-center gap-1 rounded-md px-2 text-start text-[11px] leading-4 font-semibold text-dimmed outline-none transition-colors duration-150 hover:bg-black/5 hover:text-muted focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none dark:hover:bg-white/8 pointer-coarse:h-11'
 
 /** The rail's section button: the same 40×32 box as a rail link */
 const railButtonClass = 'relative mx-auto flex h-8 w-10 items-center justify-center rounded-md outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none pointer-coarse:size-11'
 </script>
 
 <template>
+  <!-- A fixed id: without one the storage key is built from useId(), which
+       changes between builds, so the width / collapsed state was forgotten
+       and a new `s3t-dashboard-sidebar-v-…` cookie piled up each time -->
   <UDashboardSidebar
+    id="main"
     v-model:collapsed="collapsed"
     collapsible
     resizable
@@ -109,10 +141,12 @@ const railButtonClass = 'relative mx-auto flex h-8 w-10 items-center justify-cen
               @click="toggle(section)"
             >
               <span class="truncate">{{ section.label }}</span>
-              <!-- The fold chevron shows on hover, as in Finder -->
+              <!-- The disclosure chevron: always there (a folded heading with
+                   nothing under it must still read as "open me"), down when
+                   open, right when folded; a little stronger on hover -->
               <UIcon
                 name="i-lucide-chevron-right"
-                class="ms-auto size-3 shrink-0 opacity-0 transition-[transform,opacity] duration-200 group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100"
+                class="ms-auto size-3.5 shrink-0 opacity-70 transition-[transform,opacity] duration-200 group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100 motion-reduce:transition-none"
                 :class="isOpen(section) && 'rotate-90'"
               />
             </button>

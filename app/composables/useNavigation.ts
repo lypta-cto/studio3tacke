@@ -122,12 +122,16 @@ export function useNavigation() {
     { label: settingsLink.label, icon: settingsLink.icon, to: settingsLink.to }
   ])
 
-  // A browser that has never folded anything sees every section open, as a
-  // macOS source list starts; from then on the owner's own choice is kept
-  const openGroups = useCookie<string[]>('s3t-nav-open', {
-    default: () => ['studio', 'economy'],
+  // Every section starts open, as a macOS source list does; only what the
+  // owner folds is remembered. Stored as the *folded* ids under a new name:
+  // the old `s3t-nav-open` cookie kept the open ones, so a section it did
+  // not list (one folded by a stray click, or added later) stayed shut with
+  // no visible chevron — the empty "Studio" heading. That cookie is ignored
+  // and cleared (AppSidebar).
+  const foldedGroups = useCookie<string[]>('s3t-nav-folded', {
+    default: () => [],
     maxAge: 60 * 60 * 24 * 365
   })
 
-  return { sections, links, tabs, mainNav, footerNav, settingsLink, openGroups, isActive, isTabActive }
+  return { sections, links, tabs, mainNav, footerNav, settingsLink, foldedGroups, isActive, isTabActive }
 }
