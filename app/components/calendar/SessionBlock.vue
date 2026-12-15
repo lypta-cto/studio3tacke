@@ -5,12 +5,15 @@ import type { CalendarSession } from '~/composables/useSchedule'
  * One session in a calendar cell (docs/style.md → A calendar): a soft tint
  * of its program's colour, then
  *
- *   18:00 • Sreda                    [+]
+ *   18:00 • Free theme workshop      [+]
+ *   [Subota 1] Workshop
  *   4 / 6  ▬▬▬▬──   2 pending      M T
  *
- * the time, the program's dot and its type (the slot's label, else the
- * program), filled / max with a tiny bar, the state — below the minimum in
- * the alert colour ("1 / min 2"), full in amber, OK quiet — the pending
+ * the time, the program's dot and the session's name (its own title, else
+ * the program's), the slot's label as a small tag when it says more than
+ * the day ("Subota 1", not "Sreda"), filled / max with a tiny bar, the
+ * state — below the minimum in the alert colour ("1 / min 2") only in the
+ * next 7 days (further out "6 free"), full in amber, OK quiet — the pending
  * bookings in the data colour, and who works it. The block opens the
  * session; the "+" books someone on it (`book`).
  */
@@ -28,8 +31,10 @@ const state = computed(() => stateOf(props.session))
 const cancelled = computed(() => props.session.state === 'cancelled')
 const tone = computed(() => toneVar(tileColorOf(props.session.program.color)))
 const to = computed(() => props.session.kind === 'event' ? `/studio/events/${props.session.id}` : `/studio/sessions/${props.session.id}`)
-const name = computed(() => props.session.title || props.session.slot_label || props.session.program.name)
-const typeLine = computed(() => props.session.title || props.session.slot_label ? props.session.program.name : programKindLabel(props.session.kind))
+const name = computed(() => props.session.title || props.session.program.name)
+const tag = computed(() => slotTag(props.session.slot_label, props.session.starts_at))
+const typeLine = computed(() => props.session.title ? props.session.program.name : programKindLabel(props.session.kind))
+const shown = computed(() => shownState(props.session))
 </script>
 
 <template>
@@ -56,11 +61,17 @@ const typeLine = computed(() => props.session.title || props.session.slot_label 
           :class="cancelled && 'line-through decoration-(--wb-ink-3)'"
         >{{ name }}</span>
       </span>
-      <span class="mt-px block truncate text-[10.5px] text-ink-3">{{ typeLine }}</span>
+      <span class="mt-px flex min-w-0 items-center gap-1 text-[10.5px] text-ink-3">
+        <span
+          v-if="tag"
+          class="shrink-0 rounded-[4px] px-1 leading-[14px] text-ink-2 ring-1 ring-(--wb-line-strong) ring-inset"
+        >{{ tag }}</span>
+        <span class="truncate">{{ typeLine }}</span>
+      </span>
       <span class="mt-1 flex items-center gap-1.5">
         <span
           class="shrink-0 font-mono text-[10.5px] font-medium tabular-nums"
-          :class="session.state === 'below_min' ? 'text-alert-ink' : session.state === 'full' ? 'text-amber' : 'text-ink-2'"
+          :class="shown === 'below_min' ? 'text-alert-ink' : shown === 'full' ? 'text-amber' : 'text-ink-2'"
         >{{ cancelled ? 'Cancelled' : state.short }}</span>
         <span
           v-if="session.max_people && !cancelled"
@@ -69,7 +80,7 @@ const typeLine = computed(() => props.session.title || props.session.slot_label 
           :taken="session.taken"
           :max="session.max_people"
           :pending="session.pending_seats"
-          :state="session.state"
+          :state="shown"
         /></span>
         <span
           v-else

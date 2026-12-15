@@ -7,11 +7,14 @@ import type { BookingResult, Overview, StudioSession } from '~/composables/useSt
  *
  * 1. The week: ‹ 14 – 20 Dec 2026 ›, This week; the Calendar (the month,
  *    occupancy, free places) one tap away.
- * 2. KPI tiles: sessions, places taken / max, below the minimum, pending
- *    (booked, waiting for the advance), came and not paid.
- * 3. One sheet, a band per day: time, the session (program colour, slot,
- *    type), who works it, filled / max with its state (below min in the
- *    alert colour, full in amber), pending, paid, status. Kinds as tabs. A
+ * 2. KPI tiles: sessions, places taken / max, need people (below the
+ *    minimum in the next 7 days), pending (booked, waiting for the
+ *    advance), came and not paid.
+ * 3. One sheet, a band per day: time, the session (program colour, its
+ *    name, the slot's tag when it says more than the day, type), who works
+ *    it, filled / max with its state (below min in the alert colour only in
+ *    the next 7 days — further out "6 free" —, full in amber), pending,
+ *    paid, status. Kinds as tabs. A
  *    row opens the session; "+" books someone on it (the walk-in sheet with
  *    that session chosen); a day's "+" adds a session that day.
  * 4. Who works this week, and the sessions whose date is still to be set.
@@ -68,7 +71,8 @@ const live = computed(() => dated.value.filter(s => s.status !== 'cancelled'))
 
 // --- The tiles ------------------------------------------------------------------
 
-const belowMin = computed(() => live.value.filter(s => s.state === 'below_min'))
+/** Below their minimum in the next 7 days — the ones to act on */
+const belowMin = computed(() => live.value.filter(needsPeople))
 const pending = computed(() => live.value.reduce((sum, s) => sum + (s.pending ?? 0), 0))
 const pendingSeats = computed(() => live.value.reduce((sum, s) => sum + (s.pending_seats ?? 0), 0))
 
@@ -83,7 +87,7 @@ const tabs = computed<DtTab[]>(() => {
     { key: 'workshop', label: 'Workshops', n: n('workshop'), dot: 'var(--s3t-sys-orange)' },
     { key: 'course', label: 'Courses', n: n('course'), dot: 'var(--s3t-sys-teal)' },
     ...(n('event') ? [{ key: 'event', label: 'Events', n: n('event'), dot: 'var(--s3t-sys-pink)' }] : []),
-    ...(belowMin.value.length ? [{ key: 'below', label: 'Below min', n: belowMin.value.length, dot: 'var(--ax-alert)', sep: true }] : [])
+    ...(belowMin.value.length ? [{ key: 'below', label: 'Need people', n: belowMin.value.length, dot: 'var(--ax-alert)', sep: true }] : [])
   ]
 })
 
@@ -122,13 +126,14 @@ function openSession(s: StudioSession) {
 
 function sub(s: StudioSession) {
   return [
-    s.slot_label && !s.title ? s.program.name : s.title ? s.program.name : programKindLabel(s.program.kind),
+    slotTag(s.slot_label, s.starts_at),
+    s.title ? s.program.name : programKindLabel(s.program.kind),
     s.rescheduled_from ? 'moved' : null
   ].filter(Boolean).join(' · ')
 }
 
 function nameOf(s: StudioSession) {
-  return s.title || s.slot_label || s.program.name
+  return sessionName(s)
 }
 
 function paidDot(s: StudioSession) {
@@ -344,11 +349,11 @@ const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p
         :foot="overview?.capacity ? `${Math.max(0, overview.capacity - overview.taken)} free` : 'no max set'"
       />
       <KpiTile
-        label="Below min"
+        label="Need people"
         icon="i-lucide-triangle-alert"
         :value="overview ? belowMin.length : null"
-        :alert="belowMin.length ? 'need people' : null"
-        :foot="belowMin.length ? undefined : 'all can run'"
+        :alert="belowMin.length ? 'below min' : null"
+        foot="next 7 days"
         :active="tab === 'below'"
         @click="tab = tab === 'below' ? 'all' : 'below'"
       />
@@ -456,7 +461,7 @@ const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p
             :taken="row.taken"
             :max="row.effective_capacity"
             :pending="row.pending_seats"
-            :state="row.state"
+            :state="shownState(row)"
           /></span>
         </span>
       </template>
@@ -579,7 +584,7 @@ const noPrograms = computed(() => !loading.value && !programs.value.some(p => !p
           name="i-lucide-info"
           class="size-3.5"
         />
-        Below min in the alert colour, full in amber. Pending: booked by someone new, waiting for the payment — it takes the seat.
+        Below min in the alert colour when it is in the next 7 days, full in amber. Pending: booked by someone new, waiting for the payment — it takes the seat.
       </template>
     </DataTable>
 

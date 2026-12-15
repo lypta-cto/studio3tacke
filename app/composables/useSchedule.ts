@@ -6,6 +6,9 @@
  *   Settings — "Sreda 18–20 workshop, 2–6 people, Milica + Tijana". Every
  *   field but the weekday is optional. `generate` makes the sessions of a
  *   date range from them (idempotent; `dry_run` says what it would do).
+ *   Editing a slot carries what changed to its sessions ahead (`SlotSaved`:
+ *   how many were updated); switching it off or deleting it removes the
+ *   ones nobody booked.
  * - **Calendar** (`/studio/calendar?month=`): the month's sessions with how
  *   full each is and its state (below min / ok / full / cancelled), and the
  *   month's summary (sessions, seats = Σ max, booked, free, below min).
@@ -59,6 +62,25 @@ export interface ScheduleSlot {
   /** Generated from it, ahead, not cancelled */
   upcoming_sessions: number
   created_at: string
+}
+
+/** What a slot's change did to its sessions ahead (not cancelled) */
+export interface SessionsTouched {
+  /** Took the slot's new time, program, min, max, prices or team */
+  updated_sessions: number
+  /** Changed by hand before: kept their own value of a field the slot changed */
+  kept_own_sessions: number
+  /** Deleted with the slot switched off, moved to another day or deleted — nobody booked them */
+  removed_sessions: number
+  /** Booked (or with money on them): stayed */
+  kept_sessions: number
+}
+
+/** The answer to a slot's PATCH */
+export type SlotSaved = ScheduleSlot & SessionsTouched
+
+export interface SlotDeleted extends SessionsTouched {
+  message: string
 }
 
 export interface SlotPayload {
@@ -212,9 +234,41 @@ export function peopleRange(min: number | null | undefined, max: number | null |
   return null
 }
 
-/** How a session's fill reads: "1 / min 2" (alert), "Full" (amber), "4 / 6" (quiet) */
+/** Below the minimum is worth acting on only this close: today and the 6 days after */
+export const SOON_DAYS = 7
+
+/** The session starts today or within the next `SOON_DAYS` days (Belgrade's) */
+export function isSoon(startsAt: string | null | undefined) {
+  if (!startsAt) {
+    return false
+  }
+  const day = dayOfIso(startsAt)
+  const today = todayIso()
+  return day >= today && day < addDays(today, SOON_DAYS)
+}
+
+/**
+ * Below its minimum **and** within the next 7 days — the only time the alert
+ * colour shows. Further out an empty session is just open ("6 free").
+ */
+export function needsPeople(session: { state?: SessionState, starts_at?: string | null, status?: string }) {
+  return session.state === 'below_min' && session.status !== 'cancelled' && isSoon(session.starts_at)
+}
+
+/** The state as it is shown: below the minimum further out than 7 days reads as open ("ok") */
+export function shownState(session: { state?: SessionState, starts_at?: string | null, status?: string }): SessionState | undefined {
+  return session.state === 'below_min' && !needsPeople(session) ? 'ok' : session.state
+}
+
+/**
+ * How a session's fill reads: "1 / min 2" (alert, within 7 days), "Full"
+ * (amber), "4 / 6" or "6 free" (quiet). A session below its minimum further
+ * out reads like any open one.
+ */
 export function stateOf(session: {
   state?: SessionState
+  starts_at?: string | null
+  status?: string
   taken: number
   effective_min?: number
   max_people?: number | null
@@ -228,6 +282,10 @@ export function stateOf(session: {
     case 'cancelled':
       return { tone: 'quiet', label: 'Cancelled', short: 'Cancelled', title: 'Cancelled' }
     case 'below_min':
+      if (!needsPeople(session)) {
+        const open = max ? (session.taken ? fill : `${max} free`) : `${session.taken} booked`
+        return { tone: 'quiet', label: open, short: open, title: `${session.taken} booked — it runs from ${min}` }
+      }
       return {
         tone: 'alert',
         label: `${session.taken} / min ${min}`,
@@ -239,6 +297,47 @@ export function stateOf(session: {
     default:
       return { tone: 'quiet', label: fill, short: fill, title: max ? `${session.taken} of ${max} places taken` : `${session.taken} booked, no limit` }
   }
+}
+
+const DAY_NAMES = [
+  ['ponedeljak', 'monday'],
+  ['utorak', 'tuesday'],
+  ['sreda', 'wednesday'],
+  ['cetvrtak', 'četvrtak', 'thursday'],
+  ['petak', 'friday'],
+  ['subota', 'saturday'],
+  ['nedelja', 'sunday']
+]
+
+/**
+ * The slot's label as a small tag next to the session's name — only when it
+ * says more than the day ("Subota 1"); "Sreda" on a Wednesday is left out.
+ */
+export function slotTag(label: string | null | undefined, startsAt: string | null | undefined) {
+  const text = label?.trim()
+  if (!text) {
+    return null
+  }
+  if (!startsAt) {
+    return text
+  }
+  const names = DAY_NAMES[weekdayIndex(dayOfIso(startsAt))] ?? []
+  return names.includes(text.toLowerCase()) ? null : text
+}
+
+/** "Saved · 4 upcoming sessions updated" and what else a slot's change did, for its toast */
+export function touchedToast(result: SessionsTouched, done: string) {
+  const sessions = (n: number) => `${n} upcoming ${n === 1 ? 'session' : 'sessions'}`
+  const title = [
+    done,
+    result.updated_sessions ? `${sessions(result.updated_sessions)} updated` : null,
+    result.removed_sessions ? `${sessions(result.removed_sessions)} removed` : null
+  ].filter(Boolean).join(' · ')
+  const description = [
+    result.kept_sessions ? `${result.kept_sessions} ${result.kept_sessions === 1 ? 'session' : 'sessions'} with bookings kept` : null,
+    result.kept_own_sessions ? `${result.kept_own_sessions} changed by hand kept ${result.kept_own_sessions === 1 ? 'its' : 'their'} own` : null
+  ].filter(Boolean).join(' · ')
+  return { title, description: description || undefined }
 }
 
 /** The occupancy as a fraction 0–1 for the tiny bar (null: no max) */
@@ -309,8 +408,8 @@ export function useSchedule() {
   return {
     slots: (includeInactive = true) => api.get<ScheduleSlot[]>('/studio/schedule', { query: { include_inactive: includeInactive } }),
     addSlot: (payload: SlotPayload) => api.post<ScheduleSlot>('/studio/schedule', body(payload)),
-    updateSlot: (id: string, payload: SlotPayload) => api.patch<ScheduleSlot>(`/studio/schedule/${id}`, body(payload)),
-    removeSlot: (id: string) => api.del(`/studio/schedule/${id}`),
+    updateSlot: (id: string, payload: SlotPayload) => api.patch<SlotSaved>(`/studio/schedule/${id}`, body(payload)),
+    removeSlot: (id: string) => api.del<SlotDeleted>(`/studio/schedule/${id}`),
     generate: (payload: { from: string, to: string, slot_ids?: string[] | null, dry_run?: boolean }) =>
       api.post<GenerateResult>('/studio/schedule/generate', body(payload)),
 

@@ -98,10 +98,10 @@ const upcoming = computed(() => (week.value?.sessions ?? [])
 
 /** The week's planning at a glance: sessions below their minimum and bookings waiting for payment */
 const weekFlags = computed(() => {
-  const belowMin = upcoming.value.filter(s => s.state === 'below_min').length
+  const belowMin = upcoming.value.filter(needsPeople).length
   const pending = upcoming.value.reduce((sum, s) => sum + (s.pending ?? 0), 0)
   const parts = [
-    belowMin ? `${belowMin} below min` : null,
+    belowMin ? `${belowMin} need people` : null,
     pending ? `${pending} pending ${pending === 1 ? 'booking' : 'bookings'}` : null
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined
@@ -253,7 +253,7 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
                 <StatePill
                   icon="i-lucide-users"
                   :label="fillLabel(session)"
-                  :tone="session.state === 'below_min' ? 'alert' : fillTone(session)"
+                  :tone="needsPeople(session) ? 'alert' : fillTone(session)"
                 />
               </span>
             </template>

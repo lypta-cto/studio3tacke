@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Program } from '~/composables/useStudio'
-import type { ScheduleSlot, SlotPayload } from '~/composables/useSchedule'
+import type { ScheduleSlot, SessionsTouched, SlotDeleted, SlotPayload } from '~/composables/useSchedule'
 
 /**
  * One slot of the weekly schedule (v2-spec §4): the day, a label ("Subota
@@ -10,8 +10,10 @@ import type { ScheduleSlot, SlotPayload } from '~/composables/useSchedule'
  * the rest yet; a slot without a program or a start time is skipped when
  * sessions are generated, and says why.
  *
- * Saving changes the slot only: sessions already made from it stay as
- * they are (each is edited on its own page).
+ * Saving carries what changed to the sessions ahead made from it (the time
+ * on each one's own day, program, min, max, prices, team — one changed by
+ * hand keeps its own); switching it off or deleting it removes the ones
+ * nobody booked. The page toasts the counts.
  */
 const props = defineProps<{
   /** The slot to change; null: a new one */
@@ -22,8 +24,9 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  saved: [ScheduleSlot]
-  removed: [ScheduleSlot]
+  /** The slot, and what the change did to its sessions ahead (null: a new slot) */
+  saved: [ScheduleSlot, SessionsTouched | null]
+  removed: [ScheduleSlot, SlotDeleted]
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
@@ -156,7 +159,12 @@ async function save() {
     active: form.active
   }
   try {
-    emit('saved', props.editing ? await api.updateSlot(props.editing.id, body) : await api.addSlot(body))
+    if (props.editing) {
+      const result = await api.updateSlot(props.editing.id, body)
+      emit('saved', result, result)
+    } else {
+      emit('saved', await api.addSlot(body), null)
+    }
     open.value = false
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not save the slot'), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -173,8 +181,8 @@ async function remove() {
   const ok = await confirm({
     title: `Delete ${slot.label ?? weekdayName(slot.weekday)}?`,
     description: slot.upcoming_sessions
-      ? `The ${slot.upcoming_sessions} sessions already made from it stay. To stop it for a while, switch it off instead.`
-      : 'Sessions already made from it stay. To stop it for a while, switch it off instead.',
+      ? `Its ${slot.upcoming_sessions} upcoming ${slot.upcoming_sessions === 1 ? 'session goes' : 'sessions go'} with it, except any with bookings. Past sessions stay. To stop it for a while, switch it off instead.`
+      : 'Past sessions made from it stay. To stop it for a while, switch it off instead.',
     confirmLabel: 'Delete',
     color: 'error',
     icon: 'i-lucide-trash-2'
@@ -183,8 +191,7 @@ async function remove() {
     return
   }
   try {
-    await api.removeSlot(slot.id)
-    emit('removed', slot)
+    emit('removed', slot, await api.removeSlot(slot.id))
     open.value = false
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not delete the slot'), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -319,7 +326,7 @@ const programPrice = computed(() => {
     </ListSection>
 
     <ListSection :footer="programPrice ? `Empty: the program’s price (${programPrice}).` : 'Empty: the program’s price.'">
-      <FieldRow label="Adult">
+      <FieldRow :label="program?.kind === 'course' ? 'Per block' : 'Adult'">
         <UInput
           v-model="form.adult_price"
           variant="none"
@@ -327,7 +334,7 @@ const programPrice = computed(() => {
           :placeholder="program?.price != null ? formatNumber(program.price) : '—'"
           class="min-w-0 flex-1"
           :ui="{ base: 'px-0 text-end tabular-nums' }"
-          aria-label="Adult price"
+          :aria-label="program?.kind === 'course' ? 'Price per block' : 'Adult price'"
         />
         <span class="ps-1.5 text-body text-ink-3">{{ program?.currency ?? 'RSD' }}</span>
       </FieldRow>
@@ -352,7 +359,7 @@ const programPrice = computed(() => {
       <StudioTeamChips v-model="form.team_ids" />
     </ListSection>
 
-    <ListSection :footer="editing?.upcoming_sessions ? `${editing.upcoming_sessions} sessions ahead were made from it; changes here don’t touch them.` : 'Off: kept, but no new sessions are made from it.'">
+    <ListSection :footer="editing?.upcoming_sessions ? `${editing.upcoming_sessions} upcoming ${editing.upcoming_sessions === 1 ? 'session follows' : 'sessions follow'} your changes. Off: those nobody booked are removed.` : 'Off: kept, but no new sessions are made from it.'">
       <FieldRow label="On">
         <USwitch
           v-model="form.active"

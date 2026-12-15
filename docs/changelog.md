@@ -4,6 +4,26 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-15
 
+- **Schedule → calendar, made obvious.** Editing a slot in Settings → Weekly
+  Schedule now updates its upcoming sessions (time on each one's own day,
+  program, min, max, prices, team; a session changed by hand keeps its own
+  value) and toasts "Saved · 4 upcoming sessions updated"; switching a slot
+  off, moving its day or deleting it removes its upcoming sessions nobody
+  booked ("2 sessions with bookings kept"; backend `SlotSaved` /
+  `SlotDeleted`). The calendar offers the month's missing sessions from the
+  weekly schedule in a quiet banner ("February 2027 has 20 sessions from
+  your weekly schedule not added yet · Add Them", a `dry_run` from today
+  on), says "Set up your weekly schedule" when there is none, and has a
+  labelled "Weekly schedule" button; Generate Sessions stays in Settings for
+  custom ranges (no longer the ink pill). Below the minimum is red only in
+  the next 7 days (`needsPeople`, `shownState` in `useSchedule.ts`) —
+  further out a session reads "6 free" / "2 / 6"; the KPI is "Need people ·
+  next 7 days" on the calendar and the sessions list, and Home, the agenda,
+  the session page and the print follow. Sessions are named by their own
+  title or program; the slot's label shows as a small tag only when it says
+  more than the weekday ("Subota 1", not "Sreda"). A course slot's price
+  reads "9,000 / block" (slot form: "Per block").
+
 - **v2: balance per account, people and companies, membership, schedule,
   calendar, confirmation** (`docs/v2-spec.md` §1–5; backend migration
   `e5a1c7d3f9b2`, additive — every new column nullable or defaulted, every

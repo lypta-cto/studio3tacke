@@ -6,17 +6,24 @@ import type { CalendarMonth, CalendarSession } from '~/composables/useSchedule'
 /**
  * Calendar and occupancy (v2-spec §5) — the screen for "how do people
  * spread across the workshops": the month, every session with its time,
- * type, who works it and **filled / max**, below the minimum in the alert
- * colour ("1 / min 2"), full in amber, the pending bookings counted.
+ * name, who works it and **filled / max**; below the minimum in the alert
+ * colour ("1 / min 2") only within the next 7 days (further out it reads
+ * "6 free"), full in amber, the pending bookings counted.
  *
  * 1. The period: ‹ month ›, This month; Copy free places · Print · the
- *    sessions list.
+ *    sessions list · Weekly schedule.
  * 2. The month's plan as KPI tiles: sessions, seats (sessions × max —
- *    "8 × 6 = 48"), booked (pending apart), free, below min (a filter).
- * 3. One sheet (docs/style.md → A calendar): Month (a grid of days, today
- *    ringed) or Agenda (a row per session, days and weeks as bands; the
- *    phone's view). Kinds as pills. A block opens the session; its "+"
- *    opens the walk-in sheet with that session chosen (CalendarBookFlow).
+ *    "8 × 6 = 48"), booked (pending apart), free, need people in the next
+ *    7 days (a filter).
+ * 3. One sheet (docs/style.md → A calendar): first a quiet banner when the
+ *    weekly schedule has days in this month with no session yet ("February
+ *    has 21 sessions … not added yet · Add Them": a dry run of
+ *    `/studio/schedule/generate` from today on, then the real one), or "Set
+ *    up your weekly schedule" when there is none. Then Month (a grid of
+ *    days, today ringed) or Agenda (a row per session, days and weeks as
+ *    bands; the phone's view). Kinds as pills. A block opens the session;
+ *    its "+" opens the walk-in sheet with that session chosen
+ *    (CalendarBookFlow).
  *
  * The query keeps the month, the kind and the view (`?month=2027-01&kind=
  * workshop&view=agenda`), so back and a shared link land on the same page.
@@ -76,7 +83,7 @@ watch(changed, load)
 const belowOnly = ref(false)
 
 const sessions = computed(() => (data.value?.sessions ?? [])
-  .filter(s => !belowOnly.value || s.state === 'below_min')
+  .filter(s => !belowOnly.value || needsPeople(s))
   .sort((a, b) => a.starts_at.localeCompare(b.starts_at)))
 
 const summary = computed(() => data.value?.summary ?? null)
@@ -108,11 +115,8 @@ const fullPct = computed(() => summary.value?.seats ? Math.round((summary.value.
 
 const pendingCount = computed(() => (data.value?.sessions ?? []).reduce((sum, s) => sum + (s.state === 'cancelled' ? 0 : s.pending), 0))
 
-const belowThisWeek = computed(() => {
-  const today = todayIso()
-  const end = addDays(weekStart(today), 6)
-  return (data.value?.sessions ?? []).filter(s => s.state === 'below_min' && dayOfIso(s.starts_at) >= today && dayOfIso(s.starts_at) <= end).length
-})
+/** Below their minimum in the next 7 days — the only ones worth the alert colour */
+const needPeople = computed(() => (data.value?.sessions ?? []).filter(needsPeople).length)
 
 // --- The sheet ------------------------------------------------------------------------
 
@@ -166,7 +170,7 @@ function weekFigures(monday: string) {
   const list = Array.from({ length: 7 }, (_, i) => byDay.value.get(addDays(monday, i)) ?? []).flat().filter(s => s.state !== 'cancelled')
   const seats = list.reduce((sum, s) => sum + (s.max_people ?? 0), 0)
   const taken = list.reduce((sum, s) => sum + s.taken, 0)
-  const low = list.filter(s => s.state === 'below_min').length
+  const low = list.filter(needsPeople).length
   return { count: list.length, seats, taken, low }
 }
 
@@ -182,6 +186,80 @@ function bookable(s: CalendarSession) {
 function book(s: CalendarSession) {
   bookFlow.value?.start(s.id)
 }
+
+// --- Sessions from the weekly schedule not added yet ---------------------------------
+
+/** Active slots (null: not known yet) */
+const slotCount = ref<number | null>(null)
+/** The month's days from today on that the schedule has and the calendar doesn't */
+const missing = ref(0)
+const adding = ref(false)
+
+/** From today (or the month's first day) to its last; null for a month gone by */
+const fillRange = computed(() => {
+  const from = first.value > today ? first.value : today
+  return from <= last.value ? { from, to: last.value } : null
+})
+
+let asked = 0
+async function loadMissing() {
+  const ask = ++asked
+  const range = fillRange.value
+  if (!writable.value || !range || !slotCount.value) {
+    missing.value = 0
+    return
+  }
+  try {
+    const result = await api.generate({ ...range, dry_run: true })
+    if (ask === asked) {
+      missing.value = result.created_count
+    }
+  } catch {
+    // Only a hint: without it the calendar still works
+    if (ask === asked) {
+      missing.value = 0
+    }
+  }
+}
+
+async function loadSlots() {
+  try {
+    slotCount.value = (await api.slots(false)).length
+  } catch {
+    slotCount.value = null
+  }
+}
+
+onMounted(async () => {
+  await loadSlots()
+  await loadMissing()
+})
+watch(month, loadMissing)
+watch(changed, loadMissing)
+
+/** "February", or "February 2028" when it isn't this year */
+const monthName = computed(() => month.value.slice(0, 4) === today.slice(0, 4) ? monthLabel(month.value).replace(/\s\d{4}$/, '') : monthLabel(month.value))
+
+async function addMissing() {
+  const range = fillRange.value
+  if (!range || adding.value) {
+    return
+  }
+  adding.value = true
+  try {
+    const result = await api.generate(range)
+    const n = result.created_count
+    toast.add({ title: `${n} ${n === 1 ? 'session' : 'sessions'} added to ${monthName.value}`, color: 'success', icon: 'i-lucide-calendar-check' })
+    await load()
+    await loadMissing()
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not add the sessions'), color: 'error', icon: 'i-lucide-circle-alert' })
+  } finally {
+    adding.value = false
+  }
+}
+
+const noSchedule = computed(() => slotCount.value === 0)
 
 // --- Sheets and print -----------------------------------------------------------------
 
@@ -220,11 +298,11 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
       />
       <UButton
         to="/settings/schedule"
-        icon="i-lucide-settings-2"
+        icon="i-lucide-calendar-range"
+        label="Weekly schedule"
         color="neutral"
         variant="ghost"
-        aria-label="Weekly schedule"
-        title="Weekly schedule — slots and generating sessions"
+        title="The weekly schedule the calendar fills from"
       />
     </template>
 
@@ -314,11 +392,11 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
         :foot="summary ? (summary.full ? `${summary.full} full` : 'none full') : ' '"
       />
       <KpiTile
-        label="Below min"
+        label="Need people"
         icon="i-lucide-triangle-alert"
-        :value="summary?.below_min"
-        :alert="belowThisWeek ? `${belowThisWeek} this week` : null"
-        :foot="belowOnly ? 'showing only these' : summary?.below_min ? 'tap to show them' : 'all can run'"
+        :value="summary ? needPeople : null"
+        :alert="needPeople ? 'below min' : null"
+        :foot="belowOnly ? 'next 7 days · showing only these' : 'next 7 days'"
         :active="belowOnly"
         @click="belowOnly = !belowOnly"
       />
@@ -370,6 +448,50 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
           />{{ pendingCount }} {{ pendingCount === 1 ? 'booking' : 'bookings' }} waiting for payment
         </span>
       </template>
+
+      <!-- The weekly schedule's sessions not added yet, or none set up -->
+      <div
+        v-if="missing > 0 && !belowOnly"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-subtle px-4 py-2.5 text-[13px]"
+        role="status"
+      >
+        <UIcon
+          name="i-lucide-calendar-plus"
+          class="size-4 shrink-0 text-data-ink"
+        />
+        <span class="min-w-0 flex-1 text-ink-2">
+          <span class="font-medium text-ink">{{ monthName }}</span> has {{ missing }} {{ missing === 1 ? 'session' : 'sessions' }} from your weekly schedule not added yet
+        </span>
+        <UButton
+          label="Add Them"
+          color="primary"
+          variant="soft"
+          size="sm"
+          class="rounded-full max-sm:ms-6"
+          :loading="adding"
+          @click="addMissing"
+        />
+      </div>
+      <div
+        v-else-if="noSchedule && !loading && !data?.sessions.length"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-subtle px-4 py-2.5 text-[13px]"
+      >
+        <UIcon
+          name="i-lucide-calendar-range"
+          class="size-4 shrink-0 text-ink-3"
+        />
+        <span class="min-w-0 flex-1 text-ink-2">
+          <span class="font-medium text-ink">Set up your weekly schedule</span> — the calendar fills from it
+        </span>
+        <UButton
+          to="/settings/schedule"
+          label="Weekly Schedule"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="rounded-full max-sm:ms-6"
+        />
+      </div>
 
       <!-- Month: the grid of days -->
       <div
@@ -433,11 +555,11 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
           v-else-if="!agendaWeeks.length"
           compact
           icon="i-lucide-calendar-x"
-          :title="belowOnly ? 'Nothing below the minimum' : `No sessions in ${monthLabel(month)}`"
-          :description="belowOnly ? 'Every session can run.' : 'Generate them from the weekly schedule.'"
+          :title="belowOnly ? 'Nobody needed in the next 7 days' : noSchedule ? 'Set up your weekly schedule' : `No sessions in ${monthLabel(month)}`"
+          :description="belowOnly ? 'Every session this week can run.' : noSchedule ? 'Add the week’s slots once; the calendar fills each month from them.' : missing ? 'Add them with the button above.' : 'Nothing planned this month.'"
         >
           <UButton
-            v-if="!belowOnly && writable"
+            v-if="!belowOnly && writable && (noSchedule || !missing)"
             to="/settings/schedule"
             label="Weekly Schedule"
             icon="i-lucide-calendar-range"
@@ -489,7 +611,7 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
                   class="ax-dot"
                   data-tone="alert"
                   aria-hidden="true"
-                />{{ weekFigures(w.monday).low }} below min
+                />{{ weekFigures(w.monday).low }} need people
               </span>
             </div>
             <template
@@ -520,7 +642,7 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
         <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <StatusDot
             tone="alert"
-            label="Below min"
+            label="Below min, next 7 days"
             bare
           />
           <StatusDot

@@ -67,7 +67,7 @@ const subtitle = computed(() => {
   const when = s.starts_at ? `${weekdayLong(day.value)} ${longDate(day.value)} · ${timeOf(s.starts_at)}–${timeOf(s.ends_at)}` : 'To schedule'
   return [
     when,
-    s.slot_label,
+    slotTag(s.slot_label, s.starts_at),
     s.title ? s.program.name : programKindLabel(s.program.kind),
     teamLabel(s)
   ].filter(Boolean).join(' · ')
@@ -116,7 +116,10 @@ const minTile = computed(() => {
     case 'cancelled':
       return { value: 'Cancelled', foot: 'not held', alert: null }
     case 'below_min':
-      return { value: 'Below', foot: setMin ? `runs from ${setMin}` : 'nobody booked yet', alert: `${Math.max(0, min.value - s.taken)} more needed` }
+      // Red only when it is close enough to act on (the next 7 days)
+      return needsPeople(s)
+        ? { value: 'Below', foot: setMin ? `runs from ${setMin}` : 'nobody booked yet', alert: `${Math.max(0, min.value - s.taken)} more needed` }
+        : { value: 'Open', foot: setMin ? `runs from ${setMin}` : 'nobody booked yet', alert: null }
     case 'full':
       return { value: 'Full', foot: setMin ? `min ${setMin} · max ${max.value}` : `max ${max.value}`, alert: null }
     default:
@@ -819,7 +822,7 @@ function priceValue(own: number | null | undefined, effective: number | null | u
           <ListSection header="Session">
             <ListRow
               :title="session.program.name"
-              :subtitle="[programKindLabel(session.program.kind), lengthMinutes ? durationLabel(lengthMinutes) : null, session.slot_label ? `slot ${session.slot_label}` : null].filter(Boolean).join(' · ')"
+              :subtitle="[programKindLabel(session.program.kind), lengthMinutes ? durationLabel(lengthMinutes) : null, slotTag(session.slot_label, session.starts_at) ? `slot ${session.slot_label}` : null].filter(Boolean).join(' · ')"
             >
               <template #leading>
                 <IconTile

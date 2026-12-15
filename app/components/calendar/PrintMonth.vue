@@ -4,7 +4,8 @@ import type { CalendarSession, CalendarSummary } from '~/composables/useSchedule
 /**
  * The month for paper (v2-spec §5, "Print the month"): an A4 landscape
  * page — the month and its summary, then a grid of weeks, each session a
- * line: time, type, filled / max (min), pending, who works it. Rendered
+ * line: time, name (and the slot's tag), filled / max, pending, who works
+ * it. Below the minimum is marked only in the next 7 days, like on screen. Rendered
  * only for print, outside the app's scrolling shell (teleported to
  * `<body>`); while the calendar is on screen everything else is hidden
  * from the printer. The styles are this page's own.
@@ -39,12 +40,14 @@ function line(s: CalendarSession) {
   const fill = s.max_people ? `${s.taken}/${s.max_people}` : String(s.taken)
   return {
     time: timeOf(s.starts_at),
-    name: s.title || s.slot_label || s.program.name,
-    fill: s.state === 'cancelled' ? 'cancelled' : s.state === 'below_min' ? `${fill} · min ${s.effective_min}` : s.state === 'full' ? `${fill} full` : fill,
+    name: [s.title || s.program.name, slotTag(s.slot_label, s.starts_at)].filter(Boolean).join(' · '),
+    fill: s.state === 'cancelled' ? 'cancelled' : needsPeople(s) ? `${fill} · min ${s.effective_min}` : s.state === 'full' ? `${fill} full` : fill,
     pending: s.pending,
     team: s.team.map(t => initialsOf(t.name)).join(' ')
   }
 }
+
+const needPeople = computed(() => props.sessions.filter(needsPeople).length)
 
 onMounted(() => document.documentElement.classList.add('s3t-printing-calendar'))
 onBeforeUnmount(() => document.documentElement.classList.remove('s3t-printing-calendar'))
@@ -61,7 +64,9 @@ onBeforeUnmount(() => document.documentElement.classList.remove('s3t-printing-ca
         <p v-if="summary">
           {{ filter }} · {{ summary.sessions }} sessions · {{ summary.seats }} seats · {{ summary.booked }} booked<template v-if="summary.pending_seats">
             ({{ summary.pending_seats }} pending)
-          </template> · {{ summary.free }} free · {{ summary.below_min }} below min
+          </template> · {{ summary.free }} free<template v-if="needPeople">
+            · {{ needPeople }} below min in the next 7 days
+          </template>
         </p>
       </header>
       <table>
@@ -91,7 +96,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('s3t-printing-ca
                   v-for="s in byDay.get(day) ?? []"
                   :key="s.id"
                   class="s3t-cal-print__s"
-                  :class="[s.state === 'below_min' && 's3t-cal-print__s--low', s.state === 'cancelled' && 's3t-cal-print__s--off']"
+                  :class="[needsPeople(s) && 's3t-cal-print__s--low', s.state === 'cancelled' && 's3t-cal-print__s--off']"
                 >
                   <b>{{ line(s).time }}</b> {{ line(s).name }}<br>
                   <span>{{ line(s).fill }}<template v-if="line(s).pending"> · {{ line(s).pending }} pending</template><template v-if="line(s).team"> · {{ line(s).team }}</template></span>

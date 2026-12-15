@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DtColumn, DtGroup, DtTab } from '~/utils/dataTable'
 import type { Program } from '~/composables/useStudio'
-import type { GenerateResult, ScheduleSlot } from '~/composables/useSchedule'
+import type { GenerateResult, ScheduleSlot, SessionsTouched, SlotDeleted } from '~/composables/useSchedule'
 
 /**
  * Settings → Weekly Schedule (v2-spec §4): the week set once, instead of
@@ -14,7 +14,11 @@ import type { GenerateResult, ScheduleSlot } from '~/composables/useSchedule'
  *    sessions ahead. A row opens the slot's sheet; only the day is needed.
  * 3. Workshop types — programs of kind workshop ("Free theme", "Wine &
  *    ceramics"): add, rename, price; the slot's dropdown picks from them.
- * 4. Generate Sessions (the bar's ink pill): a range, a dry run, Create.
+ * 4. Generate Sessions: any range, a dry run, Create. The usual way to fill
+ *    a month is the calendar's banner ("February has 21 sessions … not
+ *    added yet · Add them"); this sheet is for custom ranges.
+ *
+ * A course slot's price is the block's ("9,000 / block"), not a class's.
  */
 const api = useSchedule()
 const toast = useToast()
@@ -84,12 +88,15 @@ function priceText(value: number | null, own: number | null, currency: string) {
   return `${formatNumber(value)}${own === null ? '' : ' •'}`.trim() + (currency === 'RSD' ? '' : ` ${currency}`)
 }
 
+/** A course slot's "adult" price is the whole block's */
+const isCourse = (slot: ScheduleSlot) => slot.program?.kind === 'course'
+
 const columns: DtColumn<ScheduleSlot>[] = [
   { key: 'time', label: 'Time', width: 110, locked: true, freeze: true, sort: s => s.start_time ?? '', text: s => slotTime(s) ?? '' },
   { key: 'label', label: 'Label', width: 130, sort: s => s.label ?? '', text: s => s.label ?? '' },
   { key: 'program', label: 'Runs', width: 220, flex: true, sort: s => s.program?.name ?? '', text: s => s.program?.name ?? '' },
   { key: 'people', label: 'Min–max', width: 96, align: 'right', sort: s => s.max_people ?? 0, text: s => peopleRange(s.min_people, s.max_people) ?? '' },
-  { key: 'adult', label: 'Adult', width: 92, align: 'right', sort: s => s.effective_adult_price ?? 0, text: s => s.effective_adult_price === null ? '' : formatNumber(s.effective_adult_price), hint: 'A dot: the slot’s own price' },
+  { key: 'adult', label: 'Adult', width: 92, align: 'right', sort: s => s.effective_adult_price ?? 0, text: s => s.effective_adult_price === null ? '' : `${formatNumber(s.effective_adult_price)}${isCourse(s) ? ' / block' : ''}`, hint: 'A dot: the slot’s own price. A course: the block’s price' },
   { key: 'child', label: 'Child', width: 92, align: 'right', sort: s => s.effective_child_price ?? 0, text: s => s.effective_child_price === null ? '' : formatNumber(s.effective_child_price), hint: 'A dot: the slot’s own price' },
   { key: 'team', label: 'Team', width: 130, sort: s => s.team.length, text: s => s.team.map(t => t.name).join(', ') },
   { key: 'upcoming', label: 'Ahead', width: 80, align: 'right', sort: s => s.upcoming_sessions, text: s => String(s.upcoming_sessions), hint: 'Sessions already made from it, ahead' }
@@ -99,7 +106,7 @@ function slotSubtitle(slot: ScheduleSlot) {
   return [
     slot.program?.name ?? 'Program not set',
     peopleRange(slot.min_people, slot.max_people),
-    slot.effective_adult_price !== null ? formatMoney(slot.effective_adult_price, slot.program?.currency ?? 'RSD') : null
+    slot.effective_adult_price !== null ? `${formatMoney(slot.effective_adult_price, slot.program?.currency ?? 'RSD')}${isCourse(slot) ? ' / block' : ''}` : null
   ].filter(Boolean).join(' · ')
 }
 
@@ -128,15 +135,21 @@ function openSlot(slot: ScheduleSlot | null, weekday?: number) {
   slotOpen.value = true
 }
 
-function saved(slot: ScheduleSlot) {
+function saved(slot: ScheduleSlot, touched: SessionsTouched | null) {
   const known = slots.value.some(s => s.id === slot.id)
   slots.value = known ? slots.value.map(s => (s.id === slot.id ? slot : s)) : [...slots.value, slot]
-  toast.add({ title: known ? 'Slot saved' : 'Slot added', description: known && slot.upcoming_sessions ? 'Sessions already made keep their own settings.' : undefined, color: 'success', icon: 'i-lucide-check' })
+  if (!touched) {
+    toast.add({ title: 'Slot added', description: 'Add its sessions from the calendar.', color: 'success', icon: 'i-lucide-check' })
+    return
+  }
+  const { title, description } = touchedToast(touched, 'Saved')
+  toast.add({ title, description, color: 'success', icon: 'i-lucide-check' })
 }
 
-function removed(slot: ScheduleSlot) {
+function removed(slot: ScheduleSlot, result: SlotDeleted) {
   slots.value = slots.value.filter(s => s.id !== slot.id)
-  toast.add({ title: 'Slot deleted', color: 'neutral', icon: 'i-lucide-trash-2' })
+  const { title, description } = touchedToast(result, 'Slot deleted')
+  toast.add({ title, description, color: 'neutral', icon: 'i-lucide-trash-2' })
 }
 
 // --- Workshop types --------------------------------------------------------------
@@ -190,7 +203,7 @@ async function generated(_result: GenerateResult) {
     title="Weekly Schedule"
     back="Settings"
     back-to="/settings"
-    description="The week as it repeats. Sessions are made from it for the days you pick; each one stays editable."
+    description="The week as it repeats. The calendar adds its sessions month by month; a change here updates the upcoming ones."
     :add="false"
   >
     <template #actions>
@@ -204,13 +217,17 @@ async function generated(_result: GenerateResult) {
       >
         <span class="max-sm:sr-only">Calendar</span>
       </UButton>
-      <InkButton
+      <UButton
         v-if="writable"
-        label="Generate Sessions"
         icon="i-lucide-calendar-plus"
-        compact
+        color="neutral"
+        variant="outline"
+        aria-label="Generate Sessions for any dates"
+        class="max-sm:px-1.5"
         @click="generateOpen = true"
-      />
+      >
+        <span class="max-sm:sr-only">Generate Sessions</span>
+      </UButton>
     </template>
 
     <!-- 1. The week in figures -->
@@ -341,8 +358,11 @@ async function generated(_result: GenerateResult) {
         <span
           class="font-mono text-[12.5px]"
           :class="row.adult_price === null ? 'text-ink-2' : 'text-ink'"
-          :title="row.adult_price === null ? 'The program’s price' : 'The slot’s own price'"
-        >{{ priceText(row.effective_adult_price, row.adult_price, row.program?.currency ?? 'RSD') }}</span>
+          :title="`${row.adult_price === null ? 'The program’s price' : 'The slot’s own price'}${isCourse(row) ? ' for a block of classes' : ''}`"
+        >{{ priceText(row.effective_adult_price, row.adult_price, row.program?.currency ?? 'RSD') }}<span
+          v-if="isCourse(row) && row.effective_adult_price !== null"
+          class="font-sans text-[11.5px] text-ink-3"
+        > / block</span></span>
       </template>
       <template #cell-child="{ row }">
         <span
@@ -418,7 +438,7 @@ async function generated(_result: GenerateResult) {
           name="i-lucide-info"
           class="size-3.5"
         />
-        A slot without a program or a start time is skipped when sessions are made. Prices with a dot are the slot’s own; the others are the program’s.
+        A slot without a program or a start time is skipped when sessions are made. Prices with a dot are the slot’s own; the others are the program’s. A course’s price is per block of classes.
       </template>
     </DataTable>
 
@@ -457,12 +477,12 @@ async function generated(_result: GenerateResult) {
 
       <ListSection
         header="Making sessions"
-        footer="Generating is safe to repeat: a day that already has its session is skipped. Moving, cancelling or changing one session is done on its own page."
+        footer="The calendar offers each month’s sessions not added yet. Generating is safe to repeat: a day that already has its session is skipped. Changing a slot updates its upcoming sessions, except one changed on its own page."
       >
         <ListRow
           v-if="writable"
           title="Generate Sessions"
-          subtitle="Rest of this month, next month, or any dates — a preview first"
+          subtitle="Any dates — a preview first. Months are filled from the calendar"
           icon="i-lucide-calendar-plus"
           tint
           @click="generateOpen = true"
