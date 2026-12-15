@@ -1,24 +1,28 @@
 <script setup lang="ts">
+import type { DtColumn, DtTab } from '~/utils/dataTable'
 import type { Booking, BookingResult, BookingStatus, PaymentResult, SessionDetail } from '~/composables/useStudio'
 
 /**
- * One session — the screen she has open in the studio, often on her phone:
- * the group bookings (who pays, how many adults and children, the total,
- * paid or what is due), who came (a tap per group; per person on the
- * booking), Pay as the money comes in (cash or bank), who ran it (the team,
- * as chips), and what the session earned. A booking opens its own screen
- * for moving, cancelling seats with a refund, names and vouchers.
+ * One session — the screen she has open in the studio, often on her phone
+ * (docs/style.md → A record page):
  *
- * "Add Person" (the nav bar and the bookings list) opens the walk-in sheet
- * with this session chosen: find or add them, seats, paid — a course's
- * session starts a block from this class instead. The full group form
- * (names, discount, note) stays one row below.
- *
- * On a phone one column; from xl two: the session's facts, who ran it and
- * what it earned on the left, the people on the right.
+ * 1. The header: the type, the day and time, the slot, who works it.
+ * 2. KPI tiles: booked / max, the minimum (below it in the alert colour),
+ *    paid, pending (booked, waiting for the advance payment — "čeka
+ *    uplatu"; v2-spec, Booking and confirmation).
+ * 3. The people as one sheet: a row per group booking with its seats, its
+ *    confirmation (pending / confirmed), who came, and paid or what is due.
+ *    A pending row has Confirm and "Copy payment instructions" (the text
+ *    from Settings with the amount filled in). Add Person (the walk-in
+ *    sheet with this session chosen), a group booking, a make-up class (a
+ *    course member, on a workshop or another class of the course), a
+ *    workshop guest on a course's free seat.
+ * 4. The session's facts (min / max / prices are edited in its sheet), who
+ *    works it (team chips), what it earned; Delete last, alone.
  */
 const route = useRoute()
 const api = useStudio()
+const schedule = useSchedule()
 const { can } = useAuth()
 const { confirm } = useConfirm()
 const toast = useToast()
@@ -60,24 +64,28 @@ const subtitle = computed(() => {
   if (!s) {
     return undefined
   }
-  if (!s.starts_at) {
-    return 'To schedule'
-  }
-  return `${weekdayLong(day.value)} ${longDate(day.value)} · ${timeOf(s.starts_at)}–${timeOf(s.ends_at)}`
+  const when = s.starts_at ? `${weekdayLong(day.value)} ${longDate(day.value)} · ${timeOf(s.starts_at)}–${timeOf(s.ends_at)}` : 'To schedule'
+  return [
+    when,
+    s.slot_label,
+    s.title ? s.program.name : programKindLabel(s.program.kind),
+    teamLabel(s)
+  ].filter(Boolean).join(' · ')
 })
 
 const kind = computed(() => session.value?.program.kind ?? 'workshop')
 const isEvent = computed(() => kind.value === 'event')
 const isCourse = computed(() => kind.value === 'course')
+const cancelled = computed(() => session.value?.status === 'cancelled')
+const writable = computed(() => can('member'))
 
 const roster = computed(() => [...(session.value?.bookings ?? [])].sort((a, b) =>
   Number(a.status === 'cancelled') - Number(b.status === 'cancelled')
+  || Number(isPending(b)) - Number(isPending(a))
   || (a.client_name ?? '').localeCompare(b.client_name ?? '')
 ))
 
 const stillBooked = computed(() => roster.value.filter(b => b.status === 'booked').length)
-const cancelled = computed(() => session.value?.status === 'cancelled')
-const writable = computed(() => can('member'))
 
 function replace(booking: Booking) {
   if (session.value) {
@@ -93,7 +101,91 @@ async function refresh() {
   }
 }
 
-// --- Who came ------------------------------------------------------------------------
+// --- The tiles --------------------------------------------------------------------
+
+const max = computed(() => session.value?.effective_capacity ?? null)
+const min = computed(() => session.value?.effective_min ?? session.value?.min_people ?? 1)
+
+const minTile = computed(() => {
+  const s = session.value
+  if (!s) {
+    return { value: '—', foot: ' ', alert: null as string | null }
+  }
+  const setMin = s.min_people ?? null
+  switch (s.state) {
+    case 'cancelled':
+      return { value: 'Cancelled', foot: 'not held', alert: null }
+    case 'below_min':
+      return { value: 'Below', foot: setMin ? `runs from ${setMin}` : 'nobody booked yet', alert: `${Math.max(0, min.value - s.taken)} more needed` }
+    case 'full':
+      return { value: 'Full', foot: setMin ? `min ${setMin} · max ${max.value}` : `max ${max.value}`, alert: null }
+    default:
+      return { value: 'OK', foot: setMin ? `min ${setMin} reached` : 'no min set', alert: null }
+  }
+})
+
+const pendingBookings = computed(() => roster.value.filter(isPending))
+
+// --- The people's sheet ---------------------------------------------------------------
+
+const tab = ref('all')
+
+const toPay = computed(() => roster.value.filter(b => b.status !== 'cancelled' && !b.paid && !b.enrollment_id))
+
+const tabs = computed<DtTab[]>(() => [
+  { key: 'all', label: 'All', n: roster.value.filter(b => b.status !== 'cancelled').length },
+  // Shown while someone waits for their payment (or the tab is open)
+  ...(pendingBookings.value.length || tab.value === 'pending' ? [{ key: 'pending', label: 'Pending', n: pendingBookings.value.length, dot: 'var(--ax-data)' }] : []),
+  { key: 'unpaid', label: 'To pay', n: toPay.value.length },
+  ...(roster.value.some(b => b.status === 'cancelled') ? [{ key: 'cancelled', label: 'Cancelled', n: roster.value.filter(b => b.status === 'cancelled').length, sep: true }] : [])
+])
+
+const visible = computed(() => {
+  switch (tab.value) {
+    case 'pending':
+      return pendingBookings.value
+    case 'unpaid':
+      return toPay.value
+    case 'cancelled':
+      return roster.value.filter(b => b.status === 'cancelled')
+    default:
+      return roster.value.filter(b => b.status !== 'cancelled')
+  }
+})
+
+const columns = computed<DtColumn<Booking>[]>(() => [
+  { key: 'who', label: 'Who', width: 240, flex: true, locked: true, freeze: true, sort: b => b.client_name, text: b => b.client_name },
+  { key: 'seats', label: 'Seats', width: 110, sort: b => b.seats, text: b => b.enrollment_id ? (b.is_makeup ? 'Make-up' : 'Course class') : seatsLabel(b.adults, b.children) },
+  { key: 'total', label: 'Total', width: 110, align: 'right', sort: b => b.total ?? 0, text: b => b.total === null || b.enrollment_id ? '' : formatNumber(b.total) },
+  { key: 'confirmation', label: 'Confirmed', width: 132, sort: b => (isPending(b) ? 0 : 1), text: b => (isPending(b) ? 'Pending' : b.status === 'cancelled' ? 'Cancelled' : 'Confirmed') },
+  { key: 'came', label: 'Came', width: 150, sort: b => b.status, text: b => BOOKING_STATUSES[b.status].label },
+  { key: 'paid', label: 'Paid', width: 124, sort: b => (b.paid ? 1 : 0), text: b => paymentPill(b.payment, b.currency, b.marked_paid).label },
+  { key: 'act', label: '', width: 92, locked: true, end: true }
+])
+
+function bookingLine(booking: Booking) {
+  return [
+    booking.enrollment_id ? (booking.is_makeup ? 'Make-up class' : 'Course block') : seatsLabel(booking.adults, booking.children),
+    booking.program_name ? `as ${booking.program_name}` : null,
+    !booking.enrollment_id && booking.total !== null ? formatMoney(booking.total, booking.currency) : null,
+    booking.moves.length ? `moved from ${shortDate(dayOfIso(booking.moves.at(-1)!.from_starts_at))}` : null
+  ].filter(Boolean).join(' · ')
+}
+
+function confirmationDot(booking: Booking) {
+  if (booking.status === 'cancelled') {
+    return { tone: 'quiet' as const, label: 'Cancelled', title: 'Cancelled' }
+  }
+  return isPending(booking)
+    ? { tone: 'data' as const, label: 'Pending', title: 'Čeka uplatu — new guest, waiting for the advance payment' }
+    : { tone: 'done' as const, label: 'Confirmed', title: 'Confirmed: paid, a known guest, or confirmed by hand' }
+}
+
+function openBooking(booking: Booking) {
+  navigateTo(`/studio/bookings/${booking.id}`)
+}
+
+// --- Who came -------------------------------------------------------------------------
 
 async function setStatus(booking: Booking, status: BookingStatus) {
   if (booking.status === status || !writable.value) {
@@ -135,21 +227,48 @@ async function everyoneCame() {
   }
 }
 
-// --- Booking, paying, cancelling ----------------------------------------------------
+// --- Confirmation -----------------------------------------------------------------------
+
+const confirming = ref<string | null>(null)
+
+async function confirmOf(booking: Booking) {
+  confirming.value = booking.id
+  try {
+    const result = await schedule.confirmBooking(booking.id)
+    replace(result.booking)
+    toast.add({ title: `${booking.client_name} confirmed`, description: 'Their seats are no longer pending.', color: 'success', icon: 'i-lucide-badge-check' })
+    await refresh()
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not confirm it'), color: 'error', icon: 'i-lucide-circle-alert' })
+  } finally {
+    confirming.value = null
+  }
+}
+
+const messageOpen = ref(false)
+const messaging = ref<Booking | null>(null)
+
+function messageOf(booking: Booking) {
+  messaging.value = booking
+  messageOpen.value = true
+}
+
+// --- Booking, paying, cancelling ------------------------------------------------------
 
 const bookingOpen = ref(false)
+const guestOpen = ref(false)
+const makeupOpen = ref(false)
 
 /* Add Person: the walk-in flow with this session chosen (find or add them, seats, paid) */
 const walkInOpen = ref(false)
 
-async function walkedIn() {
-  await refresh()
-}
-
 async function booked(result: BookingResult) {
   toast.add({
     title: `${result.booking.client_name} booked`,
-    description: result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} paid — in Money.` : seatsLabel(result.booking.adults, result.booking.children),
+    description: [
+      result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} paid — in Money.` : seatsLabel(result.booking.adults, result.booking.children),
+      result.booking.confirmation === 'pending' ? 'Pending until they pay.' : null
+    ].filter(Boolean).join(' '),
     color: 'success',
     icon: 'i-lucide-user-plus'
   })
@@ -180,7 +299,9 @@ function cancelOf(booking: Booking) {
   cancelOpen.value = true
 }
 
-// --- Who ran it ---------------------------------------------------------------------
+const onSession = computed(() => session.value?.bookings.filter(b => b.status !== 'cancelled').map(b => b.client_id) ?? [])
+
+// --- Who works it -----------------------------------------------------------------------
 
 const teamIds = computed({
   get: () => session.value?.team.map(t => t.id) ?? [],
@@ -194,12 +315,12 @@ const teamIds = computed({
       session.value = await api.updateSession(id.value, { team_ids: ids })
     } catch (error) {
       session.value.team = before
-      toast.add({ title: apiErrorMessage(error, 'Could not change who ran it'), color: 'error', icon: 'i-lucide-circle-alert' })
+      toast.add({ title: apiErrorMessage(error, 'Could not change who works it'), color: 'error', icon: 'i-lucide-circle-alert' })
     }
   }
 })
 
-// --- The session itself --------------------------------------------------------------
+// --- The session itself -------------------------------------------------------------------
 
 const sessionOpen = ref(false)
 
@@ -210,14 +331,14 @@ function sessionSaved(detail: SessionDetail) {
 
 async function sessionRemoved() {
   toast.add({ title: 'Session deleted', color: 'neutral', icon: 'i-lucide-trash-2' })
-  await navigateTo(day.value ? `/studio?week=${weekStart(day.value)}` : '/studio')
+  await navigateTo(day.value ? `/studio/calendar?month=${day.value.slice(0, 7)}` : '/studio')
 }
 
 async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   if (status === 'cancelled') {
     const ok = await confirm({
       title: 'Cancel this session?',
-      description: 'It stays on the agenda, crossed out, and its bookings are cancelled. Money is not given back by itself — refund it from each booking.',
+      description: 'It stays on the calendar, crossed out, and its bookings are cancelled. Money is not given back by itself — refund it from each booking.',
       confirmLabel: 'Cancel Session',
       cancelLabel: 'Keep It',
       color: 'warning',
@@ -263,12 +384,13 @@ const lengthMinutes = computed(() => {
 
 const categoryName = (id: string | null) => categories.value.find(c => c.id === id)?.name ?? 'Expense'
 
-function bookingLine(booking: Booking) {
-  return [
-    booking.enrollment_id ? (booking.is_makeup ? 'Make-up class' : 'Course block') : seatsLabel(booking.adults, booking.children),
-    !booking.enrollment_id && booking.total !== null ? formatMoney(booking.total, booking.currency) : null,
-    booking.moves.length ? `moved from ${shortDate(dayOfIso(booking.moves.at(-1)!.from_starts_at))}` : null
-  ].filter(Boolean).join(' · ')
+const STATUS_TONE = { planned: 'quiet', done: 'done', cancelled: 'alert' } as const
+
+function priceValue(own: number | null | undefined, effective: number | null | undefined, currency: string) {
+  if (effective === null || effective === undefined) {
+    return '—'
+  }
+  return `${formatMoney(effective, currency)}${own === null || own === undefined ? ' · program’s' : ''}`
 }
 </script>
 
@@ -277,7 +399,7 @@ function bookingLine(booking: Booking) {
     :title="title"
     :description="subtitle"
     back="Sessions"
-    :back-to="day ? `/studio?week=${weekStart(day)}` : '/studio'"
+    :back-to="day ? `/studio/calendar?month=${day.slice(0, 7)}` : '/studio'"
   >
     <template
       v-if="session && writable && !cancelled"
@@ -285,9 +407,9 @@ function bookingLine(booking: Booking) {
     >
       <UButton
         icon="i-lucide-user-plus"
-        color="primary"
-        variant="ghost"
-        class="px-1.5 sm:px-2.5"
+        color="neutral"
+        variant="outline"
+        class="max-sm:px-1.5"
         aria-label="Add Person"
         @click="walkInOpen = true"
       >
@@ -302,21 +424,60 @@ function bookingLine(booking: Booking) {
       description="It may have been deleted."
     >
       <UButton
-        to="/studio"
-        label="Back to Sessions"
-        variant="soft"
+        to="/studio/calendar"
+        label="Back to the Calendar"
+        color="neutral"
+        variant="outline"
       />
     </EmptyState>
 
     <div
       v-else-if="loading && !session"
-      class="flex flex-col gap-3"
+      class="flex flex-col gap-4"
     >
-      <USkeleton class="h-14 w-full rounded-section" />
-      <USkeleton class="h-32 w-full rounded-section" />
+      <div
+        class="ax-kpis"
+        style="--ax-kpis: 4"
+      >
+        <USkeleton
+          v-for="n in 4"
+          :key="n"
+          class="h-28 rounded-card"
+        />
+      </div>
+      <USkeleton class="h-64 w-full rounded-card" />
     </div>
 
     <template v-else-if="session">
+      <!-- The facts in one line: program, status, who works it -->
+      <div class="-mt-2 flex flex-wrap items-center gap-2">
+        <StatusDot
+          :color="tileColorOf(session.program.color)"
+          :label="session.program.name"
+        />
+        <StatusDot
+          :tone="STATUS_TONE[session.status]"
+          :label="SESSION_STATUSES[session.status].label"
+        />
+        <span
+          v-if="session.team.length"
+          class="ax-status"
+        >
+          <CalendarFaces :team="session.team" />
+          <span class="truncate">{{ session.team.map(t => t.name).join(', ') }}</span>
+        </span>
+        <span
+          v-if="session.rescheduled_from"
+          class="ax-status"
+        >
+          <UIcon
+            name="i-lucide-calendar-sync"
+            class="size-3.5 text-ink-3"
+          />
+          moved from {{ sessionWhen(session.rescheduled_from) }}
+        </span>
+      </div>
+
       <UAlert
         v-if="cancelled"
         icon="i-lucide-ban"
@@ -326,92 +487,363 @@ function bookingLine(booking: Booking) {
         description="Move its bookings to another session, or cancel them with a refund."
       />
 
-      <div class="grid gap-7 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:items-start xl:gap-8">
-        <!-- Left on a Mac: the session, who ran it, what it earned, changing it -->
-        <div class="contents xl:flex xl:flex-col xl:gap-8">
-          <!-- The program, the status (tap to change it) and the numbers -->
-          <ListSection
-            divided
-            class="order-1 xl:order-none"
+      <!-- The numbers -->
+      <div
+        class="ax-kpis ax-stagger"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          label="Booked"
+          icon="i-lucide-users"
+          color="tint"
+          :value="max ? `${session.taken} / ${max}` : String(session.taken)"
+          :foot="[seatsLabel(session.adults ?? session.taken, session.children ?? 0), max ? `${Math.max(0, max - session.taken)} free` : 'no max'].join(' · ')"
+        />
+        <KpiTile
+          label="Minimum"
+          icon="i-lucide-gauge"
+          :value="minTile.value"
+          :count="false"
+          :alert="minTile.alert"
+          :foot="minTile.foot"
+        />
+        <KpiTile
+          label="Paid"
+          icon="i-lucide-banknote"
+          color="green"
+          :value="`${session.paid} / ${session.booking_count}`"
+          :alert="session.unpaid ? `${session.unpaid} came, not paid` : null"
+          :foot="session.unpaid ? undefined : session.booking_count ? 'bookings settled' : 'nobody yet'"
+        />
+        <KpiTile
+          label="Pending"
+          icon="i-lucide-hourglass"
+          :value="session.pending ?? 0"
+          :foot="session.pending ? `${session.pending_seats} ${session.pending_seats === 1 ? 'seat' : 'seats'} waiting for payment` : 'everyone confirmed'"
+          :active="tab === 'pending'"
+          @click="tab = tab === 'pending' ? 'all' : 'pending'"
+        />
+      </div>
+
+      <!-- The people -->
+      <DataTable
+        v-model:tab="tab"
+        class="ax-rise"
+        style="--ax-i: 2"
+        :rows="visible"
+        :columns="columns"
+        :row-key="(b: Booking) => b.id"
+        :tabs="tabs"
+        tabs-label="Which bookings"
+        :row-class="(b: Booking) => b.status === 'cancelled' && 'opacity-60'"
+        storage-key="session-people"
+        :export-name="`session-${day}`"
+        @open="openBooking"
+      >
+        <template #tools>
+          <template v-if="writable && !cancelled">
+            <UButton
+              label="Add Person"
+              icon="i-lucide-user-plus"
+              color="primary"
+              variant="soft"
+              size="sm"
+              class="rounded-full"
+              @click="walkInOpen = true"
+            />
+            <button
+              v-if="!isCourse"
+              type="button"
+              class="dt-pill"
+              @click="bookingOpen = true"
+            >
+              <UIcon
+                name="i-lucide-users"
+                class="dt-ic"
+              />
+              Group Booking
+            </button>
+            <button
+              v-if="!isEvent"
+              type="button"
+              class="dt-pill"
+              title="A course member makes up a missed class here"
+              @click="makeupOpen = true"
+            >
+              <UIcon
+                name="i-lucide-calendar-sync"
+                class="dt-ic"
+              />
+              Make-up Class
+            </button>
+            <button
+              v-if="isCourse"
+              type="button"
+              class="dt-pill"
+              title="A workshop guest on a free seat of the course"
+              @click="guestOpen = true"
+            >
+              <UIcon
+                name="i-lucide-hand"
+                class="dt-ic"
+              />
+              Workshop Guest
+            </button>
+            <button
+              v-if="stillBooked"
+              type="button"
+              class="dt-pill"
+              :disabled="markingAll"
+              @click="everyoneCame"
+            >
+              <UIcon
+                :name="markingAll ? 'i-lucide-loader-circle' : 'i-lucide-check-check'"
+                class="dt-ic"
+                :class="markingAll && 'animate-spin'"
+              />
+              Everyone Came
+            </button>
+          </template>
+        </template>
+
+        <template #cell-who="{ row }">
+          <span class="ax-cell">
+            <span
+              class="ax-face"
+              aria-hidden="true"
+            >{{ initialsOf(row.client_name) }}</span>
+            <span class="min-w-0">
+              <span class="flex min-w-0 items-center gap-1.5">
+                <span
+                  class="ax-cell__title"
+                  :class="row.status === 'cancelled' && 'line-through decoration-(--wb-ink-3)'"
+                >{{ row.client_name }}</span>
+                <UIcon
+                  v-if="row.client_kind === 'company'"
+                  name="i-lucide-building-2"
+                  class="size-3.5 shrink-0 text-ink-3"
+                />
+                <span
+                  v-if="row.client_regular"
+                  class="shrink-0 text-[11px] font-medium text-ink-3"
+                >Regular</span>
+                <span
+                  v-else-if="row.client_visits === 0 && row.status !== 'attended'"
+                  class="shrink-0 text-[11px] font-medium text-data-ink"
+                >New</span>
+                <UIcon
+                  v-if="row.vouchers.length"
+                  name="i-lucide-gift"
+                  class="size-3.5 shrink-0 text-sys-purple"
+                  :title="row.vouchers.map((v: { code: string }) => v.code).join(', ')"
+                />
+              </span>
+              <span class="ax-cell__sub block">{{ bookingLine(row) }}</span>
+            </span>
+          </span>
+        </template>
+        <template #cell-total="{ row }">
+          <span
+            v-if="row.total !== null && !row.enrollment_id"
+            class="font-mono text-[12.5px] text-ink"
+          >{{ formatNumber(row.total) }}</span>
+          <span
+            v-else
+            class="dt-c__none"
+          >—</span>
+        </template>
+        <template #cell-confirmation="{ row }">
+          <StatusDot
+            v-bind="confirmationDot(row)"
+            bare
+          />
+        </template>
+        <template #cell-came="{ row }">
+          <StudioAttendance
+            :model-value="row.status"
+            :label="`${row.client_name}: came?`"
+            :disabled="!writable || row.status === 'cancelled'"
+            no-cancel
+            @update:model-value="setStatus(row, $event)"
+          />
+        </template>
+        <template #cell-paid="{ row }">
+          <button
+            type="button"
+            class="flex h-7 w-full items-center justify-center gap-1 rounded-full px-2 text-[12px] font-medium tabular-nums transition-colors disabled:cursor-default"
+            :class="row.paid
+              ? 'text-done'
+              : row.payment.status === 'partly_paid' || row.status === 'attended'
+                ? 'bg-panel text-amber shadow-[inset_0_0_0_1px_var(--wb-line-strong)]'
+                : 'bg-panel text-ink shadow-[inset_0_0_0_1px_var(--wb-line-strong)] hover:bg-subtle'"
+            :disabled="!writable || row.paid || row.status === 'cancelled'"
+            :title="paymentPill(row.payment, row.currency, row.marked_paid).title"
+            @click="payOf(row)"
           >
+            <UIcon
+              :name="row.paid ? paymentPill(row.payment, row.currency, row.marked_paid).icon : 'i-lucide-banknote'"
+              class="size-3.5 shrink-0"
+            />
+            {{ row.paid ? paymentPill(row.payment, row.currency, row.marked_paid).label : row.enrollment_id ? 'Block' : row.payment.due ? `Pay ${formatNumber(row.payment.due)}` : 'Pay' }}
+          </button>
+        </template>
+        <template #cell-act="{ row }">
+          <span
+            v-if="isPending(row) && writable"
+            class="flex items-center gap-0.5"
+          >
+            <UButton
+              icon="i-lucide-badge-check"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              :loading="confirming === row.id"
+              :aria-label="`Confirm ${row.client_name}`"
+              title="Confirm — paid outside the app, or you trust them"
+              @click="confirmOf(row)"
+            />
+            <UButton
+              icon="i-lucide-clipboard-copy"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              :aria-label="`Copy payment instructions for ${row.client_name}`"
+              title="Copy payment instructions"
+              @click="messageOf(row)"
+            />
+          </span>
+        </template>
+
+        <!-- A phone: who, what, then came? and paid -->
+        <template #phone-row="{ row }">
+          <span class="flex flex-col gap-2">
+            <span class="flex items-center gap-3">
+              <span
+                class="ax-face size-8!"
+                aria-hidden="true"
+              >{{ initialsOf(row.client_name) }}</span>
+              <span class="min-w-0 flex-1">
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <span
+                    class="truncate text-[15px] font-medium text-ink"
+                    :class="row.status === 'cancelled' && 'line-through decoration-(--wb-ink-3)'"
+                  >{{ row.client_name }}</span>
+                  <span
+                    v-if="row.client_visits === 0 && row.status !== 'attended' && !row.client_regular"
+                    class="shrink-0 text-[11px] font-medium text-data-ink"
+                  >New</span>
+                </span>
+                <span class="block truncate text-[13px] text-ink-3">{{ bookingLine(row) }}</span>
+              </span>
+              <StatusDot
+                v-bind="confirmationDot(row)"
+                bare
+              />
+            </span>
+            <span class="flex items-center gap-2 ps-11">
+              <StudioAttendance
+                :model-value="row.status"
+                :label="`${row.client_name}: came?`"
+                :disabled="!writable || row.status === 'cancelled'"
+                no-cancel
+                @update:model-value="setStatus(row, $event)"
+              />
+              <span class="flex-1" />
+              <template v-if="isPending(row) && writable">
+                <button
+                  type="button"
+                  class="ax-icon-btn size-11!"
+                  :aria-label="`Copy payment instructions for ${row.client_name}`"
+                  @click="messageOf(row)"
+                >
+                  <UIcon
+                    name="i-lucide-clipboard-copy"
+                    class="ax-i"
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="ax-btn h-9! px-3!"
+                  :disabled="confirming === row.id"
+                  @click="confirmOf(row)"
+                >
+                  Confirm
+                </button>
+              </template>
+              <button
+                v-else
+                type="button"
+                class="ax-btn h-9! px-3!"
+                :class="row.paid ? 'text-done!' : row.status === 'attended' ? 'text-amber!' : ''"
+                :disabled="!writable || row.paid || row.status === 'cancelled'"
+                @click="payOf(row)"
+              >
+                {{ row.paid ? paymentPill(row.payment, row.currency, row.marked_paid).label : row.enrollment_id ? 'Block' : row.payment.due ? `Pay ${formatNumber(row.payment.due)}` : 'Pay' }}
+              </button>
+            </span>
+          </span>
+        </template>
+
+        <template #empty>
+          <EmptyState
+            compact
+            icon="i-lucide-user-plus"
+            :title="roster.length ? 'Nobody here' : 'Nobody booked yet'"
+            :description="roster.length ? 'Pick another tab.' : (writable && !cancelled ? 'Add Person books someone — new or from the book.' : undefined)"
+          >
+            <UButton
+              v-if="!roster.length && writable && !cancelled"
+              label="Add Person"
+              icon="i-lucide-user-plus"
+              color="neutral"
+              variant="outline"
+              @click="walkInOpen = true"
+            />
+          </EmptyState>
+        </template>
+
+        <template #foot>
+          <UIcon
+            name="i-lucide-info"
+            class="size-3.5"
+          />
+          A new guest is pending until they pay (it takes the seat). Confirm by hand when they paid outside the app. Tap a row to move, cancel seats or add names.
+        </template>
+      </DataTable>
+
+      <!-- The session, who works it, the money -->
+      <div class="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
+          <ListSection header="Session">
             <ListRow
               :title="session.program.name"
-              :subtitle="[programKindLabel(session.program.kind), lengthMinutes ? durationLabel(lengthMinutes) : null].filter(Boolean).join(' · ')"
-              :chevron="writable"
-              v-on="writable ? { click: () => { statusOpen = true } } : {}"
+              :subtitle="[programKindLabel(session.program.kind), lengthMinutes ? durationLabel(lengthMinutes) : null, session.slot_label ? `slot ${session.slot_label}` : null].filter(Boolean).join(' · ')"
             >
               <template #leading>
-                <StudioProgramDot
-                  :color="session.program.color"
+                <IconTile
                   :icon="programKindIcon(session.program.kind)"
+                  :color="tileColorOf(session.program.color)"
                 />
               </template>
-              <template #trailing>
-                <span class="w-24 shrink-0">
-                  <StatePill
-                    :icon="SESSION_STATUSES[session.status].icon"
-                    :label="SESSION_STATUSES[session.status].label"
-                    :color="SESSION_STATUSES[session.status].pill"
-                  />
-                </span>
-              </template>
             </ListRow>
-
-            <div class="grid grid-cols-4 gap-2 px-4 py-3">
-              <div class="min-w-0">
-                <p class="text-footnote text-muted">
-                  Places
-                </p>
-                <p
-                  class="truncate text-headline tabular-nums"
-                  :class="fillTone(session) === 'overdue' ? 'text-money-out' : 'text-highlighted'"
-                >
-                  {{ fillLabel(session) }}
-                </p>
-              </div>
-              <div class="min-w-0">
-                <p class="text-footnote text-muted">
-                  Came
-                </p>
-                <p class="truncate text-headline tabular-nums text-highlighted">
-                  {{ session.attended }}
-                </p>
-                <p
-                  v-if="session.no_show"
-                  class="truncate text-caption-1 text-warning"
-                >
-                  {{ session.no_show }} no-show
-                </p>
-              </div>
-              <div class="min-w-0">
-                <p class="text-footnote text-muted">
-                  Paid
-                </p>
-                <p class="truncate text-headline tabular-nums text-highlighted">
-                  {{ session.paid }}/{{ session.booking_count }}
-                </p>
-              </div>
-              <div
-                class="min-w-0"
-                title="Came and have not paid"
-              >
-                <p class="text-footnote text-muted">
-                  To pay
-                </p>
-                <p
-                  class="truncate text-headline tabular-nums"
-                  :class="session.unpaid ? 'text-warning' : 'text-highlighted'"
-                >
-                  {{ session.unpaid }}
-                </p>
-              </div>
-            </div>
-
             <ListRow
-              v-if="session.rescheduled_from"
-              title="Moved"
-              icon="i-lucide-calendar-sync"
-              :value="`from ${sessionWhen(session.rescheduled_from)}`"
+              title="Min – max people"
+              :value="`${session.min_people ?? '—'} – ${session.effective_capacity ?? '—'}`"
+              numeric
+            />
+            <ListRow
+              v-if="!isCourse"
+              title="Adult"
+              :value="priceValue(session.adult_price, session.effective_adult_price ?? session.program.price, session.program.currency)"
+              numeric
+            />
+            <ListRow
+              v-if="!isCourse"
+              title="Child"
+              :value="priceValue(session.child_price, session.effective_child_price ?? session.program.child_price ?? session.program.price, session.program.currency)"
+              numeric
             />
             <ListRow
               v-if="isEvent"
@@ -422,22 +854,36 @@ function bookingLine(booking: Booking) {
             />
             <p
               v-if="session.note"
-              class="flex items-start gap-2 px-4 py-3 text-subhead text-muted"
+              class="flex items-start gap-2 px-4 py-3 text-subhead text-ink-2 not-last:shadow-[inset_0_-1px_0_var(--wb-line)]"
             >
               <UIcon
                 name="i-lucide-sticky-note"
-                class="mt-0.5 size-4 shrink-0"
+                class="mt-0.5 size-4 shrink-0 text-ink-3"
               />
               <span class="whitespace-pre-line">{{ session.note }}</span>
             </p>
+            <template v-if="writable">
+              <ListRow
+                title="Edit Session"
+                subtitle="Day and time, min and max, prices, note"
+                icon="i-lucide-pencil"
+                tint
+                @click="sessionOpen = true"
+              />
+              <ListRow
+                title="Change Status"
+                :subtitle="SESSION_STATUSES[session.status].label"
+                icon="i-lucide-circle-dot"
+                tint
+                @click="statusOpen = true"
+              />
+            </template>
           </ListSection>
 
-          <!-- Who ran it -->
           <ListSection
-            class="order-3 xl:order-none"
-            header="Who ran it"
+            header="Who works it"
             padded
-            footer="Counts toward their sessions in Settings → Team."
+            footer="Counts toward their sessions in Settings → Team, and their earnings later."
           >
             <StudioTeamChips
               v-if="writable"
@@ -445,22 +891,22 @@ function bookingLine(booking: Booking) {
             />
             <p
               v-else
-              class="text-body text-highlighted"
+              class="text-body text-ink"
             >
               {{ teamLabel(session) || '—' }}
             </p>
             <p
               v-if="session.led_by && !session.team.length"
-              class="mt-2 text-footnote text-muted"
+              class="mt-2 text-footnote text-ink-3"
             >
               Led by {{ session.led_by }} (typed before the team list).
             </p>
           </ListSection>
+        </div>
 
-          <!-- What it earned -->
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <ListSection
             v-if="session.money.length || session.costs.length"
-            class="order-4 xl:order-none"
             header="Money"
             divided
           >
@@ -470,30 +916,30 @@ function bookingLine(booking: Booking) {
               class="grid grid-cols-3 gap-2 px-4 py-3"
             >
               <div class="min-w-0">
-                <p class="text-footnote text-muted">
+                <p class="text-[12px] text-ink-3">
                   In
                 </p>
-                <p class="truncate text-callout font-semibold tabular-nums text-money-in sm:text-headline">
-                  {{ formatNumber(m.income) }}
+                <p class="truncate font-mono text-[15px] font-medium s3t-in">
+                  +{{ formatNumber(m.income) }}
                 </p>
               </div>
               <div class="min-w-0">
-                <p class="text-footnote text-muted">
+                <p class="text-[12px] text-ink-3">
                   Costs
                 </p>
-                <p class="truncate text-callout font-semibold tabular-nums text-money-out sm:text-headline">
-                  {{ formatNumber(m.costs) }}
+                <p class="truncate font-mono text-[15px] font-medium s3t-out">
+                  −{{ formatNumber(m.costs) }}
                 </p>
               </div>
               <div class="min-w-0">
-                <p class="text-footnote text-muted">
+                <p class="text-[12px] text-ink-3">
                   Result
                 </p>
                 <p
-                  class="truncate text-callout font-semibold tabular-nums sm:text-headline"
-                  :class="m.result < 0 ? 'text-money-out' : 'text-highlighted'"
+                  class="truncate font-mono text-[15px] font-medium"
+                  :class="m.result < 0 ? 's3t-out' : 'text-ink'"
                 >
-                  {{ formatSigned(m.result) }} <span class="text-caption-1 font-normal text-muted">{{ m.currency }}</span>
+                  {{ formatSigned(m.result) }} <span class="text-[11px] font-normal text-ink-3">{{ m.currency }}</span>
                 </p>
               </div>
             </div>
@@ -508,172 +954,37 @@ function bookingLine(booking: Booking) {
               numeric
             >
               <template #value>
-                <span class="text-money-out">−{{ formatMoney(cost.amount, cost.currency) }}</span>
+                <span class="font-mono s3t-out">−{{ formatMoney(cost.amount, cost.currency) }}</span>
               </template>
             </ListRow>
           </ListSection>
 
-          <!-- Changing the session itself -->
-          <ListSection
-            v-if="writable"
-            class="order-5 xl:order-none"
-          >
+          <ListSection>
             <ListRow
-              title="Edit Session"
-              icon="i-lucide-pencil"
-              tint
-              @click="sessionOpen = true"
+              title="Calendar"
+              :subtitle="day ? monthLabel(day.slice(0, 7)) : undefined"
+              icon="i-lucide-calendar-range"
+              icon-color="red"
+              :to="day ? `/studio/calendar?month=${day.slice(0, 7)}` : '/studio/calendar'"
             />
             <ListRow
-              title="Change Status"
-              icon="i-lucide-circle-dot"
-              tint
-              @click="statusOpen = true"
+              v-if="isCourse"
+              title="Course blocks"
+              subtitle="Enrol, classes left, make-ups"
+              icon="i-lucide-layers"
+              icon-color="teal"
+              :to="`/studio/courses?program=${session.program_id}`"
             />
           </ListSection>
+
           <ListSection
             v-if="writable"
-            class="order-6 xl:order-none"
+            footer="Only a session nobody is booked on. One with people is cancelled instead."
           >
             <ListRow
               title="Delete Session"
               destructive
               @click="sessionForm?.remove()"
-            />
-          </ListSection>
-        </div>
-
-        <!-- Right on a Mac: the people -->
-        <div class="contents xl:flex xl:flex-col xl:gap-8">
-          <!-- The bookings: a row per group order -->
-          <ListSection
-            class="order-2 xl:order-none"
-            :footer="writable && !cancelled && roster.length ? 'Tap a booking to move it, cancel seats with a refund, add names or redeem a voucher.' : undefined"
-          >
-            <template #header>
-              {{ isCourse ? 'Classes' : 'Bookings' }} · {{ session.booking_count }}
-            </template>
-            <template
-              v-if="writable && stillBooked && !cancelled"
-              #actions
-            >
-              <UButton
-                label="Everyone Came"
-                icon="i-lucide-check-check"
-                color="primary"
-                variant="link"
-                size="sm"
-                class="px-0 font-normal"
-                :loading="markingAll"
-                @click="everyoneCame"
-              />
-            </template>
-
-            <div
-              v-for="booking in roster"
-              :key="booking.id"
-              class="group/row flex items-start gap-3 ps-4"
-              :class="booking.status === 'cancelled' ? 'opacity-60' : ''"
-            >
-              <NuxtLink
-                :to="`/studio/bookings/${booking.id}`"
-                class="mt-2.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white lg:size-8"
-                :aria-label="`Open ${booking.client_name}’s booking`"
-              >{{ initialsOf(booking.client_name) }}</NuxtLink>
-
-              <div class="flex min-w-0 flex-1 flex-col gap-2 py-2.5 pe-4 shadow-[inset_0_-0.5px_0_var(--ui-border)] group-last/row:shadow-none sm:flex-row sm:items-center sm:gap-3">
-                <NuxtLink
-                  :to="`/studio/bookings/${booking.id}`"
-                  class="s3t-pressable -my-1 min-w-0 flex-1 rounded-lg py-1 outline-none focus-visible:bg-elevated"
-                >
-                  <span class="flex min-w-0 items-center gap-1.5">
-                    <span
-                      class="truncate text-body text-highlighted"
-                      :class="booking.status === 'cancelled' ? 'line-through decoration-dimmed' : ''"
-                    >{{ booking.client_name }}</span>
-                    <UIcon
-                      v-if="booking.client_kind === 'company'"
-                      name="i-lucide-building-2"
-                      class="size-3.5 shrink-0 text-muted"
-                    />
-                    <span
-                      v-if="booking.client_regular"
-                      class="shrink-0 rounded-full bg-primary/12 px-1.5 text-caption-2 font-semibold text-primary"
-                    >Regular</span>
-                    <span
-                      v-else-if="booking.client_visits === 0 && booking.status !== 'attended'"
-                      class="shrink-0 rounded-full bg-sys-blue/12 px-1.5 text-caption-2 font-semibold text-sys-blue"
-                    >New</span>
-                    <UIcon
-                      v-if="booking.vouchers.length"
-                      name="i-lucide-gift"
-                      class="size-3.5 shrink-0 text-sys-purple"
-                      :title="booking.vouchers.map(v => v.code).join(', ')"
-                    />
-                  </span>
-                  <span class="block truncate text-subhead tabular-nums text-muted">{{ bookingLine(booking) }}</span>
-                </NuxtLink>
-
-                <div class="flex shrink-0 items-center gap-2">
-                  <StudioAttendance
-                    :model-value="booking.status"
-                    :label="`${booking.client_name}: came?`"
-                    :disabled="!writable || booking.status === 'cancelled'"
-                    @update:model-value="setStatus(booking, $event)"
-                  />
-                  <!-- Paid, or what is due: tap to take the payment -->
-                  <button
-                    type="button"
-                    class="flex h-8 min-w-[5.5rem] shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-[13px] font-semibold tabular-nums transition-colors disabled:cursor-default lg:h-7"
-                    :class="booking.paid
-                      ? 'bg-money-in/14 text-money-in'
-                      : booking.payment.status === 'partly_paid' || booking.status === 'attended'
-                        ? 'bg-sys-orange/16 text-warning'
-                        : 'text-primary ring-1 ring-inset ring-primary/40'"
-                    :disabled="!writable || booking.paid || booking.status === 'cancelled'"
-                    :title="paymentPill(booking.payment, booking.currency, booking.marked_paid).title"
-                    @click="payOf(booking)"
-                  >
-                    <UIcon
-                      :name="booking.paid ? paymentPill(booking.payment, booking.currency, booking.marked_paid).icon : 'i-lucide-banknote'"
-                      class="size-4 shrink-0"
-                    />
-                    {{ booking.paid ? paymentPill(booking.payment, booking.currency, booking.marked_paid).label : booking.payment.due ? `Pay ${formatNumber(booking.payment.due)}` : 'Pay' }}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <p
-              v-if="!roster.length"
-              class="flex min-h-11 items-center px-4 text-subhead text-dimmed shadow-[inset_0_-0.5px_0_var(--ui-border)] last:shadow-none"
-            >
-              Nobody booked yet.
-            </p>
-
-            <ListRow
-              v-if="writable && !cancelled"
-              title="Add Person"
-              :subtitle="isCourse ? 'A new course block from this class' : 'Find or add them, seats, paid'"
-              icon="i-lucide-user-plus"
-              tint
-              @click="walkInOpen = true"
-            />
-            <ListRow
-              v-if="writable && !cancelled && !isCourse"
-              title="Group Booking"
-              subtitle="Names, discount, a note"
-              icon="i-lucide-users"
-              tint
-              @click="bookingOpen = true"
-            />
-            <ListRow
-              v-if="writable && isCourse"
-              title="Course blocks"
-              subtitle="Enrol or book a make-up from the block"
-              icon="i-lucide-layers"
-              tint
-              :to="`/studio/courses?program=${session.program_id}`"
             />
           </ListSection>
         </div>
@@ -688,15 +999,28 @@ function bookingLine(booking: Booking) {
     <StudioBookingForm
       v-model:open="bookingOpen"
       :session="session"
-      :exclude="session?.bookings.map(b => b.client_id)"
+      :exclude="onSession"
       @saved="booked"
+    />
+    <StudioBookingForm
+      v-model:open="guestOpen"
+      :session="session"
+      :exclude="onSession"
+      as-workshop
+      @saved="booked"
+    />
+    <ScheduleMakeupSheet
+      v-model:open="makeupOpen"
+      :session="session"
+      :exclude="onSession"
+      @saved="refresh"
     />
     <StudioWalkIn
       v-model:open="walkInOpen"
       title="Add Person"
       :session="session"
-      :exclude="isCourse ? [] : session?.bookings.map(b => b.client_id)"
-      @saved="walkedIn"
+      :exclude="isCourse ? [] : onSession"
+      @saved="refresh"
     />
     <StudioPayForm
       v-model:open="payOpen"
@@ -710,6 +1034,11 @@ function bookingLine(booking: Booking) {
       v-model:open="cancelOpen"
       :booking="cancelling"
       @saved="refresh"
+    />
+    <BookingPaymentMessage
+      v-model:open="messageOpen"
+      :booking="messaging"
+      :session="session"
     />
     <StudioSessionForm
       ref="sessionForm"

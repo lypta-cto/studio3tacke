@@ -223,7 +223,7 @@ async function save() {
           :ui="{ base: 'px-0 text-end tabular-nums font-semibold' }"
           aria-label="Price each"
         />
-        <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
       </FieldRow>
     </ListSection>
 

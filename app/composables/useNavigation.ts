@@ -79,6 +79,7 @@ export function useNavigation() {
       icon: 'i-lucide-amphora',
       items: [
         { label: 'Sessions', icon: 'i-lucide-calendar-days', glyph: 'i-ph-calendar-dots-fill', to: '/studio', color: 'red' },
+        { label: 'Calendar', icon: 'i-lucide-calendar-range', glyph: 'i-ph-calendar-fill', to: '/studio/calendar', color: 'red' },
         { label: 'Courses', icon: 'i-lucide-graduation-cap', glyph: 'i-ph-graduation-cap-fill', to: '/studio/courses', color: 'teal' },
         { label: 'Events', icon: 'i-lucide-party-popper', glyph: 'i-ph-confetti-fill', to: '/studio/events', color: 'pink' },
         { label: 'Vouchers', icon: 'i-lucide-gift', glyph: 'i-ph-gift-fill', to: '/studio/vouchers', color: 'purple' },

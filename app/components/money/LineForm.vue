@@ -264,7 +264,7 @@ const moreSummary = computed(() => [
           autocomplete="off"
           placeholder="0"
           aria-label="Amount"
-          :ui="{ base: `px-0 text-end text-[34px]! leading-tight font-semibold tabular-nums placeholder:text-dimmed ${ENTRY_KINDS[form.kind].amount}` }"
+          :ui="{ base: `px-0 text-end text-[34px]! leading-tight font-semibold tabular-nums placeholder:text-ink-3 ${ENTRY_KINDS[form.kind].amount}` }"
         />
         <USelect
           v-model="form.currency"
@@ -272,7 +272,7 @@ const moreSummary = computed(() => [
           variant="none"
           aria-label="Currency"
           class="shrink-0"
-          :ui="{ base: 'pe-6 ps-1 text-title-3 text-muted' }"
+          :ui="{ base: 'pe-6 ps-1 text-title-3 text-ink-2' }"
         />
       </div>
     </ListSection>
@@ -306,10 +306,10 @@ const moreSummary = computed(() => [
           aria-label="Paid to"
         />
       </FieldRow>
-      <div class="px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--ui-border)] last:shadow-none">
+      <div class="px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--wb-line)] last:shadow-none">
         <p
           v-if="form.kind === 'transfer'"
-          class="mb-1.5 text-footnote text-muted"
+          class="mb-1.5 text-footnote text-ink-2"
         >
           From
         </p>
@@ -319,7 +319,7 @@ const moreSummary = computed(() => [
         v-if="form.kind === 'transfer'"
         class="px-4 py-2.5"
       >
-        <p class="mb-1.5 text-footnote text-muted">
+        <p class="mb-1.5 text-footnote text-ink-2">
           To
         </p>
         <MoneyAccountPicker
@@ -340,7 +340,7 @@ const moreSummary = computed(() => [
         <template #trailing>
           <UIcon
             name="i-lucide-chevron-down"
-            class="size-4 text-dimmed transition-transform"
+            class="size-4 text-ink-3 transition-transform"
             :class="more ? 'rotate-180' : ''"
           />
         </template>
@@ -366,7 +366,7 @@ const moreSummary = computed(() => [
             variant="none"
             aria-label="Original currency"
             class="shrink-0"
-            :ui="{ base: 'pe-6 ps-1.5 text-muted', trailingIcon: 'text-dimmed' }"
+            :ui="{ base: 'pe-6 ps-1.5 text-ink-2', trailingIcon: 'text-ink-3' }"
           />
         </FieldRow>
         <FieldRow :label="form.kind === 'income' ? 'From whom' : form.kind === 'expense' ? 'To whom' : 'Who'">
@@ -418,9 +418,9 @@ const moreSummary = computed(() => [
         </FieldRow>
         <div
           v-if="form.kind !== 'transfer'"
-          class="flex items-center gap-3 px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--ui-border)]"
+          class="flex items-center gap-3 px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--wb-line)]"
         >
-          <span class="shrink-0 text-body text-highlighted">Book</span>
+          <span class="shrink-0 text-body text-ink">Book</span>
           <SegmentedControl
             v-model="form.book"
             label="Book"
@@ -452,13 +452,13 @@ const moreSummary = computed(() => [
     </ListSection>
     <p
       v-if="form.book === 'radnja' && form.kind !== 'transfer'"
-      class="-mt-3 px-4 text-footnote text-muted"
+      class="-mt-3 px-4 text-footnote text-ink-2"
     >
       In the Radnja’s book — it does not change the studio’s result.
     </p>
     <p
       v-if="problem && amount !== null"
-      class="-mt-2 px-4 text-footnote text-warning"
+      class="-mt-2 px-4 text-footnote text-amber"
     >
       {{ problem }}
     </p>

@@ -2,12 +2,14 @@
 import type { AttendeeIn, BookingStatus, EventResult, SessionStatus, StudioEvent } from '~/composables/useStudio'
 
 /**
- * One event, read like an iOS detail screen: the facts first (when, how
- * many, what was agreed, what came in), then who ordered it and its state,
- * the people coming (type names one after another; each becomes a
- * profile), who runs it; and on the other side its money — the advances and
- * the rest, "nothing more to pay", the costs spent on it (clay from the
- * advance, lunch for the team) and what it earned. Two columns on a Mac.
+ * One event, in the Clean record recipe (docs/style.md → A record page):
+ * the name and one line of facts, a KPI strip (when, how many, what was
+ * agreed, what came in — "When" opens the edit), then two columns: who
+ * ordered it and its state, the people coming (type names one after
+ * another; each becomes a profile), who runs it; and its money — the
+ * advances and the rest, "nothing more to pay", the costs spent on it (clay
+ * from the advance, lunch for the team) and what it earned. Cancel and
+ * delete last, alone.
  */
 const route = useRoute()
 const api = useStudio()
@@ -140,10 +142,10 @@ const paidDetail = computed(() => {
   return payment.paid > 0 ? 'Advance' : 'Nothing yet'
 })
 
-const STATUS_PILL: Record<SessionStatus, { label: string, icon: string, tone: 'neutral' | 'done' | 'overdue' }> = {
-  planned: { label: 'Planned', icon: 'i-lucide-calendar-clock', tone: 'neutral' },
-  done: { label: 'Done', icon: 'i-lucide-check', tone: 'done' },
-  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', tone: 'overdue' }
+const STATUS_PILL: Record<SessionStatus, { label: string, tone: 'quiet' | 'done' | 'alert' }> = {
+  planned: { label: 'Planned', tone: 'quiet' },
+  done: { label: 'Done', tone: 'done' },
+  cancelled: { label: 'Cancelled', tone: 'alert' }
 }
 
 /** Today or past, still planned, with a date: time to say it happened */
@@ -308,7 +310,7 @@ const result = computed(() => event.value?.money.length
 <template>
   <AppPage
     :title="name"
-    :description="s ? [kindLabel, s.title && booking ? booking.client_name : null].filter(Boolean).join(' · ') : undefined"
+    :description="s ? [kindLabel, s.title && booking ? booking.client_name : null, STATUS_PILL[status].label].filter(Boolean).join(' · ') : undefined"
     back="Events"
     back-to="/studio/events"
   >
@@ -318,8 +320,10 @@ const result = computed(() => event.value?.money.length
     >
       <UButton
         label="Edit"
-        color="primary"
-        variant="ghost"
+        icon="i-lucide-pencil"
+        color="neutral"
+        variant="outline"
+        size="sm"
         @click="editOpen = true"
       />
     </template>
@@ -333,62 +337,62 @@ const result = computed(() => event.value?.money.length
       v-else-if="loading && !event"
       class="flex flex-col gap-3"
     >
-      <USkeleton class="h-24 w-full rounded-section" />
-      <USkeleton class="h-48 w-full rounded-section" />
+      <USkeleton class="h-24 w-full rounded-card" />
+      <USkeleton class="h-48 w-full rounded-card" />
     </div>
 
     <template v-else-if="event && s">
-      <!-- The facts: when, how many, the price, what came in -->
-      <ListSection>
-        <div class="grid grid-cols-2 sm:grid-cols-4">
-          <button
-            type="button"
-            class="s3t-pressable flex min-w-0 flex-col items-start px-4 py-3 text-start shadow-[inset_0_-0.5px_0_var(--ui-border)] sm:shadow-none"
-            :disabled="!writable"
-            @click="editOpen = true"
-          >
-            <span class="text-footnote text-muted">When</span>
-            <span
-              class="mt-0.5 truncate text-headline tabular-nums"
-              :class="s.starts_at ? 'text-highlighted' : 'text-warning'"
-            >{{ whenLine }}</span>
-            <span class="truncate text-subhead tabular-nums text-muted">{{ timeLine || '—' }}</span>
-          </button>
-          <div class="flex min-w-0 flex-col px-4 py-3 shadow-[inset_0_-0.5px_0_var(--ui-border)] sm:shadow-none">
-            <span class="text-footnote text-muted">People</span>
-            <span class="mt-0.5 truncate text-headline tabular-nums text-highlighted">{{ peopleLine }}</span>
-            <span class="truncate text-subhead text-muted">{{ peopleDetail || '—' }}</span>
-          </div>
-          <div class="flex min-w-0 flex-col px-4 py-3">
-            <span class="text-footnote text-muted">Agreed</span>
-            <span class="mt-0.5 truncate text-headline tabular-nums text-highlighted">{{ event.agreed === null ? '—' : formatMoney(event.agreed, currency) }}</span>
-            <span class="truncate text-subhead text-muted">{{ priceDetail }}</span>
-          </div>
-          <div class="flex min-w-0 flex-col px-4 py-3">
-            <span class="text-footnote text-muted">Paid</span>
-            <span
-              class="mt-0.5 truncate text-headline tabular-nums"
-              :class="paidValue > 0 ? 'text-money-in' : 'text-highlighted'"
-            >{{ formatMoney(paidValue, currency) }}</span>
-            <span
-              class="truncate text-subhead"
-              :class="due !== null && due > 0 ? 'text-warning' : 'text-muted'"
-            >{{ paidDetail }}</span>
-          </div>
-        </div>
-      </ListSection>
+      <!-- The strip: when, how many, the price, what came in -->
+      <div
+        class="ax-kpis ax-stagger"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          label="When"
+          icon="i-lucide-calendar"
+          color="red"
+          :value="s.starts_at ? whenLine : 'Not set'"
+          :count="false"
+          :alert="s.starts_at ? null : 'Agree the day'"
+          :foot="timeLine || null"
+          v-on="writable ? { click: () => { editOpen = true } } : {}"
+        />
+        <KpiTile
+          label="People"
+          icon="i-lucide-users"
+          color="pink"
+          :value="peopleLine"
+          :foot="peopleDetail || null"
+        />
+        <KpiTile
+          label="Agreed"
+          icon="i-lucide-handshake"
+          color="pink"
+          :value="event.agreed === null ? '—' : formatMoney(event.agreed, currency)"
+          :foot="priceDetail"
+        />
+        <KpiTile
+          label="Paid"
+          icon="i-lucide-banknote"
+          color="green"
+          :value="formatMoney(paidValue, currency)"
+          :foot="paidDetail"
+        />
+      </div>
 
-      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
+      <div class="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <!-- The event -->
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <ListSection>
             <ListRow
               title="Status"
             >
               <template #trailing>
-                <span class="w-28 shrink-0">
-                  <StatePill v-bind="STATUS_PILL[status]" />
-                </span>
+                <StatusDot
+                  :tone="STATUS_PILL[status].tone"
+                  :label="STATUS_PILL[status].label"
+                  bare
+                />
               </template>
             </ListRow>
             <ListRow
@@ -420,7 +424,7 @@ const result = computed(() => event.value?.money.length
               <template #leading>
                 <UIcon
                   name="i-lucide-sticky-note"
-                  class="size-[22px] shrink-0 text-dimmed lg:size-[18px]"
+                  class="size-[22px] shrink-0 text-ink-3 lg:size-[18px]"
                 />
               </template>
             </ListRow>
@@ -468,7 +472,7 @@ const result = computed(() => event.value?.money.length
             >
               <template #leading>
                 <span
-                  class="flex size-7 shrink-0 items-center justify-center rounded-full bg-elevated text-caption-1 font-semibold text-muted"
+                  class="flex size-7 shrink-0 items-center justify-center rounded-full bg-well text-caption-1 font-semibold text-ink-2"
                   aria-hidden="true"
                 >{{ initialsOf(person.name) }}</span>
               </template>
@@ -511,7 +515,7 @@ const result = computed(() => event.value?.money.length
             />
             <p
               v-else-if="!named.length"
-              class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
+              class="flex min-h-11 items-center px-4 text-[13px] text-ink-3"
             >
               No names yet.
             </p>
@@ -527,7 +531,7 @@ const result = computed(() => event.value?.money.length
             />
             <p
               v-else
-              class="text-body text-highlighted"
+              class="text-body text-ink"
             >
               {{ teamLabel(s) || '—' }}
             </p>
@@ -535,7 +539,7 @@ const result = computed(() => event.value?.money.length
         </div>
 
         <!-- Its money -->
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <ListSection
             header="Payments"
             :footer="booking?.marked_paid ? 'Settled: nothing more is owed, whatever the agreed price.' : 'An advance is income the month it is paid.'"
@@ -613,31 +617,45 @@ const result = computed(() => event.value?.money.length
             />
           </ListSection>
 
-          <ListSection
-            header="What it earned"
-            divided
-          >
-            <div
+          <ListSection header="What it earned">
+            <template
               v-for="m in result"
               :key="m.currency"
-              class="flex flex-col"
             >
-              <div class="flex min-h-11 items-center justify-between gap-3 px-4 py-2 shadow-[inset_0_-0.5px_0_var(--ui-border)] lg:min-h-9">
-                <span class="text-body text-highlighted">Paid</span>
-                <span class="text-body tabular-nums text-money-in">{{ formatMoney(m.income, m.currency) }}</span>
-              </div>
-              <div class="flex min-h-11 items-center justify-between gap-3 px-4 py-2 shadow-[inset_0_-0.5px_0_var(--ui-border)] lg:min-h-9">
-                <span class="text-body text-highlighted">Costs</span>
-                <span class="text-body tabular-nums text-money-out">{{ m.costs ? `−${formatMoney(m.costs, m.currency)}` : formatMoney(0, m.currency) }}</span>
-              </div>
-              <div class="flex min-h-11 items-center justify-between gap-3 px-4 py-2 lg:min-h-9">
-                <span class="text-headline text-highlighted">Result</span>
-                <span
-                  class="text-headline tabular-nums"
-                  :class="m.result < 0 ? 'text-money-out' : 'text-highlighted'"
-                >{{ formatSigned(m.result, m.currency) }}</span>
-              </div>
-            </div>
+              <ListRow
+                title="Paid"
+                numeric
+              >
+                <template #value>
+                  <span class="font-mono font-medium text-money-in">+{{ formatNumber(m.income) }}</span>
+                  <span class="ms-1 text-[11px] text-ink-3">{{ m.currency }}</span>
+                </template>
+              </ListRow>
+              <ListRow
+                title="Costs"
+                numeric
+              >
+                <template #value>
+                  <span
+                    class="font-mono font-medium"
+                    :class="m.costs ? 'text-money-out' : 'text-ink-2'"
+                  >{{ m.costs ? `−${formatNumber(m.costs)}` : '0' }}</span>
+                  <span class="ms-1 text-[11px] text-ink-3">{{ m.currency }}</span>
+                </template>
+              </ListRow>
+              <ListRow
+                title="Result"
+                numeric
+              >
+                <template #value>
+                  <span
+                    class="font-mono font-semibold"
+                    :class="m.result < 0 ? 'text-money-out' : 'text-ink'"
+                  >{{ formatSigned(m.result) }}</span>
+                  <span class="ms-1 text-[11px] text-ink-3">{{ m.currency }}</span>
+                </template>
+              </ListRow>
+            </template>
           </ListSection>
 
           <ListSection v-if="writable">

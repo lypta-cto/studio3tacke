@@ -6,23 +6,23 @@ const updated = '21 September 2026'
 </script>
 
 <template>
-  <article class="space-y-7 text-body leading-relaxed text-highlighted">
+  <article class="space-y-7 text-[15px] leading-relaxed text-ink sm:text-[14px]">
     <header class="space-y-1">
-      <h1 class="text-large-title text-highlighted">
+      <h1 class="text-title-2 font-semibold tracking-[-0.01em] text-ink">
         Terms
       </h1>
-      <p class="text-subhead text-muted">
+      <p class="text-[12px] text-ink-3">
         Last updated {{ updated }}
       </p>
     </header>
 
-    <p class="text-title-3 leading-snug text-muted">
+    <p class="text-[15px] leading-relaxed text-ink-2">
       Studio 3 tačke is a private tool for running the ceramics studio, used by
       invitation. These terms are short because the arrangement is simple.
     </p>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         Using it
       </h2>
       <p>
@@ -33,7 +33,7 @@ const updated = '21 September 2026'
     </section>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         What you put in
       </h2>
       <p>
@@ -44,7 +44,7 @@ const updated = '21 September 2026'
     </section>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         What we promise
       </h2>
       <p>
@@ -59,13 +59,13 @@ const updated = '21 September 2026'
     </section>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         Asking
       </h2>
       <p>
         <a
           href="mailto:luka.savovic@lypta.ai"
-          class="text-primary"
+          class="font-medium text-data underline-offset-2 hover:underline"
         >
           luka.savovic@lypta.ai</a>.
       </p>

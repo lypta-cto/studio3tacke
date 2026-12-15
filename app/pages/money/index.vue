@@ -42,6 +42,7 @@ const router = useRouter()
 const api = useMoney()
 const { can } = useAuth()
 const toast = useToast()
+const phone = usePhone()
 
 // --- Where we are ------------------------------------------------------------------
 
@@ -136,16 +137,40 @@ async function loadCounterparties() {
 
 async function loadBalance() {
   try {
-    balance.value = await api.balance()
+    balance.value = await api.balance(undefined, month.value)
   } catch {
     // The month still shows; the balance strip waits for the next load
+  }
+}
+
+/**
+ * An account's lines in the month, **every book** (v2-spec §1): what its
+ * tile's +/− adds up from. A transfer is listed on both of its accounts.
+ * Until they arrive the page filters the book's lines it already has.
+ */
+const accountLines = ref<MoneyEntry[] | null>(null)
+
+async function loadAccountLines() {
+  const id = accountFilter.value
+  if (!id) {
+    accountLines.value = null
+    return
+  }
+  try {
+    const list = await api.entries({ month: month.value, book: 'all', account_id: id })
+    if (accountFilter.value === id) {
+      accountLines.value = list
+    }
+  } catch {
+    // The book's own lines, filtered in the page, still show
+    accountLines.value = null
   }
 }
 
 /** The sums are the API's to work out; re-read them after a line changes */
 async function refreshSummary() {
   try {
-    const [sums] = await Promise.all([api.summary(month.value, book.value), loadBalance()])
+    const [sums] = await Promise.all([api.summary(month.value, book.value), loadBalance(), loadAccountLines()])
     summary.value = sums
   } catch {
     // The line saved; a stale strip is not worth a toast
@@ -209,6 +234,11 @@ const groupFilter = computed(() => (route.query.group as ExpenseGroup | undefine
 const search = ref(String(route.query.q ?? ''))
 watch(search, value => go({ q: value.trim() || undefined }))
 
+watch([accountFilter, month], () => {
+  accountLines.value = null
+  loadAccountLines()
+}, { immediate: true })
+
 const filtering = computed(() => !!(accountFilter.value || categoryFilter.value || groupFilter.value || search.value.trim()))
 
 /** The sheet's tab: which kind of line (the query's `kind`) */
@@ -225,10 +255,13 @@ const kindTab = computed({
 })
 const groupOf = computed(() => Object.fromEntries(categories.value.map(c => [c.id, c.group])))
 
+/** The lines on screen: an account's in every book, else the book's */
+const source = computed(() => (accountFilter.value && accountLines.value ? accountLines.value : entries.value))
+
 /** The lines the filters and the search let through, before the kind tab */
 const narrowed = computed(() => {
   const needle = search.value.trim().toLowerCase()
-  return entries.value.filter(entry =>
+  return source.value.filter(entry =>
     (!accountFilter.value || entry.account_id === accountFilter.value || entry.to_account_id === accountFilter.value)
     && (!categoryFilter.value || entry.category_id === categoryFilter.value)
     && (!groupFilter.value || (entry.kind === 'expense' && groupOf.value[entry.category_id ?? ''] === groupFilter.value))
@@ -251,6 +284,7 @@ const kindTabs = computed<DtTab[]>(() => KIND_TABS
 // --- The ledger's sheet ------------------------------------------------------------
 
 const accountName = (id: string | null) => accounts.value.find(a => a.id === id)?.name ?? '—'
+const bookLabel = (value: Book) => BOOKS.find(b => b.value === value)?.label ?? value
 const categoryOf = (id: string | null) => categories.value.find(c => c.id === id) ?? null
 
 function lineTitle(entry: MoneyEntry) {
@@ -263,8 +297,27 @@ function lineWhere(entry: MoneyEntry) {
     : accountName(entry.account_id)
 }
 
+/**
+ * + or − for the line: income +, expense and refund −; a transfer has a sign
+ * only when one account is in view (− leaving it, + arriving)
+ */
+function signOf(entry: MoneyEntry): '+' | '−' | '' {
+  if (entry.kind === 'transfer') {
+    if (!accountFilter.value) {
+      return ''
+    }
+    return entry.to_account_id === accountFilter.value ? '+' : '−'
+  }
+  return ENTRY_KINDS[entry.kind].sign as '+' | '−'
+}
+
+function amountClass(entry: MoneyEntry) {
+  const sign = signOf(entry)
+  return sign === '+' ? 'text-money-in' : sign === '−' ? 'text-money-out' : 'text-ink'
+}
+
 function lineAmount(entry: MoneyEntry) {
-  return `${ENTRY_KINDS[entry.kind].sign}${formatNumber(entry.amount)}`
+  return `${signOf(entry)}${formatNumber(entry.amount)}`
 }
 
 /** The invoice glyph: linked (green), still owed (amber), or nothing */
@@ -279,15 +332,13 @@ function invoiceMark(entry: MoneyEntry) {
   return null
 }
 
-const KIND_DOT: Record<EntryKind, 'in' | 'out' | 'quiet'> = { income: 'in', expense: 'out', transfer: 'quiet', refund: 'out' }
-
 const ledgerColumns = computed<DtColumn<MoneyEntry>[]>(() => [
   { key: 'what', label: 'Who · note', width: 260, min: 160, flex: true, locked: true, freeze: true, sort: e => lineTitle(e).toLowerCase(), text: lineTitle },
   { key: 'kind', label: 'Kind', width: 96, sort: e => ENTRY_KINDS[e.kind].short, text: e => ENTRY_KINDS[e.kind].label },
   { key: 'category', label: 'Category', width: 190, sort: e => categoryOf(e.category_id)?.name ?? null, text: e => (e.kind === 'transfer' ? '' : categoryOf(e.category_id)?.name ?? '') },
   { key: 'account', label: 'Account', width: 170, sort: lineWhere, text: lineWhere },
   { key: 'date', label: 'Date', width: 96, sort: e => e.date, first: 'desc', text: e => shortDate(e.date) ?? e.date, off: true },
-  { key: 'amount', label: 'Amount', width: 140, align: 'right', sort: e => (ENTRY_KINDS[e.kind].sign === '−' ? -e.amount : e.amount), first: 'desc', text: e => `${lineAmount(e)} ${e.currency}`, csv: e => `${ENTRY_KINDS[e.kind].sign === '−' ? '-' : ''}${e.amount}` },
+  { key: 'amount', label: 'Amount', width: 140, align: 'right', sort: e => (signOf(e) === '−' ? -e.amount : e.amount), first: 'desc', text: e => `${lineAmount(e)} ${e.currency}`, csv: e => `${signOf(e) === '−' ? '-' : ''}${e.amount}` },
   { key: 'invoice', label: '', width: 44, locked: true, end: true }
 ])
 
@@ -306,9 +357,10 @@ function bandFlow(rows: MoneyEntry[]) {
   const byCurrency = new Map<string, { in: number, out: number }>()
   for (const entry of rows) {
     const sum = byCurrency.get(entry.currency) ?? { in: 0, out: 0 }
-    if (entry.kind === 'income') {
+    const sign = signOf(entry)
+    if (sign === '+') {
       sum.in += entry.amount
-    } else if (entry.kind === 'expense' || entry.kind === 'refund') {
+    } else if (sign === '−') {
       sum.out += entry.amount
     }
     byCurrency.set(entry.currency, sum)
@@ -336,43 +388,9 @@ function openRow(entry: MoneyEntry) {
   }
 }
 
-// --- The balance tiles -------------------------------------------------------------
+// --- The balance tiles (MoneyBalanceTiles) -------------------------------------------
 
-const balanceRows = computed(() => (balance.value?.accounts ?? []).filter(a => !a.archived || a.balance))
-const balanceTotals = computed(() => {
-  const all = balance.value?.totals ?? []
-  const some = all.filter(t => t.total || t.cash || t.bank || t.other)
-  return some.length ? some : all.slice(0, 1)
-})
-/** Tiles across on a desk: all of them up to five, then even rows (6 → 3 + 3, 7–8 → 4 + 4) */
-const tileCount = computed(() => {
-  const n = balanceRows.value.length + balanceTotals.value.length
-  return n <= 5 ? Math.max(2, n) : n === 6 ? 3 : 4
-})
-
-/** The month's money in and out of one account (transfers and the other book included) */
-function accountFlow(accountId: string, currency: string) {
-  const row = summary.value?.accounts.find(a => a.account_id === accountId && a.currency === currency)
-  if (!row) {
-    return null
-  }
-  const other = row.other_books + (row.adjustments ?? 0)
-  return { in: row.income + row.transfers_in + Math.max(other, 0), out: row.expense + row.transfers_out + Math.max(-other, 0) }
-}
-
-/** All the accounts in one currency: transfers cancel out */
-function totalFlow(currency: string) {
-  const rows = (summary.value?.accounts ?? []).filter(a => a.currency === currency)
-  if (!rows.length) {
-    return null
-  }
-  return rows.reduce((sum, row) => {
-    const other = row.other_books + (row.adjustments ?? 0)
-    return { in: sum.in + row.income + Math.max(other, 0), out: sum.out + row.expense + Math.max(-other, 0) }
-  }, { in: 0, out: 0 })
-}
-
-const jar = computed(() => balanceRows.value.find(a => a.kind === 'cash' && !a.archived) ?? null)
+const jar = computed(() => (balance.value?.accounts ?? []).find(a => a.kind === 'cash' && !a.archived) ?? null)
 
 const categoryItems = computed(() => [
   { label: 'All categories', value: 'all' },
@@ -588,76 +606,14 @@ async function removed(entry: MoneyEntry) {
     </template>
 
     <template v-if="tab === 'month'">
-      <!-- The balance now: a tile per account (it filters the lines), then the total -->
-      <section aria-label="Balance">
-        <div
-          v-if="!balance"
-          class="ax-kpis"
-          style="--ax-kpis: 4"
-        >
-          <KpiTile
-            v-for="n in 4"
-            :key="n"
-            :label="n === 4 ? 'Total' : 'Account'"
-            icon="i-lucide-wallet"
-            value="—"
-            :count="false"
-            foot=" "
-          />
-        </div>
-        <div
-          v-else
-          class="ax-kpis ax-stagger"
-          :style="{ '--ax-kpis': tileCount }"
-        >
-          <KpiTile
-            v-for="row in balanceRows"
-            :key="`${row.account_id}-${row.currency}`"
-            :label="row.name"
-            :icon="accountIcon(row.kind)"
-            :color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
-            :value="formatMoney(row.balance, row.currency)"
-            :negative="row.balance < 0"
-            :active="accountFilter === row.account_id"
-            @click="toggleAccount(row.account_id)"
-          >
-            <template #foot>
-              <template v-if="accountFlow(row.account_id, row.currency) && (accountFlow(row.account_id, row.currency)!.in || accountFlow(row.account_id, row.currency)!.out)">
-                <span class="s3t-in font-mono">+{{ formatNumber(accountFlow(row.account_id, row.currency)!.in) }}</span>
-                <span class="text-ink-3"> · </span>
-                <span class="s3t-out font-mono">−{{ formatNumber(accountFlow(row.account_id, row.currency)!.out) }}</span>
-                <span class="text-ink-3"> in {{ monthLabel(month, 'short').split(' ')[0] }}</span>
-              </template>
-              <span
-                v-else
-                class="text-ink-3"
-              >Nothing in {{ monthLabel(month, 'short').split(' ')[0] }}</span>
-            </template>
-          </KpiTile>
-          <KpiTile
-            v-for="t in balanceTotals"
-            :key="`total-${t.currency}`"
-            :label="balanceTotals.length > 1 ? `Total · ${t.currency}` : 'Total'"
-            icon="i-lucide-sigma"
-            color="tint"
-            :value="formatMoney(t.total, t.currency)"
-            :negative="t.total < 0"
-          >
-            <template #foot>
-              <template v-if="totalFlow(t.currency) && (totalFlow(t.currency)!.in || totalFlow(t.currency)!.out)">
-                <span class="s3t-in font-mono">+{{ formatNumber(totalFlow(t.currency)!.in) }}</span>
-                <span class="text-ink-3"> · </span>
-                <span class="s3t-out font-mono">−{{ formatNumber(totalFlow(t.currency)!.out) }}</span>
-                <span class="text-ink-3"> in {{ monthLabel(month, 'short').split(' ')[0] }}</span>
-              </template>
-              <span
-                v-else
-                class="text-ink-3"
-              >Every account, every book</span>
-            </template>
-          </KpiTile>
-        </div>
-      </section>
+      <!-- The balance now: a tile per account (it filters the lines to that account, every book), then the total -->
+      <MoneyBalanceTiles
+        :balance="balance"
+        :month="month"
+        filter
+        :active="accountFilter"
+        @account="(id: string | null) => go({ account: id ?? undefined })"
+      />
 
       <!-- Phone: the quick add opens in a sheet -->
       <ListSection
@@ -699,7 +655,7 @@ async function removed(entry: MoneyEntry) {
         tabs-label="Kind of line"
         :groups="ledgerGroups"
         default-group="day"
-        :totals="ledgerTotals"
+        :totals="phone ? [] : ledgerTotals"
         :default-sort="{ key: 'date', dir: 'desc' }"
         :loading="loading"
         :page-sizes="[100, 200, 500]"
@@ -719,7 +675,7 @@ async function removed(entry: MoneyEntry) {
             v-for="a in ledgerAccounts"
             :key="a.id"
             type="button"
-            class="dt-pill"
+            class="dt-pill max-lg:hidden"
             :class="accountFilter === a.id && 'dt-pill--on'"
             :aria-pressed="accountFilter === a.id"
             @click="toggleAccount(a.id)"
@@ -737,7 +693,7 @@ async function removed(entry: MoneyEntry) {
           </button>
           <span
             v-if="ledgerAccounts.length"
-            class="dt-sep"
+            class="dt-sep max-lg:hidden"
           />
           <USelectMenu
             :model-value="categoryFilter ?? 'all'"
@@ -745,7 +701,7 @@ async function removed(entry: MoneyEntry) {
             value-key="value"
             :search-input="{ placeholder: 'Category…' }"
             size="sm"
-            class="w-auto min-w-36 rounded-full"
+            class="w-auto min-w-28 rounded-full sm:min-w-36"
             :ui="{ base: 'h-[30px] rounded-full bg-(--wb-raised) ring-1 ring-inset ring-line-strong text-[12px] font-medium text-ink-2 hover:bg-(--wb-fill) pointer-coarse:h-9', content: 'min-w-60' }"
             aria-label="Category"
             @update:model-value="(value: string) => go({ category: value === 'all' ? undefined : value })"
@@ -817,15 +773,15 @@ async function removed(entry: MoneyEntry) {
                 :class="!row.counterparty && 'font-normal! text-ink-2!'"
               >{{ lineTitle(row) }}</span>
               <span
-                v-if="row.counterparty && row.note"
+                v-if="(row.counterparty && row.note) || row.book !== book"
                 class="ax-cell__sub block"
-              >{{ row.note }}</span>
+              >{{ [row.counterparty ? row.note : null, row.book !== book ? bookLabel(row.book) : null].filter(Boolean).join(' · ') }}</span>
             </span>
           </span>
         </template>
         <template #cell-kind="{ row }">
           <StatusDot
-            :tone="KIND_DOT[row.kind]"
+            :tone="ENTRY_KINDS[row.kind].tone"
             :label="ENTRY_KINDS[row.kind].short"
             bare
           />
@@ -849,7 +805,7 @@ async function removed(entry: MoneyEntry) {
         <template #cell-amount="{ row }">
           <span
             class="font-mono font-medium"
-            :class="ENTRY_KINDS[row.kind].amount"
+            :class="amountClass(row)"
           >{{ lineAmount(row) }}</span>
           <span class="text-[11px] text-ink-3">{{ row.currency }}</span>
         </template>
@@ -865,7 +821,7 @@ async function removed(entry: MoneyEntry) {
 
         <!-- A phone: two lines a row -->
         <template #phone-row="{ row }">
-          <span class="flex items-center gap-3">
+          <span class="flex w-full min-w-0 items-center gap-3">
             <IconTile
               :icon="ENTRY_KINDS[row.kind].icon"
               :color="KIND_TILE[row.kind]"
@@ -875,12 +831,12 @@ async function removed(entry: MoneyEntry) {
                 class="block truncate text-[15px] font-medium"
                 :class="row.counterparty ? 'text-ink' : 'text-ink-2'"
               >{{ lineTitle(row) }}</span>
-              <span class="block truncate text-[13px] text-ink-3">{{ [row.counterparty && row.note ? row.note : null, row.kind === 'transfer' ? null : categoryOf(row.category_id)?.name, lineWhere(row)].filter(Boolean).join(' · ') }}</span>
+              <span class="block truncate text-[13px] text-ink-3">{{ [row.counterparty && row.note ? row.note : null, row.kind === 'transfer' ? null : categoryOf(row.category_id)?.name, lineWhere(row), row.book !== book ? bookLabel(row.book) : null].filter(Boolean).join(' · ') }}</span>
             </span>
             <span class="shrink-0 text-end">
               <span
                 class="block font-mono text-[14px] font-medium"
-                :class="ENTRY_KINDS[row.kind].amount"
+                :class="amountClass(row)"
               >{{ lineAmount(row) }}</span>
               <span class="flex items-center justify-end gap-1 text-[11px] text-ink-3">
                 <UIcon
@@ -918,7 +874,16 @@ async function removed(entry: MoneyEntry) {
             name="i-lucide-info"
             class="size-3.5"
           />
-          {{ bookMeta.long }} book · every line of {{ monthLabel(month) }}. A tile above filters to its account.
+          <span
+            v-if="phone"
+            class="font-mono text-ink-2"
+          >{{ ledgerTotals.map(t => t.value).join(' · ') }} ·</span>
+          <template v-if="accountFilter">
+            {{ accountName(accountFilter) }} · every book · {{ monthLabel(month) }}. Transfers show on both accounts.
+          </template>
+          <template v-else>
+            {{ bookMeta.long }} book · every line of {{ monthLabel(month) }}. A tile above shows one account, every book.
+          </template>
         </template>
       </DataTable>
 

@@ -87,46 +87,6 @@ async function load() {
   loading.value = false
 }
 
-/** The total per currency; a currency with nothing in it drops out */
-const balanceTotals = computed(() => {
-  const all = balance.value?.totals ?? []
-  const some = all.filter(t => t.total || t.cash || t.bank || t.other)
-  return some.length ? some : all.slice(0, 1)
-})
-/** One tile per account, in the accounts' order (the API's) */
-const balanceRows = computed(() => (balance.value?.accounts ?? []).filter(a => !a.archived || a.balance))
-
-/** The month's money in and out of one account (every book: other_books counts) */
-function accountFlow(accountId: string, currency: string) {
-  const row = summary.value?.accounts.find(a => a.account_id === accountId && a.currency === currency)
-  if (!row) {
-    return null
-  }
-  const other = row.other_books + (row.adjustments ?? 0)
-  return {
-    in: row.income + row.transfers_in + Math.max(other, 0),
-    out: row.expense + row.transfers_out + Math.max(-other, 0)
-  }
-}
-
-/** The month's money in and out of all the accounts in one currency (transfers cancel out) */
-function totalFlow(currency: string) {
-  const rows = (summary.value?.accounts ?? []).filter(a => a.currency === currency)
-  if (!rows.length) {
-    return null
-  }
-  return rows.reduce((sum, row) => {
-    const other = row.other_books + (row.adjustments ?? 0)
-    return { in: sum.in + row.income + Math.max(other, 0), out: sum.out + row.expense + Math.max(-other, 0) }
-  }, { in: 0, out: 0 })
-}
-
-/** Tiles across on a desk: all of them up to five, then even rows (6 → 3 + 3, 7–8 → 4 + 4) */
-const tileCount = computed(() => {
-  const n = balanceRows.value.length + balanceTotals.value.length
-  return n <= 5 ? Math.max(2, n) : n === 6 ? 3 : 4
-})
-
 /** The month's money per currency; a currency that only sat still shows its balance */
 const totals = computed(() => summary.value?.totals ?? [])
 const flows = computed(() => totals.value.filter(t => t.income || t.expense))
@@ -196,94 +156,29 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
       </p>
     </header>
 
-    <!-- 2. The balance: a tile per account, then the total -->
-    <section aria-label="Balance">
-      <div
-        v-if="loading && !balance"
-        class="ax-kpis"
-        style="--ax-kpis: 4"
+    <!-- 2. The balance: a tile per account (it opens the account's lines), then the total; each with the month's +/− -->
+    <div
+      v-if="!loading && balance && !balance.accounts.length"
+      class="app-card"
+    >
+      <EmptyState
+        compact
+        icon="i-lucide-wallet"
+        title="No money book yet"
+        description="The balance shows here once Money has its accounts."
       >
-        <KpiTile
-          v-for="n in 4"
-          :key="n"
-          :label="n === 4 ? 'Total' : 'Account'"
-          icon="i-lucide-wallet"
-          value="—"
-          :count="false"
-          foot=" "
-        />
-      </div>
-      <div
-        v-else-if="balance && balanceRows.length"
-        class="ax-kpis ax-stagger"
-        :style="{ '--ax-kpis': tileCount }"
-      >
-        <KpiTile
-          v-for="row in balanceRows"
-          :key="`${row.account_id}-${row.currency}`"
-          :label="row.name"
-          :icon="accountIcon(row.kind)"
-          :color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
-          :value="formatMoney(row.balance, row.currency)"
-          :negative="row.balance < 0"
-          :to="`/money?account=${row.account_id}`"
-        >
-          <template #foot>
-            <template v-if="accountFlow(row.account_id, row.currency) && (accountFlow(row.account_id, row.currency)!.in || accountFlow(row.account_id, row.currency)!.out)">
-              <span class="s3t-in font-mono">+{{ formatNumber(accountFlow(row.account_id, row.currency)!.in) }}</span>
-              <span class="text-ink-3"> · </span>
-              <span class="s3t-out font-mono">−{{ formatNumber(accountFlow(row.account_id, row.currency)!.out) }}</span>
-              <span class="text-ink-3"> this month</span>
-            </template>
-            <span
-              v-else
-              class="text-ink-3"
-            >Nothing this month</span>
-          </template>
-        </KpiTile>
-        <KpiTile
-          v-for="t in balanceTotals"
-          :key="`total-${t.currency}`"
-          :label="balanceTotals.length > 1 ? `Total · ${t.currency}` : 'Total'"
-          icon="i-lucide-sigma"
-          color="tint"
-          :value="formatMoney(t.total, t.currency)"
-          :negative="t.total < 0"
+        <UButton
           to="/money"
-        >
-          <template #foot>
-            <template v-if="totalFlow(t.currency) && (totalFlow(t.currency)!.in || totalFlow(t.currency)!.out)">
-              <span class="s3t-in font-mono">+{{ formatNumber(totalFlow(t.currency)!.in) }}</span>
-              <span class="text-ink-3"> · </span>
-              <span class="s3t-out font-mono">−{{ formatNumber(totalFlow(t.currency)!.out) }}</span>
-              <span class="text-ink-3"> this month</span>
-            </template>
-            <span
-              v-else
-              class="text-ink-3"
-            >Every account, every book</span>
-          </template>
-        </KpiTile>
-      </div>
-      <div
-        v-else
-        class="app-card"
-      >
-        <EmptyState
-          compact
-          icon="i-lucide-wallet"
-          title="No money book yet"
-          description="The balance shows here once Money has its accounts."
-        >
-          <UButton
-            to="/money"
-            label="Open Money"
-            color="neutral"
-            variant="outline"
-          />
-        </EmptyState>
-      </div>
-    </section>
+          label="Open Money"
+          color="neutral"
+          variant="outline"
+        />
+      </EmptyState>
+    </div>
+    <MoneyBalanceTiles
+      v-else-if="loading || balance"
+      :balance="balance"
+    />
 
     <!-- 3. What happened? — the "+" as grouped tiles in colour; Walk-in first -->
     <section

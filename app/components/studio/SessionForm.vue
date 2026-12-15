@@ -43,6 +43,9 @@ const form = reactive({
   end: '20:00',
   duration: '120',
   capacity: '',
+  min_people: null as number | null,
+  adult_price: '',
+  child_price: '',
   team_ids: [] as string[],
   note: '',
   status: 'planned' as SessionStatus,
@@ -65,6 +68,9 @@ watch(() => [open.value, props.session] as const, ([isOpen, session]) => {
       time: session.starts_at ? timeOf(session.starts_at) : '18:00',
       end: session.ends_at ? timeOf(session.ends_at) : '20:00',
       capacity: numberInput(session.capacity),
+      min_people: session.min_people ?? null,
+      adult_price: numberInput(session.adult_price ?? null),
+      child_price: numberInput(session.child_price ?? null),
       team_ids: session.team.map(t => t.id),
       note: session.note ?? '',
       status: session.status
@@ -82,6 +88,9 @@ watch(() => [open.value, props.session] as const, ([isOpen, session]) => {
     time: '18:00',
     duration: String(first?.duration_minutes ?? 120),
     capacity: '',
+    min_people: null,
+    adult_price: '',
+    child_price: '',
     team_ids: [],
     note: '',
     status: 'planned',
@@ -172,6 +181,17 @@ const problem = computed(() => {
   if (props.series && !seriesDays.value.length) {
     return 'How many sessions?'
   }
+  if (form.min_people !== null && form.capacity.trim() && form.min_people > capacity) {
+    return 'Min is at most the places'
+  }
+  const adult = parseAmount(form.adult_price)
+  if (form.adult_price.trim() && (adult === null || adult < 0)) {
+    return 'The adult price is a number'
+  }
+  const child = parseAmount(form.child_price)
+  if (form.child_price.trim() && (child === null || child < 0)) {
+    return 'The child price is a number'
+  }
   return null
 })
 
@@ -205,6 +225,9 @@ async function save() {
     if (props.session) {
       const body: SessionPayload = {
         ...common,
+        min_people: form.min_people,
+        adult_price: form.adult_price.trim() ? parseAmount(form.adult_price) : null,
+        child_price: form.child_price.trim() ? parseAmount(form.child_price) : null,
         program_id: form.program_id,
         starts_at: localDateTime(form.date, form.time),
         ends_at: localDateTime(form.date, form.end),
@@ -224,6 +247,9 @@ async function save() {
     } else {
       emit('created', [await api.addSession({
         ...common,
+        ...(form.min_people !== null ? { min_people: form.min_people } : {}),
+        ...(form.adult_price.trim() ? { adult_price: parseAmount(form.adult_price) } : {}),
+        ...(form.child_price.trim() ? { child_price: parseAmount(form.child_price) } : {}),
         program_id: form.program_id,
         starts_at: localDateTime(form.date, form.time),
         duration_minutes: Number(form.duration)
@@ -301,7 +327,7 @@ defineExpose({ remove })
           placeholder="Pick one"
           class="max-w-full min-w-0"
           :content="{ align: 'end' }"
-          :ui="{ base: 'pe-6 ps-0 text-end', trailingIcon: 'text-dimmed', content: 'min-w-56' }"
+          :ui="{ base: 'pe-6 ps-0 text-end', trailingIcon: 'text-ink-3', content: 'min-w-56' }"
           aria-label="Program"
         />
       </FieldRow>
@@ -368,8 +394,21 @@ defineExpose({ remove })
       </FieldRow>
     </ListSection>
 
-    <ListSection :footer="program?.capacity ? `Empty uses the program’s ${program.capacity}.` : 'Empty: no limit.'">
-      <FieldRow label="Places">
+    <ListSection :footer="program?.capacity ? `Max empty uses the program’s ${program.capacity}. Below the min it shows in the alert colour.` : 'Max empty: no limit. Below the min it shows in the alert colour.'">
+      <FieldRow
+        label="Min people"
+        :hint="form.min_people === null ? 'Not set' : undefined"
+      >
+        <UInputNumber
+          v-model="form.min_people"
+          :min="1"
+          placeholder="—"
+          class="w-32"
+          :ui="{ base: 'text-center tabular-nums' }"
+          aria-label="Min people"
+        />
+      </FieldRow>
+      <FieldRow label="Max (places)">
         <UInputNumber
           v-model="capacityNumber"
           :min="1"
@@ -378,6 +417,36 @@ defineExpose({ remove })
           :ui="{ base: 'text-center tabular-nums' }"
           aria-label="Places"
         />
+      </FieldRow>
+    </ListSection>
+
+    <ListSection
+      v-if="!series && program?.kind !== 'course'"
+      :footer="program?.price != null ? `Empty: the program’s ${formatMoney(program.price, program.currency)}${program.child_price != null ? `, a child ${formatNumber(program.child_price)}` : ''}. A new booking starts from these.` : 'Empty: the program’s price. A new booking starts from these.'"
+    >
+      <FieldRow label="Adult price">
+        <UInput
+          v-model="form.adult_price"
+          variant="none"
+          inputmode="decimal"
+          :placeholder="program?.price != null ? formatNumber(program.price) : '—'"
+          class="min-w-0 flex-1"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
+          aria-label="Adult price"
+        />
+        <span class="ps-1.5 text-body text-ink-3">{{ program?.currency ?? 'RSD' }}</span>
+      </FieldRow>
+      <FieldRow label="Child price">
+        <UInput
+          v-model="form.child_price"
+          variant="none"
+          inputmode="decimal"
+          :placeholder="program?.child_price != null ? formatNumber(program.child_price) : program?.price != null ? formatNumber(program.price) : '—'"
+          class="min-w-0 flex-1"
+          :ui="{ base: 'px-0 text-end tabular-nums' }"
+          aria-label="Child price"
+        />
+        <span class="ps-1.5 text-body text-ink-3">{{ program?.currency ?? 'RSD' }}</span>
       </FieldRow>
     </ListSection>
 
@@ -420,7 +489,7 @@ defineExpose({ remove })
           :key="label"
           type="button"
           class="flex size-9 items-center justify-center justify-self-center rounded-full text-subhead font-medium transition-colors"
-          :class="form.weekdays.includes(index) ? 'bg-primary text-white' : 'bg-elevated text-highlighted active:bg-accented'"
+          :class="form.weekdays.includes(index) ? 'bg-ink-fill text-on-ink' : 'bg-subtle text-ink-2 ring-1 ring-inset ring-line hover:text-ink'"
           :aria-pressed="form.weekdays.includes(index)"
           @click="toggleWeekday(index)"
         >
@@ -429,7 +498,7 @@ defineExpose({ remove })
       </div>
       <template #footer>
         <template v-if="seriesDays.length">
-          <span class="font-medium text-highlighted">{{ seriesDays.length }} {{ seriesDays.length === 1 ? 'session' : 'sessions' }}</span>
+          <span class="font-medium text-ink">{{ seriesDays.length }} {{ seriesDays.length === 1 ? 'session' : 'sessions' }}</span>
           at {{ form.time }}:
           {{ seriesDays.slice(0, 6).map(day => `${weekdayOf(day)} ${shortDate(day)}`).join(', ') }}<template v-if="seriesDays.length > 6">
             … last {{ weekdayOf(seriesDays.at(-1)!) }} {{ shortDate(seriesDays.at(-1)!) }}

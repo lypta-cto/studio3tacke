@@ -79,12 +79,16 @@ export interface InvoiceQuery {
   linked?: boolean
 }
 
-/** How each Fakturify status reads: one icon and one colour per answer (docs/style.md) */
-export const INVOICE_STATUSES: Record<string, { label: string, icon: string, pill: string }> = {
-  paid: { label: 'Paid', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in' },
-  sent: { label: 'Sent', icon: 'i-lucide-send', pill: 'bg-sys-orange/16 text-warning' },
-  draft: { label: 'Draft', icon: 'i-lucide-pencil-line', pill: 'ring-1 ring-inset ring-default text-muted' },
-  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'bg-elevated text-muted line-through' }
+/**
+ * How each Fakturify status reads: a glyph and a **dot and a word** (`tone`
+ * is a StatusDot / StatePill tone). `pill` is legacy, read by StatePill for
+ * its tone only.
+ */
+export const INVOICE_STATUSES: Record<string, { label: string, icon: string, pill: string, tone: 'done' | 'progress' | 'empty' | 'quiet' }> = {
+  paid: { label: 'Paid', icon: 'i-lucide-check', pill: 'text-money-in', tone: 'done' },
+  sent: { label: 'Sent', icon: 'i-lucide-send', pill: 'text-amber', tone: 'progress' },
+  draft: { label: 'Draft', icon: 'i-lucide-pencil-line', pill: 'text-ink-3', tone: 'empty' },
+  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'text-ink-3', tone: 'quiet' }
 }
 
 export function invoiceStatus(status: string | null) {
@@ -92,7 +96,7 @@ export function invoiceStatus(status: string | null) {
     return INVOICE_STATUSES[status]
   }
   const label = status ? status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ') : '—'
-  return { label, icon: 'i-lucide-circle-dashed', pill: 'bg-elevated text-muted' }
+  return { label, icon: 'i-lucide-circle-dashed', pill: 'text-ink-3', tone: 'quiet' as const }
 }
 
 export function useInvoices() {

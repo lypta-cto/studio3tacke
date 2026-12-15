@@ -123,8 +123,8 @@ function bookingSubtitle(b: Booking) {
         v-if="loading"
         class="flex flex-col gap-2"
       >
-        <USkeleton class="h-11 w-full rounded-section" />
-        <USkeleton class="h-11 w-full rounded-section" />
+        <USkeleton class="h-11 w-full rounded-card" />
+        <USkeleton class="h-11 w-full rounded-card" />
       </div>
 
       <!-- Course: pick the block -->

@@ -111,7 +111,7 @@ function onBlur() {
         v-if="children"
         type="button"
         class="flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-footnote font-medium transition-colors"
-        :class="child ? 'bg-primary text-white' : 'bg-elevated text-muted'"
+        :class="child ? 'bg-data-soft text-data-ink' : 'bg-well text-ink-2'"
         :aria-pressed="child"
         @mousedown.prevent
         @click="child = !child"
@@ -149,7 +149,7 @@ function onBlur() {
       <template #leading>
         <UIcon
           name="i-lucide-user-round"
-          class="size-[22px] shrink-0 text-dimmed lg:size-[18px]"
+          class="size-[22px] shrink-0 text-ink-3 lg:size-[18px]"
         />
       </template>
       <template #trailing>

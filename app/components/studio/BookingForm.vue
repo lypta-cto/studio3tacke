@@ -22,12 +22,15 @@ const props = withDefaults(defineProps<{
   payNow?: boolean
   /** The payer, already chosen (opened from their profile) */
   client?: Pick<Client, 'id' | 'name' | 'kind'> | null
+  /** v2: a workshop guest on a free seat of a course session ("booked as" a workshop type) */
+  asWorkshop?: boolean
 }>(), {
   session: null,
   booking: null,
   exclude: () => [],
   payNow: false,
-  client: null
+  client: null,
+  asWorkshop: false
 })
 
 const emit = defineEmits<{ saved: [BookingResult] }>()
@@ -36,7 +39,7 @@ const open = defineModel<boolean>('open', { default: false })
 
 const api = useStudio()
 const toast = useToast()
-const { refresh } = useLookups()
+const { refresh, programs: allPrograms, ensure } = useLookups()
 
 // --- Which session (from the "+") ------------------------------------------------
 
@@ -75,8 +78,13 @@ const form = reactive({
   discountKind: 'amount' as 'amount' | 'percent',
   attendees: [] as { name: string, child: boolean }[],
   note: '',
-  payment: emptyPayment()
+  payment: emptyPayment(),
+  /** Booked as this workshop type (a guest on a course session) */
+  as_program_id: undefined as string | undefined
 })
+
+const workshopTypes = computed(() => allPrograms.value.filter(p => p.kind === 'workshop' && !p.archived))
+const asProgram = computed(() => props.asWorkshop && !props.booking ? workshopTypes.value.find(p => p.id === form.as_program_id) ?? null : null)
 
 watch(open, (isOpen) => {
   if (!isOpen) {
@@ -94,19 +102,37 @@ watch(open, (isOpen) => {
     discountKind: b?.discount_percent ? 'percent' : 'amount',
     attendees: [],
     note: b?.note ?? '',
-    payment: emptyPayment(props.payNow)
+    payment: emptyPayment(props.payNow),
+    as_program_id: undefined
   })
+  if (props.asWorkshop) {
+    ensure('programs').then(() => {
+      form.as_program_id ??= workshopTypes.value[0]?.id
+    })
+  }
   if (!props.session && !props.booking) {
     sessionId.value = undefined
     loadUpcoming()
   }
 }, { immediate: true })
 
-const program = computed(() => session.value?.program ?? null)
+const program = computed(() => asProgram.value ?? session.value?.program ?? null)
 const currency = computed(() => props.booking?.currency ?? program.value?.currency ?? 'RSD')
 
-const adultPrice = computed(() => form.adult_price.trim() ? parseAmount(form.adult_price) : (props.booking ? null : program.value?.price ?? null))
-const childPrice = computed(() => form.child_price.trim() ? parseAmount(form.child_price) : (props.booking ? adultPrice.value : program.value?.child_price ?? adultPrice.value))
+/** Where a new booking's prices start: the session's own (v2), then the program's; a workshop guest: the type's */
+const startPrices = computed(() => {
+  const s = session.value
+  if (asProgram.value || !s) {
+    return { adult: program.value?.price ?? null, child: program.value?.child_price ?? null }
+  }
+  return {
+    adult: s.effective_adult_price !== undefined ? s.effective_adult_price : program.value?.price ?? null,
+    child: s.effective_child_price !== undefined ? s.effective_child_price : program.value?.child_price ?? null
+  }
+})
+
+const adultPrice = computed(() => form.adult_price.trim() ? parseAmount(form.adult_price) : (props.booking ? null : startPrices.value.adult))
+const childPrice = computed(() => form.child_price.trim() ? parseAmount(form.child_price) : (props.booking ? adultPrice.value : startPrices.value.child ?? adultPrice.value))
 
 const subtotal = computed(() => {
   if (adultPrice.value === null) {
@@ -143,6 +169,9 @@ const problem = computed(() => {
   }
   if (!props.booking && !clientRefOf(form.payer)) {
     return 'Who pays?'
+  }
+  if (props.asWorkshop && !props.booking && !asProgram.value) {
+    return 'Booked as which workshop?'
   }
   const seats = (form.adults ?? 0) + (form.children ?? 0)
   if (seats < 1) {
@@ -215,7 +244,8 @@ async function save() {
         ...(form.discount.trim() ? discountFields() : {}),
         attendees,
         note: form.note.trim() || null,
-        payment: paymentOf(form.payment)
+        payment: paymentOf(form.payment),
+        ...(asProgram.value ? { program_id: asProgram.value.id } : {})
       }
       result = await api.book(session.value!.id, body)
       if (!form.payer.client_id || attendees.length) {
@@ -238,11 +268,13 @@ const priceFooter = computed(() => {
   if (!program.value || props.booking) {
     return undefined
   }
-  if (program.value.price === null) {
-    return 'The program has no price — type one, or leave it for later.'
+  const adult = startPrices.value.adult
+  if (adult === null) {
+    return 'No price set — type one, or leave it for later.'
   }
-  const child = program.value.child_price ?? program.value.price
-  return `The program: ${formatMoney(program.value.price, currency.value)} an adult${child !== program.value.price ? `, ${formatMoney(child, currency.value)} a child` : ''}.`
+  const child = startPrices.value.child ?? adult
+  const whose = asProgram.value ? asProgram.value.name : session.value?.adult_price != null || session.value?.child_price != null ? 'This session' : 'The program'
+  return `${whose}: ${formatMoney(adult, currency.value)} an adult${child !== adult ? `, ${formatMoney(child, currency.value)} a child` : ''}.`
 })
 </script>
 
@@ -270,6 +302,24 @@ const priceFooter = computed(() => {
           class="w-full min-w-0"
           :ui="{ base: 'justify-end text-end', value: 'text-end truncate' }"
           aria-label="Session"
+        />
+      </FieldRow>
+    </ListSection>
+
+    <!-- A workshop guest on a course session: which workshop they come for -->
+    <ListSection
+      v-if="asWorkshop && !booking"
+      footer="A free seat of the course taken by a workshop guest: the workshop’s price, paid as a workshop."
+    >
+      <FieldRow label="Booked as">
+        <USelect
+          v-model="form.as_program_id"
+          :items="workshopTypes.map(p => ({ label: p.name, value: p.id }))"
+          variant="none"
+          placeholder="Workshop type"
+          class="w-full min-w-0"
+          :ui="{ base: 'justify-end text-end', value: 'text-end truncate' }"
+          aria-label="Booked as workshop type"
         />
       </FieldRow>
     </ListSection>
@@ -324,12 +374,12 @@ const priceFooter = computed(() => {
           v-model="form.adult_price"
           variant="none"
           inputmode="decimal"
-          :placeholder="program?.price != null && !booking ? formatNumber(program.price) : '—'"
+          :placeholder="startPrices.adult != null && !booking ? formatNumber(startPrices.adult) : '—'"
           class="min-w-0 flex-1"
           :ui="{ base: 'px-0 text-end tabular-nums' }"
           aria-label="Price per adult"
         />
-        <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
       </FieldRow>
       <FieldRow
         v-if="(form.children ?? 0) > 0"
@@ -344,7 +394,7 @@ const priceFooter = computed(() => {
           :ui="{ base: 'px-0 text-end tabular-nums' }"
           aria-label="Price per child"
         />
-        <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
       </FieldRow>
       <FieldRow label="Discount">
         <UInput
@@ -366,8 +416,8 @@ const priceFooter = computed(() => {
         />
       </FieldRow>
       <div class="flex items-center justify-between gap-3 px-4 py-3">
-        <span class="text-headline text-highlighted">Total</span>
-        <span class="text-headline tabular-nums text-highlighted">
+        <span class="text-headline text-ink">Total</span>
+        <span class="text-headline tabular-nums text-ink">
           {{ total !== null ? formatMoney(total, currency) : booking?.total != null ? formatMoney(booking.total, currency) : '—' }}
         </span>
       </div>
@@ -447,7 +497,7 @@ const priceFooter = computed(() => {
 
     <p
       v-if="problem && (booking || session)"
-      class="-mt-2 px-4 text-footnote text-warning"
+      class="-mt-2 px-4 text-footnote text-amber"
     >
       {{ problem }}
     </p>

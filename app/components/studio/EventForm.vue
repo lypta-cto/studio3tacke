@@ -477,7 +477,7 @@ async function save() {
         >
           <template #leading>
             <span
-              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-elevated text-caption-1 font-semibold text-muted"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-well text-caption-1 font-semibold text-ink-2"
               aria-hidden="true"
             >{{ initialsOf(person.name) }}</span>
           </template>
@@ -526,7 +526,7 @@ async function save() {
             :ui="{ base: 'px-0 text-end tabular-nums' }"
             aria-label="Price per person"
           />
-          <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+          <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
         </FieldRow>
         <FieldRow
           v-if="form.children"
@@ -541,7 +541,7 @@ async function save() {
             :ui="{ base: 'px-0 text-end tabular-nums' }"
             aria-label="Price per child"
           />
-          <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+          <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
         </FieldRow>
       </template>
       <FieldRow
@@ -557,7 +557,7 @@ async function save() {
           :ui="{ base: 'px-0 text-end tabular-nums' }"
           aria-label="Total"
         />
-        <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
       </FieldRow>
     </ListSection>
 

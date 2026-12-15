@@ -28,8 +28,8 @@ function toggle(id: string) {
       v-for="member in members"
       :key="member.id"
       type="button"
-      class="flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-subhead font-medium transition-colors"
-      :class="model.includes(member.id) ? 'bg-primary text-white' : 'bg-elevated text-highlighted active:bg-accented'"
+      class="flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors pointer-coarse:min-h-11"
+      :class="model.includes(member.id) ? 'bg-ink-fill text-on-ink' : 'bg-panel text-ink shadow-[inset_0_0_0_1px_var(--wb-line-strong)] hover:bg-subtle'"
       :aria-pressed="model.includes(member.id)"
       @click="toggle(member.id)"
     >
@@ -42,7 +42,7 @@ function toggle(id: string) {
     </button>
     <span
       v-if="!members.length"
-      class="text-subhead text-dimmed"
+      class="text-subhead text-ink-3"
     >No team yet — add them in Settings.</span>
   </div>
 </template>

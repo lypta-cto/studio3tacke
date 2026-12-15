@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * More — the phone's fifth tab, laid out like iOS Settings: the signed-in
- * person on top, then everything the tab bar has no room for, grouped as the
- * Mac's sidebar groups it (Studio: Courses, Events, Vouchers, Sales,
- * Programs · Economy: Invoices), Settings on its own, the fine print, Sign
- * Out last. The groups come from `useNavigation().sections`, so a new page
+ * More — the phone's fifth tab, in the Clean look: white cards of rows on
+ * the page grey. The signed-in person on top, then everything the tab bar
+ * has no room for, grouped as the sidebar groups it (Studio: Courses,
+ * Events, Vouchers, Sales, Programs · Economy: Invoices), each with its
+ * area colour as a small soft tile; Settings and the fine print; Sign Out
+ * last, alone, in red. The groups come from `useNavigation().sections`, so a new page
  * shows up here by itself. On a Mac the sidebar shows all of it, so this page
  * is only linked from the tab bar.
  */
@@ -39,11 +40,11 @@ async function signOut() {
             :src="avatarUrl"
             :alt="displayName"
             :text="initials"
-            class="my-2.5 size-14 text-xl"
+            class="my-2.5 size-12 text-lg"
           />
         </template>
-        <span class="block truncate text-title-3 font-semibold text-highlighted">{{ displayName }}</span>
-        <span class="mt-0.5 block truncate text-subhead text-muted">{{ user?.email }}</span>
+        <span class="block truncate text-[15px] font-semibold text-ink">{{ displayName }}</span>
+        <span class="mt-0.5 block truncate text-[13px] text-ink-2">{{ user?.email }}</span>
       </ListRow>
     </ListSection>
 
@@ -56,7 +57,7 @@ async function signOut() {
         v-for="link in group.items"
         :key="link.to"
         :title="link.label"
-        :icon="link.glyph"
+        :icon="link.icon"
         :icon-color="link.color ?? 'gray'"
         :to="link.to"
       />
@@ -65,14 +66,14 @@ async function signOut() {
     <ListSection>
       <ListRow
         :title="settingsLink.label"
-        :icon="settingsLink.glyph"
+        :icon="settingsLink.icon"
         :icon-color="settingsLink.color ?? 'gray'"
         :to="settingsLink.to"
       />
       <ListRow
         title="Privacy"
-        icon="i-lucide-hand"
-        icon-color="blue"
+        icon="i-lucide-shield"
+        icon-color="gray"
         to="/privacy"
       />
       <ListRow

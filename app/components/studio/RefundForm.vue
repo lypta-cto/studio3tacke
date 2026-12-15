@@ -90,7 +90,7 @@ async function save() {
           :ui="{ base: 'px-0 text-end tabular-nums text-money-out' }"
           aria-label="Refund amount"
         />
-        <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
       </FieldRow>
       <div class="px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
         <MoneyAccountPicker v-model="form.account_id" />

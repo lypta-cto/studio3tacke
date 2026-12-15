@@ -5,11 +5,11 @@ await load()
 </script>
 
 <template>
-  <!-- One calm column on the grouped background, centred; never scrolls the page
-       unless the screen is very short -->
-  <div class="flex min-h-svh flex-col bg-grouped pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-    <main class="flex flex-1 items-center justify-center px-6 py-10">
-      <div class="app-page-in w-full max-w-sm">
+  <!-- The Clean sign-in: the warm grey page, one white sheet in the middle;
+       never scrolls the page unless the screen is very short -->
+  <div class="flex min-h-svh flex-col bg-page pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <main class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+      <div class="app-page-in w-full max-w-[400px]">
         <slot />
       </div>
     </main>

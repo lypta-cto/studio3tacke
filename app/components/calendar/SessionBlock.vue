@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import type { CalendarSession } from '~/composables/useSchedule'
+
+/**
+ * One session in a calendar cell (docs/style.md → A calendar): a soft tint
+ * of its program's colour, then
+ *
+ *   18:00 • Sreda                    [+]
+ *   4 / 6  ▬▬▬▬──   2 pending      M T
+ *
+ * the time, the program's dot and its type (the slot's label, else the
+ * program), filled / max with a tiny bar, the state — below the minimum in
+ * the alert colour ("1 / min 2"), full in amber, OK quiet — the pending
+ * bookings in the data colour, and who works it. The block opens the
+ * session; the "+" books someone on it (`book`).
+ */
+const props = defineProps<{
+  session: CalendarSession
+  /** The "+" shows (signed in as a member, not cancelled, not past) */
+  bookable?: boolean
+  /** Waiting for the session's details before the booking sheet opens */
+  busy?: boolean
+}>()
+
+const emit = defineEmits<{ book: [CalendarSession] }>()
+
+const state = computed(() => stateOf(props.session))
+const cancelled = computed(() => props.session.state === 'cancelled')
+const tone = computed(() => toneVar(tileColorOf(props.session.program.color)))
+const to = computed(() => props.session.kind === 'event' ? `/studio/events/${props.session.id}` : `/studio/sessions/${props.session.id}`)
+const name = computed(() => props.session.title || props.session.slot_label || props.session.program.name)
+const typeLine = computed(() => props.session.title || props.session.slot_label ? props.session.program.name : programKindLabel(props.session.kind))
+</script>
+
+<template>
+  <div
+    class="group/block relative min-w-0 rounded-[8px] text-[11.5px] leading-[15px] transition-shadow duration-150 hover:shadow-[0_0_0_1px_var(--wb-line-strong)]"
+    :class="cancelled ? 'opacity-55' : ''"
+    :style="{ background: `color-mix(in oklab, ${tone} ${cancelled ? 4 : 11}%, var(--wb-panel))` }"
+  >
+    <NuxtLink
+      :to="to"
+      class="block min-w-0 rounded-[8px] px-1.5 pt-1 pb-1.5 outline-none focus-visible:ring-2 focus-visible:ring-(--ax-data)"
+      :class="bookable ? 'pe-6' : ''"
+      :title="`${name} · ${timeOf(session.starts_at)}–${timeOf(session.ends_at)} · ${state.title}${session.pending ? ` · ${session.pending} pending` : ''}`"
+    >
+      <span class="flex min-w-0 items-center gap-1">
+        <span class="shrink-0 font-mono text-[10.5px] font-medium text-ink">{{ timeOf(session.starts_at) }}</span>
+        <span
+          class="ax-dot shrink-0"
+          :style="{ '--tone': tone }"
+          aria-hidden="true"
+        />
+        <span
+          class="truncate font-medium text-ink"
+          :class="cancelled && 'line-through decoration-(--wb-ink-3)'"
+        >{{ name }}</span>
+      </span>
+      <span class="mt-px block truncate text-[10.5px] text-ink-3">{{ typeLine }}</span>
+      <span class="mt-1 flex items-center gap-1.5">
+        <span
+          class="shrink-0 font-mono text-[10.5px] font-medium tabular-nums"
+          :class="session.state === 'below_min' ? 'text-alert-ink' : session.state === 'full' ? 'text-amber' : 'text-ink-2'"
+        >{{ cancelled ? 'Cancelled' : state.short }}</span>
+        <span
+          v-if="session.max_people && !cancelled"
+          class="min-w-4 flex-1"
+        ><CalendarFillBar
+          :taken="session.taken"
+          :max="session.max_people"
+          :pending="session.pending_seats"
+          :state="session.state"
+        /></span>
+        <span
+          v-else
+          class="flex-1"
+        />
+        <CalendarFaces
+          :team="session.team"
+          size="xs"
+          :max="2"
+        />
+      </span>
+      <span
+        v-if="session.pending && !cancelled"
+        class="mt-0.5 flex items-center gap-1 text-[10.5px] font-medium text-data-ink"
+      >
+        <span
+          class="ax-dot"
+          data-tone="data"
+          aria-hidden="true"
+        />{{ session.pending }} pending
+      </span>
+    </NuxtLink>
+    <button
+      v-if="bookable"
+      type="button"
+      class="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-(--wb-panel) hover:text-ink focus-visible:outline-2 focus-visible:outline-(--ax-data) pointer-coarse:size-8"
+      :aria-label="`Book someone on ${name}, ${timeOf(session.starts_at)}`"
+      title="Book"
+      :disabled="busy"
+      @click="emit('book', session)"
+    >
+      <UIcon
+        :name="busy ? 'i-lucide-loader-circle' : 'i-lucide-plus'"
+        class="size-3.5"
+        :class="busy && 'animate-spin'"
+      />
+    </button>
+  </div>
+</template>

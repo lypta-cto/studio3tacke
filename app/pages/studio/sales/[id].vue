@@ -90,7 +90,7 @@ async function remove() {
 <template>
   <AppPage
     :title="sale ? sale.description : 'Sale'"
-    :description="sale ? `${longDate(sale.date)} · ${formatMoney(sale.total, sale.currency)}` : undefined"
+    :description="sale ? [longDate(sale.date), sale.kind === 'service' ? 'Service' : sale.sales_point_name ?? 'Studio', sale.client_name].filter(Boolean).join(' · ') : undefined"
     back="Sales"
     back-to="/studio/sales"
   >
@@ -101,15 +101,71 @@ async function remove() {
     />
     <div
       v-else-if="loading && !sale"
-      class="flex flex-col gap-3"
+      class="flex flex-col gap-4"
     >
-      <USkeleton class="h-32 w-full rounded-section" />
+      <div
+        class="ax-kpis"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          v-for="n in 4"
+          :key="n"
+          label=" "
+          icon="i-lucide-shopping-bag"
+          value="—"
+          :count="false"
+          foot=" "
+        />
+      </div>
+      <SkeletonRows
+        :rows="4"
+        lined
+        class="app-card"
+      />
     </div>
 
     <template v-else-if="sale">
-      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
-          <ListSection>
+      <!-- The fact strip -->
+      <div
+        class="ax-kpis ax-stagger"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          label="Total"
+          :icon="sale.kind === 'service' ? 'i-lucide-flame' : 'i-lucide-shopping-bag'"
+          :color="sale.kind === 'service' ? 'orange' : 'indigo'"
+          :value="formatMoney(sale.total, sale.currency)"
+          :foot="`${sale.quantity} × ${formatNumber(sale.unit_price)}`"
+        />
+        <KpiTile
+          label="Paid"
+          icon="i-lucide-banknote"
+          color="green"
+          :value="formatMoney(sale.payment.paid, sale.currency)"
+          :alert="sale.payment.due ? `${formatNumber(sale.payment.due)} due` : null"
+          :foot="sale.payment.due ? null : sale.payment.status === 'paid' ? 'Paid in full' : 'Not paid yet'"
+        />
+        <KpiTile
+          label="Sold at"
+          :icon="sale.kind === 'service' ? 'i-lucide-flame' : sale.sales_point_name ? 'i-lucide-store' : 'i-lucide-house'"
+          color="gray"
+          :value="sale.kind === 'service' ? 'Service' : sale.sales_point_name ?? 'Studio'"
+          :count="false"
+          :foot="sale.client_name ?? ' '"
+        />
+        <KpiTile
+          label="Day"
+          icon="i-lucide-calendar"
+          color="gray"
+          :value="shortDate(sale.date) ?? sale.date"
+          :count="false"
+          :foot="weekdayLong(sale.date)"
+        />
+      </div>
+
+      <div class="ax-stagger grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
+          <ListSection header="Sale">
             <ListRow
               title="What"
               :value="sale.description"
@@ -121,14 +177,22 @@ async function remove() {
             />
             <ListRow
               title="Price each"
-              :value="formatMoney(sale.unit_price, sale.currency)"
               numeric
-            />
+            >
+              <template #value>
+                <span class="font-mono text-ink">{{ formatNumber(sale.unit_price) }}</span>
+                <span class="ms-1 text-[11px] text-ink-3">{{ sale.currency }}</span>
+              </template>
+            </ListRow>
             <ListRow
               title="Total"
-              :value="formatMoney(sale.total, sale.currency)"
               numeric
-            />
+            >
+              <template #value>
+                <span class="font-mono font-medium text-ink">{{ formatNumber(sale.total) }}</span>
+                <span class="ms-1 text-[11px] text-ink-3">{{ sale.currency }}</span>
+              </template>
+            </ListRow>
             <ListRow
               v-if="sale.kind === 'product'"
               title="Sold at"
@@ -141,8 +205,18 @@ async function remove() {
               :to="`/studio/clients/${sale.client_id}`"
             />
           </ListSection>
+
+          <ListSection
+            v-if="sale.note"
+            header="Note"
+          >
+            <p class="px-4 py-3 text-body whitespace-pre-line text-ink">
+              {{ sale.note }}
+            </p>
+          </ListSection>
         </div>
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <ListSection header="Payment">
             <template #actions>
               <span class="w-24">
@@ -170,23 +244,20 @@ async function remove() {
           </ListSection>
 
           <ListSection
-            v-if="sale.note"
-            header="Note"
+            v-if="writable"
+            header="Actions"
           >
-            <p class="px-4 py-3 text-body whitespace-pre-line">
-              {{ sale.note }}
-            </p>
-          </ListSection>
-
-          <ListSection v-if="writable">
             <ListRow
               title="Edit"
               icon="i-lucide-pencil"
               tint
               @click="openEdit"
             />
+          </ListSection>
+
+          <ListSection v-if="writable">
             <ListRow
-              title="Delete"
+              title="Delete Sale"
               icon="i-lucide-trash-2"
               destructive
               @click="remove"
@@ -236,7 +307,7 @@ async function remove() {
             class="min-w-0 flex-1"
             :ui="{ base: 'px-0 text-end tabular-nums font-semibold' }"
           />
-          <span class="ps-1.5 text-body text-muted">{{ sale?.currency }}</span>
+          <span class="ps-1.5 text-body text-ink-2">{{ sale?.currency }}</span>
         </FieldRow>
         <FieldRow label="Day">
           <UInput

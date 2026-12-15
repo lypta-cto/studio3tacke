@@ -39,7 +39,7 @@ export const ICON_TILE_TEXT: Record<IconTileColor, string> = {
   pink: 'text-sys-pink',
   brown: 'text-sys-brown',
   gray: 'text-sys-gray',
-  tint: 'text-tint'
+  tint: 'text-data'
 }
 
 /**

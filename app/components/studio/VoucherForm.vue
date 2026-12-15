@@ -180,7 +180,7 @@ async function save() {
           :ui="{ base: 'px-0 text-end tabular-nums font-semibold' }"
           aria-label="Value"
         />
-        <span class="ps-1.5 text-body text-muted">RSD</span>
+        <span class="ps-1.5 text-body text-ink-2">RSD</span>
       </FieldRow>
     </ListSection>
 

@@ -57,21 +57,21 @@ const payouts = computed(() => props.summary?.payouts ?? [])
         @click="emit('group', row.group)"
       >
         <span class="flex min-w-0 items-baseline gap-2">
-          <span class="truncate text-body text-highlighted">{{ groupMeta(row.group).label }}</span>
+          <span class="truncate text-body text-ink">{{ groupMeta(row.group).label }}</span>
           <span
             v-if="row.count"
-            class="shrink-0 text-footnote tabular-nums text-muted"
+            class="shrink-0 text-footnote tabular-nums text-ink-2"
           >{{ row.count }}</span>
         </span>
-        <span class="mt-1.5 block h-1 overflow-hidden rounded-full bg-elevated">
+        <span class="mt-1.5 block h-1 overflow-hidden rounded-full bg-line">
           <span
-            class="block h-full rounded-full bg-sys-red"
+            class="block h-full rounded-full bg-money-out"
             :style="{ width: `${row.amount ? Math.max(2, row.share * 100) : 0}%` }"
           />
         </span>
         <template #value>
-          <span :class="row.amount ? 'text-highlighted' : 'text-muted'">{{ formatMoney(row.amount, row.currency) }}</span>
-          <span class="block text-footnote text-muted">{{ formatShare(row.share) }}</span>
+          <span :class="row.amount ? 'text-ink' : 'text-ink-2'">{{ formatMoney(row.amount, row.currency) }}</span>
+          <span class="block text-footnote text-ink-2">{{ formatShare(row.share) }}</span>
         </template>
       </ListRow>
     </ListSection>

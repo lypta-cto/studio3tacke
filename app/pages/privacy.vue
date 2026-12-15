@@ -6,24 +6,24 @@ const updated = '21 September 2026'
 </script>
 
 <template>
-  <article class="space-y-7 text-body leading-relaxed text-highlighted">
+  <article class="space-y-7 text-[15px] leading-relaxed text-ink sm:text-[14px]">
     <header class="space-y-1">
-      <h1 class="text-large-title text-highlighted">
+      <h1 class="text-title-2 font-semibold tracking-[-0.01em] text-ink">
         Privacy
       </h1>
-      <p class="text-subhead text-muted">
+      <p class="text-[12px] text-ink-3">
         Last updated {{ updated }}
       </p>
     </header>
 
-    <p class="text-title-3 leading-snug text-muted">
+    <p class="text-[15px] leading-relaxed text-ink-2">
       Studio 3 tačke is a private workspace for running the ceramics studio.
       Access is by invitation: there is no public sign-up, and nobody can create
       an account here on their own.
     </p>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         What we hold
       </h2>
       <p>
@@ -43,7 +43,7 @@ const updated = '21 September 2026'
     </section>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         What we don't do
       </h2>
       <p>
@@ -54,7 +54,7 @@ const updated = '21 September 2026'
     </section>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         Where it lives
       </h2>
       <p>
@@ -71,7 +71,7 @@ const updated = '21 September 2026'
     </section>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         Your say
       </h2>
       <p>
@@ -83,20 +83,20 @@ const updated = '21 September 2026'
           href="https://myaccount.google.com/permissions"
           rel="noopener"
           target="_blank"
-          class="text-primary"
+          class="font-medium text-data underline-offset-2 hover:underline"
         >your Google account permissions</a>.
       </p>
     </section>
 
     <section class="space-y-2.5">
-      <h2 class="text-title-3 font-semibold text-highlighted">
+      <h2 class="text-[15px] font-semibold text-ink">
         Asking
       </h2>
       <p>
         Write to
         <a
           href="mailto:luka.savovic@lypta.ai"
-          class="text-primary"
+          class="font-medium text-data underline-offset-2 hover:underline"
         >
           luka.savovic@lypta.ai</a>. A person reads it.
       </p>

@@ -125,7 +125,7 @@ async function remove() {
       />
       <p
         v-if="category"
-        class="text-footnote text-muted"
+        class="text-[12px] text-ink-3"
       >
         Fixed once lines use it.
       </p>
@@ -171,8 +171,8 @@ async function remove() {
           type="button"
           role="radio"
           :aria-checked="form.icon === icon"
-          class="flex aspect-square items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/50"
-          :class="form.icon === icon ? 'bg-primary text-white' : 'bg-elevated text-muted active:bg-accented'"
+          class="flex aspect-square items-center justify-center rounded-full outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-data/40"
+          :class="form.icon === icon ? 'bg-data-soft text-data-ink shadow-[inset_0_0_0_1.5px_var(--ax-data)]' : 'bg-well text-ink-2 hover:bg-pill active:bg-pill'"
           :aria-label="icon.replace('i-lucide-', '')"
           @click="form.icon = icon"
         >

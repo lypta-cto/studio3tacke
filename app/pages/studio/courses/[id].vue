@@ -2,9 +2,12 @@
 import type { Enrollment, EnrollmentResult, EnrollmentStatus, StudioSession } from '~/composables/useStudio'
 
 /**
- * A course block: who it is for, each member's classes used / left / to
- * schedule, every class (came, no-show, cancelled, make-up), a make-up
- * booked on another session of the same course, and the block's money.
+ * A course block, in the Clean record recipe (docs/style.md → A record
+ * page): the payer's name and one line of facts, a KPI strip (classes left,
+ * to book, the total, paid / due), then two columns of sections — each
+ * member's classes used / left / to schedule, every class (came, no-show,
+ * cancelled, make-up), a make-up booked on another session of the same
+ * course; and the block's money, its edit and, last and alone, delete.
  */
 const route = useRoute()
 const api = useStudio()
@@ -37,6 +40,20 @@ const writable = computed(() => can('member'))
 const memberName = (clientId: string) => block.value?.members.find(m => m.client_id === clientId)?.name ?? ''
 
 const classes = computed(() => [...(block.value?.classes ?? [])].sort((a, b) => (a.starts_at ?? '').localeCompare(b.starts_at ?? '')))
+
+/** The strip: classes left of all, still to book, the total and what came in */
+const strip = computed(() => {
+  const b = block.value
+  if (!b) {
+    return null
+  }
+  return {
+    left: b.members.reduce((sum, m) => sum + m.left, 0),
+    all: b.classes_per_block * b.members.length,
+    toBook: b.members.reduce((sum, m) => sum + m.to_schedule, 0),
+    used: b.members.reduce((sum, m) => sum + m.used, 0)
+  }
+})
 
 // --- Make-up --------------------------------------------------------------------------
 
@@ -182,7 +199,7 @@ async function remove() {
 <template>
   <AppPage
     :title="block?.client.name ?? 'Course Block'"
-    :description="block ? `${block.program.name} · from ${longDate(block.starts_on)}` : undefined"
+    :description="block ? [block.program.name, `from ${longDate(block.starts_on)}`, `${block.members.length} ${block.members.length === 1 ? 'member' : 'members'}`, block.status !== 'active' ? ENROLLMENT_STATUSES[block.status].label : null].filter(Boolean).join(' · ') : undefined"
     back="Courses"
     back-to="/studio/courses"
   >
@@ -195,12 +212,49 @@ async function remove() {
       v-else-if="loading && !block"
       class="flex flex-col gap-3"
     >
-      <USkeleton class="h-32 w-full rounded-section" />
+      <USkeleton class="h-24 w-full rounded-card" />
+      <USkeleton class="h-48 w-full rounded-card" />
     </div>
 
-    <template v-else-if="block">
-      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+    <template v-else-if="block && strip">
+      <!-- The strip: classes, the total, the money -->
+      <div
+        class="ax-kpis ax-stagger"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          label="Classes left"
+          icon="i-lucide-layers"
+          :color="tileColorOf(block.program.color)"
+          :value="strip.left"
+          :foot="`of ${strip.all} · ${strip.used} used`"
+        />
+        <KpiTile
+          label="To book"
+          icon="i-lucide-calendar-plus"
+          color="red"
+          :value="strip.toBook"
+          :alert="strip.toBook ? 'Not booked yet' : null"
+          :foot="strip.toBook ? null : 'All on a session'"
+        />
+        <KpiTile
+          label="Total"
+          icon="i-lucide-receipt"
+          color="teal"
+          :value="block.total === null ? 'No price' : formatMoney(block.total, block.currency)"
+          :foot="block.price !== null ? `${formatNumber(block.price)} × ${block.members.length}${block.discount_amount ? ` − ${formatNumber(block.discount_amount)}` : ''}` : 'Not agreed yet'"
+        />
+        <KpiTile
+          label="Paid"
+          icon="i-lucide-banknote"
+          color="green"
+          :value="formatMoney(block.payment.paid + block.payment.vouchers, block.currency)"
+          :foot="block.payment.status === 'paid' ? 'Paid in full' : block.payment.due ? `${formatMoney(block.payment.due, block.currency)} due` : 'Nothing yet'"
+        />
+      </div>
+
+      <div class="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <!-- Each member: used, left, to schedule -->
           <ListSection
             header="Classes per member"
@@ -218,7 +272,7 @@ async function remove() {
                   <StatePill
                     :label="member.to_schedule ? `${member.to_schedule} to book` : `${member.left} left`"
                     :icon="member.to_schedule ? 'i-lucide-calendar-plus' : 'i-lucide-layers'"
-                    :tone="member.to_schedule ? 'attention' : member.left ? 'neutral' : 'quiet'"
+                    :tone="member.to_schedule ? 'progress' : member.left ? 'quiet' : 'empty'"
                   />
                 </span>
               </template>
@@ -255,20 +309,20 @@ async function remove() {
                   <StatePill
                     :icon="BOOKING_STATUSES[c.status].icon"
                     :label="BOOKING_STATUSES[c.status].short"
-                    :color="BOOKING_STATUSES[c.status].pill"
+                    :tone="BOOKING_STATUSES[c.status].tone"
                   />
                 </span>
               </template>
             </ListRow>
             <p
               v-if="!classes.length"
-              class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
+              class="flex min-h-11 items-center px-4 text-[13px] text-ink-3"
             >
               No class booked yet.
             </p>
           </ListSection>
         </div>
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <!-- Money -->
           <ListSection header="Payment">
             <template #actions>
@@ -328,7 +382,7 @@ async function remove() {
             header="Note"
             padded
           >
-            <p class="whitespace-pre-line text-body text-highlighted">
+            <p class="whitespace-pre-line text-body text-ink">
               {{ block.note }}
             </p>
           </ListSection>
@@ -393,7 +447,7 @@ async function remove() {
         />
         <p
           v-if="!sessions.length"
-          class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
+          class="flex min-h-11 items-center px-4 text-[13px] text-ink-3"
         >
           No session of this course coming up.
         </p>
@@ -431,7 +485,7 @@ async function remove() {
             class="min-w-0 flex-1"
             :ui="{ base: 'px-0 text-end tabular-nums' }"
           />
-          <span class="ps-1.5 text-body text-muted">{{ block?.currency }}</span>
+          <span class="ps-1.5 text-body text-ink-2">{{ block?.currency }}</span>
         </FieldRow>
         <FieldRow label="Classes">
           <UInputNumber

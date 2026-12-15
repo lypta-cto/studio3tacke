@@ -78,129 +78,134 @@ async function onSubmit() {
 </script>
 
 <template>
-  <div class="flex flex-col items-center text-center">
-    <!-- The logo, like an app icon -->
-    <AppLogoMark class="size-20 shadow-[0_8px_24px_-8px_rgb(0_0_0/35%)]" />
+  <div class="flex flex-col items-center">
+    <!-- One white sheet: the mark, the studio, the front door -->
+    <div class="ax-stagger flex w-full flex-col items-center rounded-card bg-panel px-6 pt-9 pb-6 text-center shadow-card sm:px-8">
+      <AppLogoMark class="ax-rise size-16 shadow-[0_6px_18px_-8px_rgb(0_0_0/35%)]" />
 
-    <h1 class="mt-6 text-title-1 font-bold text-highlighted">
-      {{ appName }}
-    </h1>
-    <p class="mt-1.5 max-w-xs text-pretty text-subhead text-muted">
-      {{ tagline }}
-    </p>
-
-    <div
-      v-if="serverError"
-      role="alert"
-      class="mt-6 flex w-full items-start gap-2 rounded-section bg-money-out/10 px-4 py-3 text-start text-subhead text-money-out"
-    >
-      <UIcon
-        name="i-lucide-circle-alert"
-        class="mt-0.5 size-4 shrink-0"
-      />
-      <span>{{ serverError }}</span>
-    </div>
-
-    <!-- Google is the front door — drawn like "Sign in with Apple": a black pill (white in dark) -->
-    <a
-      :href="googleUrl"
-      class="mt-10 flex h-[50px] w-full items-center justify-center gap-2.5 rounded-full bg-black text-[17px] font-semibold text-white outline-none transition-[opacity,transform] duration-150 active:scale-[0.98] active:opacity-80 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-(--s3t-bg) dark:bg-white dark:text-black"
-    >
-      <UIcon
-        name="i-simple-icons-google"
-        class="size-[18px]"
-      />
-      Sign in with Google
-    </a>
-
-    <!-- The email form waits folded behind this -->
-    <button
-      type="button"
-      class="mt-3 flex min-h-11 items-center gap-1 px-3 text-[15px] text-primary outline-none active:opacity-50 focus-visible:underline"
-      :aria-expanded="emailOpen"
-      @click="emailOpen = !emailOpen"
-    >
-      {{ emailOpen ? 'Hide email sign-in' : 'Sign in with email instead' }}
-      <UIcon
-        name="i-lucide-chevron-down"
-        class="size-4 transition-transform duration-200"
-        :class="emailOpen && 'rotate-180'"
-      />
-    </button>
-
-    <div
-      class="grid w-full transition-[grid-template-rows,opacity] duration-300 ease-out"
-      :class="emailOpen ? 'mt-2 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
-    >
-      <div
-        class="overflow-hidden"
-        :inert="!emailOpen"
+      <h1
+        class="ax-rise mt-5 text-title-2 font-semibold tracking-[-0.01em] text-ink"
+        style="--ax-i: 1"
       >
-        <form
-          class="flex flex-col gap-4 pt-1 text-start"
-          novalidate
-          @submit.prevent="onSubmit"
+        {{ appName }}
+      </h1>
+      <p
+        v-if="tagline"
+        class="ax-rise mt-1 max-w-xs text-pretty text-[13px] text-ink-2"
+        style="--ax-i: 1"
+      >
+        {{ tagline }}
+      </p>
+
+      <div
+        v-if="serverError"
+        role="alert"
+        class="mt-6 flex w-full items-start gap-2 rounded-[10px] bg-alert-soft px-3.5 py-2.5 text-start text-[13px] text-alert-ink"
+      >
+        <UIcon
+          name="i-lucide-circle-alert"
+          class="mt-0.5 size-4 shrink-0"
+        />
+        <span>{{ serverError }}</span>
+      </div>
+
+      <!-- Google is the front door: the ink pill -->
+      <a
+        :href="googleUrl"
+        class="ax-rise mt-8 flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-ink-fill text-[15px] font-medium text-on-ink outline-none transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-data/50 focus-visible:ring-offset-2 focus-visible:ring-offset-(--wb-panel)"
+        style="--ax-i: 2"
+      >
+        <UIcon
+          name="i-simple-icons-google"
+          class="size-4"
+        />
+        Sign in with Google
+      </a>
+
+      <!-- The email form waits folded behind this -->
+      <button
+        type="button"
+        class="mt-2 flex min-h-11 items-center gap-1 rounded-[10px] px-3 text-[13px] font-medium text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:underline pointer-coarse:text-[15px]"
+        :aria-expanded="emailOpen"
+        @click="emailOpen = !emailOpen"
+      >
+        {{ emailOpen ? 'Hide email sign-in' : 'Sign in with email instead' }}
+        <UIcon
+          name="i-lucide-chevron-down"
+          class="size-4 transition-transform duration-200"
+          :class="emailOpen && 'rotate-180'"
+        />
+      </button>
+
+      <div
+        class="grid w-full transition-[grid-template-rows,opacity] duration-300 ease-out"
+        :class="emailOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
+      >
+        <div
+          class="overflow-hidden"
+          :inert="!emailOpen"
         >
-          <ListSection>
-            <FieldRow
+          <form
+            class="flex flex-col gap-3 px-0.5 pt-2 pb-1 text-start"
+            novalidate
+            @submit.prevent="onSubmit"
+          >
+            <UFormField
               label="Email"
-              for="login-email"
+              name="email"
+              :error="fieldErrors.email"
             >
               <UInput
                 id="login-email"
                 v-model="form.email"
                 type="email"
-                variant="none"
                 autocomplete="username"
                 placeholder="you@studio.com"
+                size="lg"
                 class="w-full"
-                :ui="{ base: 'px-0 text-end' }"
               />
-            </FieldRow>
-            <FieldRow
+            </UFormField>
+            <UFormField
               label="Password"
-              for="login-password"
+              name="password"
+              :error="fieldErrors.password"
             >
               <UInput
                 id="login-password"
                 v-model="form.password"
                 type="password"
-                variant="none"
                 autocomplete="current-password"
                 placeholder="Required"
+                size="lg"
                 class="w-full"
-                :ui="{ base: 'px-0 text-end' }"
               />
-            </FieldRow>
-          </ListSection>
-          <p
-            v-if="fieldErrors.email || fieldErrors.password"
-            class="-mt-2 px-4 text-footnote text-money-out"
-          >
-            {{ fieldErrors.email ?? fieldErrors.password }}
-          </p>
-          <UButton
-            type="submit"
-            label="Sign In"
-            size="xl"
-            block
-            :loading="loading"
-          />
-        </form>
+            </UFormField>
+            <UButton
+              type="submit"
+              label="Sign In"
+              color="neutral"
+              variant="outline"
+              size="lg"
+              block
+              class="mt-1"
+              :loading="loading"
+            />
+          </form>
+        </div>
       </div>
     </div>
 
     <!-- No public sign-up: accounts are created by an admin, then linked on
          the person's first Google sign-in. -->
-    <p class="mt-10 text-footnote text-muted">
+    <p class="mt-5 text-[12px] text-ink-3">
       Access is by invitation ·
       <NuxtLink
         to="/privacy"
-        class="text-primary"
+        class="text-ink-2 underline-offset-2 hover:text-ink hover:underline"
       >Privacy</NuxtLink> ·
       <NuxtLink
         to="/terms"
-        class="text-primary"
+        class="text-ink-2 underline-offset-2 hover:text-ink hover:underline"
       >Terms</NuxtLink>
     </p>
   </div>

@@ -164,7 +164,7 @@ async function save() {
           aria-label="Counted"
           autofocus
         />
-        <span class="ps-1.5 text-body text-muted">{{ form.currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ form.currency }}</span>
       </FieldRow>
       <ListRow
         v-if="difference !== null"
@@ -174,7 +174,7 @@ async function save() {
         <template #value>
           <span
             class="font-semibold"
-            :class="difference === 0 ? 'text-money-in' : difference < 0 ? 'text-money-out' : 'text-highlighted'"
+            :class="difference === 0 ? 'text-money-in' : difference < 0 ? 'text-money-out' : 'text-ink'"
           >{{ difference === 0 ? 'Matches' : formatSigned(difference, form.currency) }}</span>
         </template>
       </ListRow>

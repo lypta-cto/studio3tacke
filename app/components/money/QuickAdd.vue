@@ -254,7 +254,7 @@ onMounted(() => {
           autocomplete="off"
           placeholder="0"
           aria-label="Amount — +8000 is money in, -3100 money out, 40e is in euros"
-          :ui="{ base: `px-0 text-end text-[34px]! leading-tight font-semibold tabular-nums placeholder:text-dimmed ${ENTRY_KINDS[form.kind].amount}` }"
+          :ui="{ base: `px-0 text-end text-[34px]! leading-tight font-semibold tabular-nums placeholder:text-ink-3 ${ENTRY_KINDS[form.kind].amount}` }"
         />
         <USelect
           v-model="form.currency"
@@ -262,7 +262,7 @@ onMounted(() => {
           variant="none"
           aria-label="Currency"
           class="shrink-0"
-          :ui="{ base: 'pe-6 ps-1 text-title-3 text-muted' }"
+          :ui="{ base: 'pe-6 ps-1 text-title-3 text-ink-2' }"
         />
       </div>
     </ListSection>
@@ -354,7 +354,7 @@ onMounted(() => {
       block
       :loading="saving"
     />
-    <p class="-mt-3 text-center text-footnote text-muted">
+    <p class="-mt-3 text-center text-footnote text-ink-2">
       The sheet stays open for the next line.
     </p>
   </form>

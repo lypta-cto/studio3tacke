@@ -36,7 +36,7 @@ const categoryName = (id: string | null) => categories.value.find(c => c.id === 
   </ListRow>
   <p
     v-if="!entries.length && empty"
-    class="flex min-h-11 items-center px-4 text-subhead text-dimmed"
+    class="flex min-h-11 items-center px-4 text-subhead text-ink-3"
   >
     {{ empty }}
   </p>

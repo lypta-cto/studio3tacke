@@ -211,6 +211,8 @@ export interface AccountBalance {
   currency: string
   balance: number
   last_count: CountBrief | null
+  /** v2: the month's +/− on this account (every book, transfers and counts included; signed) */
+  month_change?: number
 }
 
 export interface BalanceTotals {
@@ -220,10 +222,14 @@ export interface BalanceTotals {
   bank: number
   other: number
   total: number
+  /** v2: the month's +/− of every account together (a transfer between two cancels out) */
+  month_change?: number
 }
 
 export interface Balance {
   date: string
+  /** v2: the month `month_change` covers (YYYY-MM) */
+  month?: string
   accounts: AccountBalance[]
   totals: BalanceTotals[]
 }
@@ -272,39 +278,48 @@ export function useBook() {
   return useCookie<Book>('s3t-book', { default: () => 'studio', maxAge: 60 * 60 * 24 * 365 })
 }
 
-/** How each kind reads in the ledger: one icon and one colour per answer */
-export const ENTRY_KINDS: Record<EntryKind, { label: string, short: string, icon: string, pill: string, amount: string, sign: string }> = {
+/**
+ * How each kind reads in the ledger: one icon, a sign and the money colour
+ * for the amount, and a **dot and a word** for the kind (`tone` is a
+ * StatusDot / StatePill tone). `pill` is legacy (old pill classes, read by
+ * StatePill for its tone only) — the kind is never a coloured badge.
+ */
+export const ENTRY_KINDS: Record<EntryKind, { label: string, short: string, icon: string, pill: string, amount: string, sign: string, tone: 'in' | 'out' | 'quiet' }> = {
   income: {
     label: 'Money in',
     short: 'In',
     icon: 'i-lucide-arrow-down-left',
-    pill: 'bg-money-in/14 text-money-in',
+    pill: 'text-money-in',
     amount: 'text-money-in',
-    sign: '+'
+    sign: '+',
+    tone: 'in'
   },
   expense: {
     label: 'Money out',
     short: 'Out',
     icon: 'i-lucide-arrow-up-right',
-    pill: 'bg-money-out/12 text-money-out',
+    pill: 'text-money-out',
     amount: 'text-money-out',
-    sign: '−'
+    sign: '−',
+    tone: 'out'
   },
   transfer: {
     label: 'Transfer',
     short: 'Move',
     icon: 'i-lucide-arrow-left-right',
-    pill: 'bg-elevated text-muted',
-    amount: 'text-default',
-    sign: ''
+    pill: 'text-ink-2',
+    amount: 'text-ink',
+    sign: '',
+    tone: 'quiet'
   },
   refund: {
     label: 'Refund',
     short: 'Refund',
     icon: 'i-lucide-undo-2',
-    pill: 'bg-money-out/12 text-money-out',
+    pill: 'text-money-out',
     amount: 'text-money-out',
-    sign: '−'
+    sign: '−',
+    tone: 'out'
   }
 }
 
@@ -325,10 +340,15 @@ export function accountIcon(kind: AccountKind) {
   return ACCOUNT_KINDS.find(k => k.value === kind)?.icon ?? 'i-lucide-wallet'
 }
 
-/** "Cash" for the jar and wallets, "Bank" for the bank — the short name a segmented control shows */
+/**
+ * The name a segmented control shows. With the classic two (a jar and a
+ * bank) "Cash" / "Bank" say it shortest; once there are more — Studio 3
+ * tačke, Milica's card, Cash jar (v2-spec §1) — every account says its own
+ * name, so "Bank" never hides which bank account it is.
+ */
 export function accountShort(account: Pick<MoneyAccount, 'name' | 'kind'>, all: Pick<MoneyAccount, 'kind'>[]) {
   const same = all.filter(a => a.kind === account.kind).length
-  if (same > 1) {
+  if (same > 1 || all.length > 2) {
     return account.name
   }
   return account.kind === 'cash' ? 'Cash' : account.kind === 'bank' ? 'Bank' : account.name
@@ -394,7 +414,10 @@ export function useMoney() {
 
     summary: (month: string, book: Book = 'studio') => api.get<MonthSummary>('/money/summary', { query: { month, book } }),
     year: (year: number, book: Book = 'studio') => api.get<YearSummary>('/money/summary/year', { query: { year, book } }),
-    balance: (date?: string) => api.get<Balance>('/money/balance', { query: date ? { date } : {} }),
+    /** The balance at the end of `date` (today) and each account's +/− in `month` (the date's month) */
+    balance: (date?: string, month?: string) => api.get<Balance>('/money/balance', {
+      query: { ...(date ? { date } : {}), ...(month ? { month } : {}) }
+    }),
     counts: (accountId?: string) => api.get<MoneyCount[]>('/money/counts', { query: accountId ? { account_id: accountId } : {} }),
     addCount: (body: { account_id: string, counted: number, date?: string, currency?: string, note?: string | null }) =>
       api.post<MoneyCount>('/money/counts', body),

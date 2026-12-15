@@ -114,17 +114,20 @@ const facts = computed(() => {
       <div class="flex flex-col items-center gap-2 pt-2 text-center">
         <IconTile
           icon="i-lucide-receipt-text"
-          color="indigo"
+          color="cyan"
           size="lg"
         />
-        <p class="mt-1 text-title-1 font-bold tabular-nums text-highlighted">
-          {{ formatMoney(invoice.total, invoice.currency) }}
+        <p
+          class="mt-1 font-mono text-[28px] font-semibold tracking-[-0.02em] text-ink"
+          :class="invoice.status === 'cancelled' && 'text-ink-3 line-through'"
+        >
+          {{ formatNumber(invoice.total) }}<span class="ms-1.5 text-[15px] font-medium text-ink-3">{{ invoice.currency }}</span>
         </p>
         <span class="w-28">
           <StatePill
             :icon="invoiceStatus(invoice.status).icon"
             :label="invoiceStatus(invoice.status).label"
-            :color="invoiceStatus(invoice.status).pill"
+            :tone="invoiceStatus(invoice.status).tone"
           />
         </span>
       </div>
@@ -173,7 +176,7 @@ const facts = computed(() => {
         <template v-else>
           <p
             v-if="!can('member')"
-            class="px-4 py-3 text-subhead text-muted"
+            class="px-4 py-3 text-[13px] text-ink-2"
           >
             Not linked to a Money line.
           </p>
@@ -200,12 +203,12 @@ const facts = computed(() => {
               icon-color="green"
             >
               <template #subtitle>
-                <span class="tabular-nums">{{ shortDate(match.entry.date) }} · {{ formatMoney(match.entry.amount, match.entry.currency) }}</span>
+                <span class="font-mono">{{ shortDate(match.entry.date) }} · {{ formatMoney(match.entry.amount, match.entry.currency) }}</span>
                 <span class="mt-1 flex flex-wrap gap-1">
                   <span
                     v-for="reason in match.reasons"
                     :key="reason"
-                    class="rounded-full bg-elevated px-2 text-caption-2 text-muted"
+                    class="rounded-full bg-pill px-2 text-[11px] text-ink-2"
                   >{{ reason }}</span>
                 </span>
               </template>

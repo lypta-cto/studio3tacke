@@ -331,13 +331,17 @@ function clearSelection() {
 // --- Export -----------------------------------------------------------------------
 
 function cellText(c: DtColumn<T>, row: T): string {
+  return c.text?.(row) ?? ''
+}
+
+function csvText(c: DtColumn<T>, row: T): string {
   return (c.csv ?? c.text)?.(row) ?? ''
 }
 
 function exportCsv(rows: T[]) {
   const cols = shown.value.filter(c => c.label)
   const quote = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
-  const lines = [cols.map(c => quote(c.label)), ...rows.map(row => cols.map(c => quote(cellText(c, row))))]
+  const lines = [cols.map(c => quote(c.label)), ...rows.map(row => cols.map(c => quote(csvText(c, row))))]
   // The BOM makes Excel read č, ć, š, ž, đ right
   const blob = new Blob([`\uFEFF${lines.map(line => line.join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)

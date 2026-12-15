@@ -10,6 +10,8 @@ import type { EventType, Program, ProgramKind, ProgramPayload } from '~/composab
  */
 const props = defineProps<{
   program: Program | null
+  /** A new program of this kind, the kind not asked (Settings → Workshop types) */
+  kind?: ProgramKind
 }>()
 
 const emit = defineEmits<{
@@ -60,7 +62,7 @@ watch(() => [open.value, props.program] as const, ([isOpen, program]) => {
         description: program.description ?? '',
         archived: program.archived
       }
-    : { name: '', kind: 'workshop', price: '', child_price: '', event_type: 'birthday', classes: 4, currency: 'RSD', capacity: '', duration: '120', color: 'orange', description: '', archived: false })
+    : { name: '', kind: props.kind ?? 'workshop', price: '', child_price: '', event_type: 'birthday', classes: 4, currency: 'RSD', capacity: '', duration: '120', color: 'orange', description: '', archived: false })
 }, { immediate: true })
 
 const problem = computed(() => {
@@ -160,7 +162,7 @@ async function remove() {
 <template>
   <FormSlideover
     v-model:open="open"
-    :title="program ? 'Edit Program' : 'New Program'"
+    :title="kind === 'workshop' ? (program ? 'Edit Workshop Type' : 'New Workshop Type') : program ? 'Edit Program' : 'New Program'"
     :submit-label="program ? 'Save' : 'Add'"
     :loading="saving"
     :disabled="!!problem"
@@ -169,6 +171,7 @@ async function remove() {
     @delete="remove"
   >
     <SegmentedControl
+      v-if="!kind"
       v-model="form.kind"
       label="Kind"
       :items="PROGRAM_KINDS.map(option => ({ label: option.label, value: option.value }))"
@@ -213,7 +216,7 @@ async function remove() {
           variant="none"
           aria-label="Currency"
           class="shrink-0"
-          :ui="{ base: 'pe-6 ps-1.5 text-muted', trailingIcon: 'text-dimmed' }"
+          :ui="{ base: 'pe-6 ps-1.5 text-ink-2', trailingIcon: 'text-ink-3' }"
         />
       </FieldRow>
       <FieldRow
@@ -229,7 +232,7 @@ async function remove() {
           class="min-w-0 flex-1"
           :ui="{ base: 'px-0 text-end tabular-nums' }"
         />
-        <span class="ps-1.5 text-body text-muted">{{ form.currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ form.currency }}</span>
       </FieldRow>
       <FieldRow
         v-if="form.kind === 'course'"

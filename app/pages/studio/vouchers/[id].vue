@@ -132,7 +132,7 @@ async function remove() {
 <template>
   <AppPage
     :title="v ? (v.recipient_name ? `For ${v.recipient_name}` : v.code) : 'Voucher'"
-    :description="v ? `${v.code} · ${formatMoney(v.value, v.currency)}` : undefined"
+    :description="v ? [v.recipient_name ? v.code : null, `from ${v.buyer_name}`, `sold ${shortDate(v.sold_on) ?? v.sold_on}`].filter(Boolean).join(' · ') : undefined"
     back="Vouchers"
     back-to="/studio/vouchers"
   >
@@ -143,27 +143,90 @@ async function remove() {
     />
     <div
       v-else-if="loading && !v"
-      class="flex flex-col gap-3"
+      class="flex flex-col gap-4"
     >
-      <USkeleton class="h-32 w-full rounded-section" />
+      <div
+        class="ax-kpis"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          v-for="n in 4"
+          :key="n"
+          label=" "
+          icon="i-lucide-gift"
+          value="—"
+          :count="false"
+          foot=" "
+        />
+      </div>
+      <SkeletonRows
+        :rows="4"
+        lined
+        class="app-card"
+      />
     </div>
 
     <template v-else-if="v">
-      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
-          <ListSection>
+      <!-- The fact strip: worth, paid, used, valid -->
+      <div
+        class="ax-kpis ax-stagger"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          label="Value"
+          icon="i-lucide-gift"
+          :color="v.status === 'sold' ? 'purple' : 'gray'"
+          :value="formatMoney(v.value, v.currency)"
+          :foot="forWhat"
+        />
+        <KpiTile
+          label="Paid"
+          icon="i-lucide-banknote"
+          color="green"
+          :value="formatMoney(v.payment.paid, v.currency)"
+          :alert="v.payment.due ? `${formatNumber(v.payment.due)} due` : null"
+          :foot="v.payment.due ? null : v.payment.status === 'paid' ? 'Paid in full' : 'Not paid yet'"
+        />
+        <KpiTile
+          label="State"
+          :icon="status?.icon ?? 'i-lucide-circle'"
+          :color="v.status === 'redeemed' ? 'green' : v.status === 'sold' ? 'tint' : 'gray'"
+          :value="status?.label ?? v.status"
+          :count="false"
+          :foot="v.status === 'redeemed' ? (shortDate(v.redeemed_on) ? `Used ${shortDate(v.redeemed_on)}` : 'Used') : v.status === 'sold' ? 'Still to use' : ' '"
+        />
+        <KpiTile
+          label="Valid until"
+          icon="i-lucide-calendar-clock"
+          color="gray"
+          :value="v.valid_until ? (shortDate(v.valid_until) ?? v.valid_until) : 'No end'"
+          :count="false"
+          :foot="`Sold ${shortDate(v.sold_on) ?? v.sold_on}`"
+        />
+      </div>
+
+      <div class="ax-stagger grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
+          <ListSection header="Voucher">
             <template
               v-if="status"
               #actions
             >
               <span class="w-24">
                 <StatePill
-                  :icon="status.icon"
                   :label="status.label"
-                  :tone="status.tone"
+                  :tone="v.status === 'sold' ? (v.payment.status !== 'paid' ? 'progress' : 'data') : status.tone === 'done' ? 'done' : 'quiet'"
                 />
               </span>
             </template>
+            <ListRow
+              title="Code"
+              numeric
+            >
+              <template #value>
+                <span class="font-mono text-ink">{{ v.code }}</span>
+              </template>
+            </ListRow>
             <ListRow
               title="Bought by"
               :value="v.buyer_name"
@@ -180,9 +243,13 @@ async function remove() {
             />
             <ListRow
               title="Value"
-              :value="formatMoney(v.value, v.currency)"
               numeric
-            />
+            >
+              <template #value>
+                <span class="font-mono text-ink">{{ formatNumber(v.value) }}</span>
+                <span class="ms-1 text-[11px] text-ink-3">{{ v.currency }}</span>
+              </template>
+            </ListRow>
             <ListRow
               title="Sold"
               :value="longDate(v.sold_on) ?? v.sold_on"
@@ -221,7 +288,8 @@ async function remove() {
           </ListSection>
           <ListSection
             v-else-if="v.status === 'sold' && writable"
-            :footer="v.payment.status !== 'paid' ? 'It can be used once it is paid — take its payment below.' : v.program_kind === 'course' ? 'Put it on a course block.' : 'Book the person on a session, or put it on a booking already there.'"
+            header="Use"
+            :footer="v.payment.status !== 'paid' ? 'It can be used once it is paid — take its payment.' : v.program_kind === 'course' ? 'Put it on a course block.' : 'Book the person on a session, or put it on a booking already there.'"
           >
             <ListRow
               title="Use It"
@@ -231,8 +299,18 @@ async function remove() {
               @click="useOpen = true"
             />
           </ListSection>
+
+          <ListSection
+            v-if="v.note"
+            header="Note"
+          >
+            <p class="px-4 py-3 text-body whitespace-pre-line text-ink">
+              {{ v.note }}
+            </p>
+          </ListSection>
         </div>
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <!-- Paid -->
           <ListSection
             header="Payment"
@@ -264,15 +342,9 @@ async function remove() {
           </ListSection>
 
           <ListSection
-            v-if="v.note"
-            header="Note"
+            v-if="writable"
+            header="Actions"
           >
-            <p class="px-4 py-3 text-body whitespace-pre-line">
-              {{ v.note }}
-            </p>
-          </ListSection>
-
-          <ListSection v-if="writable">
             <ListRow
               title="Edit"
               icon="i-lucide-pencil"
@@ -293,8 +365,11 @@ async function remove() {
               tint
               @click="setExpired(false)"
             />
+          </ListSection>
+
+          <ListSection v-if="writable">
             <ListRow
-              title="Delete"
+              title="Delete Voucher"
               icon="i-lucide-trash-2"
               destructive
               @click="remove"
@@ -349,7 +424,7 @@ async function remove() {
             class="min-w-0 flex-1"
             :ui="{ base: 'px-0 text-end tabular-nums font-semibold' }"
           />
-          <span class="ps-1.5 text-body text-muted">{{ v?.currency }}</span>
+          <span class="ps-1.5 text-body text-ink-2">{{ v?.currency }}</span>
         </FieldRow>
         <FieldRow label="Valid until">
           <UInput

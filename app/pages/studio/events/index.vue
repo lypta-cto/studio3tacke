@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import type { DtColumn, DtGroup, DtTab, DtTotal } from '~/utils/dataTable'
 import type { EventResult, StudioEvent } from '~/composables/useStudio'
 
 /**
- * Events — team buildings and birthday parties. Coming ones by month (a
- * date tile, who, how many, what is still due), those whose day is still to
- * be agreed on their own, and what the coming ones add up to: people,
- * agreed, paid in advance, still due. Past ones the other way round. On a
- * Mac the list sits next to the numbers.
+ * Events — team buildings and birthday parties, in the Clean list recipe
+ * (docs/style.md → A list page):
+ *
+ * - the bar: Studio › Events with the count; "New Event" on the right;
+ * - **KPI tiles** over what the tab shows: events (people), agreed, paid
+ *   in advance, still due (coming) or earned after costs (past);
+ * - **one sheet**: Coming · Past as tabs (`?when=past`), the event types
+ *   as pills, the search well; a band per month, the ones whose day is
+ *   still to be agreed first ("Date to be set"). A row opens the event.
  */
 const route = useRoute()
 const router = useRouter()
@@ -15,10 +20,12 @@ const { can } = useAuth()
 const toast = useToast()
 const { ensure } = useLookups()
 
-const when = computed<'coming' | 'past'>({
+const when = computed<string>({
   get: () => (route.query.when === 'past' ? 'past' : 'coming'),
   set: value => router.replace({ query: { ...route.query, when: value === 'past' ? 'past' : undefined } })
 })
+const typeFilter = ref<string | null>(null)
+const search = ref('')
 
 const events = ref<StudioEvent[]>([])
 const loading = ref(true)
@@ -42,32 +49,39 @@ onMounted(() => {
 const today = todayIso()
 const isPast = (e: StudioEvent) => !!e.session.starts_at && dayOfIso(e.session.starts_at) < today
 
-const toSchedule = computed(() => events.value.filter(e => !e.session.starts_at && e.session.status !== 'cancelled'))
+function nameOf(e: StudioEvent) {
+  return e.session.title || e.booking?.client_name || sessionName(e.session)
+}
 
-const dated = computed(() => {
-  const list = events.value.filter(e => !!e.session.starts_at && (when.value === 'past' ? isPast(e) : !isPast(e)))
-  return when.value === 'past' ? [...list].reverse() : list
+/** The events the type pill and the search let through, before the tab */
+const narrowed = computed(() => {
+  const needle = search.value.trim().toLowerCase()
+  return events.value.filter(e =>
+    (!typeFilter.value || e.event_type === typeFilter.value)
+    && (!needle || [nameOf(e), e.booking?.client_name ?? '', e.session.note ?? ''].some(t => t.toLowerCase().includes(needle)))
+  )
 })
 
-/** By month: "December 2026" */
-const months = computed(() => {
-  const groups: { month: string, events: StudioEvent[] }[] = []
-  for (const e of dated.value) {
-    const month = dayOfIso(e.session.starts_at).slice(0, 7)
-    const last = groups[groups.length - 1]
-    if (last?.month === month) {
-      last.events.push(e)
-    } else {
-      groups.push({ month, events: [e] })
-    }
-  }
-  return groups
-})
+/** Coming: the days to agree first, then by date; past: newest first */
+const coming = computed(() => [
+  ...narrowed.value.filter(e => !e.session.starts_at && e.session.status !== 'cancelled'),
+  ...narrowed.value.filter(e => !!e.session.starts_at && !isPast(e))
+])
+const past = computed(() => [...narrowed.value.filter(isPast)].reverse())
+const visible = computed(() => (when.value === 'past' ? past.value : coming.value))
+const toSchedule = computed(() => coming.value.filter(e => !e.session.starts_at).length)
+
+const tabs = computed<DtTab[]>(() => [
+  { key: 'coming', label: 'Coming', n: coming.value.length },
+  { key: 'past', label: 'Past', n: past.value.length }
+])
+
+/** The event types that occur, as pills */
+const types = computed(() => EVENT_TYPES.filter(t => events.value.some(e => e.event_type === t.value)))
 
 /** What the shown ones add up to (cancelled ones aside), in the studio's currency */
 const totals = computed(() => {
-  const shown = [...(when.value === 'coming' ? toSchedule.value : []), ...dated.value]
-    .filter(e => e.session.status !== 'cancelled')
+  const shown = visible.value.filter(e => e.session.status !== 'cancelled')
   const currency = shown[0]?.session.program.currency ?? 'RSD'
   const same = shown.filter(e => (e.booking?.currency ?? e.session.program.currency) === currency)
   return {
@@ -81,8 +95,14 @@ const totals = computed(() => {
   }
 })
 
-function nameOf(e: StudioEvent) {
-  return e.session.title || e.booking?.client_name || sessionName(e.session)
+const currencyOf = (e: StudioEvent) => e.booking?.currency ?? e.session.program.currency
+
+function whenOf(e: StudioEvent) {
+  if (!e.session.starts_at) {
+    return 'Date to be set'
+  }
+  const day = dayOfIso(e.session.starts_at)
+  return `${weekdayOf(day).slice(0, 3)} ${shortDate(day)} · ${timeOf(e.session.starts_at)}`
 }
 
 function facts(e: StudioEvent) {
@@ -101,8 +121,29 @@ function pill(e: StudioEvent) {
   if (e.session.status === 'done' && e.payment?.status === 'paid') {
     return { label: 'Done', icon: 'i-lucide-check', tone: 'done' as const, title: 'Done and paid' }
   }
-  return paymentPill(e.payment, e.booking?.currency ?? e.session.program.currency, e.booking?.marked_paid)
+  return paymentPill(e.payment, currencyOf(e), e.booking?.marked_paid)
 }
+
+const typeIcon = (e: StudioEvent) => EVENT_TYPES.find(t => t.value === e.event_type)?.icon ?? 'i-lucide-party-popper'
+
+const columns = computed<DtColumn<StudioEvent>[]>(() => [
+  { key: 'what', label: 'Event', width: 280, min: 180, flex: true, locked: true, freeze: true, sort: e => nameOf(e).toLowerCase(), text: nameOf },
+  { key: 'when', label: 'When', width: 170, sort: e => e.session.starts_at ?? '0', text: whenOf },
+  { key: 'type', label: 'Type', width: 140, sort: e => eventTypeLabel(e.event_type), text: e => eventTypeLabel(e.event_type) },
+  { key: 'people', label: 'People', width: 84, align: 'right', sort: e => e.booking?.seats ?? 0, first: 'desc', text: e => (e.booking ? String(e.booking.seats) : '') },
+  { key: 'agreed', label: 'Agreed', width: 130, align: 'right', sort: e => e.agreed ?? 0, first: 'desc', text: e => (e.agreed !== null ? `${formatNumber(e.agreed)} ${currencyOf(e)}` : ''), csv: e => (e.agreed !== null ? String(e.agreed) : '') },
+  { key: 'state', label: 'Payment', width: 124, locked: true, end: true, text: e => pill(e).label }
+])
+
+const groups: DtGroup<StudioEvent>[] = [
+  { key: 'month', label: 'Month', icon: 'i-lucide-calendar', by: e => (e.session.starts_at ? dayOfIso(e.session.starts_at).slice(0, 7) : 'unset') },
+  { key: 'type', label: 'Type', icon: 'i-lucide-party-popper', by: e => eventTypeLabel(e.event_type) }
+]
+
+const sheetTotals = computed<DtTotal[]>(() => [
+  { value: `${visible.value.length} ${visible.value.length === 1 ? 'event' : 'events'}`, strong: true },
+  ...(totals.value.agreed ? [{ value: formatNumber(totals.value.agreed), icon: 'i-lucide-handshake', title: `Agreed, ${totals.value.currency}` }] : [])
+])
 
 const formOpen = ref(false)
 
@@ -124,141 +165,235 @@ useQuickActions().consumeAdd(['event'] as const, () => {
 <template>
   <AppPage
     title="Events"
-    description="Team buildings and birthday parties."
+    :count="loading ? null : visible.length"
   >
-    <template #header>
-      <SegmentedControl
-        v-model="when"
-        class="lg:w-80"
-        label="When"
-        :items="[{ label: 'Coming', value: 'coming' }, { label: 'Past', value: 'past' }]"
+    <template
+      v-if="can('member')"
+      #actions
+    >
+      <UButton
+        label="New Event"
+        aria-label="New Event"
+        icon="i-lucide-party-popper"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :ui="{ label: 'max-sm:hidden' }"
+        @click="formOpen = true"
       />
     </template>
 
-    <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
-      <!-- The side: new, the numbers, the days to agree -->
-      <div class="contents xl:order-last xl:flex xl:flex-col xl:gap-8">
-        <ListSection
-          v-if="can('member')"
-          class="order-1 xl:order-none"
+    <!-- What the tab shows adds up to -->
+    <div
+      class="ax-kpis ax-stagger"
+      style="--ax-kpis: 4"
+    >
+      <KpiTile
+        :label="when === 'coming' ? 'Coming' : 'Past'"
+        icon="i-lucide-party-popper"
+        color="pink"
+        :value="loading ? null : totals.count"
+        :alert="when === 'coming' && toSchedule ? `${toSchedule} no date` : null"
+        :foot="`${totals.people} ${totals.people === 1 ? 'person' : 'people'}`"
+      />
+      <KpiTile
+        label="Agreed"
+        icon="i-lucide-handshake"
+        color="pink"
+        :value="loading ? null : formatMoney(totals.agreed, totals.currency)"
+        foot="The price agreed"
+      />
+      <KpiTile
+        label="Paid"
+        icon="i-lucide-banknote"
+        color="green"
+        :value="loading ? null : formatMoney(totals.paid, totals.currency)"
+        foot="Advances, the rest"
+      />
+      <KpiTile
+        v-if="when === 'coming'"
+        label="Still due"
+        icon="i-lucide-hand-coins"
+        color="green"
+        :value="loading ? null : formatMoney(totals.due, totals.currency)"
+        :foot="totals.due ? 'Not paid yet' : 'Nothing owed'"
+      />
+      <KpiTile
+        v-else
+        label="Earned"
+        icon="i-lucide-equal"
+        color="tint"
+        :value="loading ? null : formatMoney(totals.result, totals.currency)"
+        :negative="totals.result < 0"
+        foot="Paid, after costs"
+      />
+    </div>
+
+    <!-- The events: coming or past, a band per month -->
+    <DataTable
+      v-model:tab="when"
+      class="ax-rise"
+      style="--ax-i: 4"
+      :rows="visible"
+      :columns="columns"
+      :row-key="(e: StudioEvent) => e.session.id"
+      :tabs="tabs"
+      tabs-label="When"
+      :groups="groups"
+      default-group="month"
+      :totals="sheetTotals"
+      :loading="loading"
+      :row-class="(e: StudioEvent) => e.session.status === 'cancelled' && 'opacity-60'"
+      storage-key="events"
+      export-name="events"
+      @open="(e: StudioEvent) => navigateTo(`/studio/events/${e.session.id}`)"
+    >
+      <template #tabs-end>
+        <SearchWell
+          v-model="search"
+          placeholder="Search events or who orders"
+        />
+      </template>
+
+      <template #tools>
+        <template v-if="types.length > 1 || typeFilter">
+          <button
+            v-for="t in types"
+            :key="t.value"
+            type="button"
+            class="dt-pill"
+            :class="typeFilter === t.value && 'dt-pill--on'"
+            :aria-pressed="typeFilter === t.value"
+            @click="typeFilter = typeFilter === t.value ? null : t.value"
+          >
+            <UIcon
+              :name="t.icon"
+              class="dt-ic"
+            />
+            {{ t.label }}
+            <UIcon
+              v-if="typeFilter === t.value"
+              name="i-lucide-x"
+              class="dt-ic dt-pill__x"
+            />
+          </button>
+        </template>
+      </template>
+
+      <template #band="{ group, band }">
+        <template v-if="group === 'month'">
+          <span
+            v-if="band.key === 'unset'"
+            class="ax-dot"
+            data-tone="progress"
+            aria-hidden="true"
+          />
+          <span class="dt-band__title">{{ band.key === 'unset' ? 'Date to be set' : monthLabel(band.key) }}</span>
+          <span class="dt-band__n">{{ band.rows.length }}</span>
+          <span
+            v-if="band.key === 'unset'"
+            class="dt-band__hint"
+          >Agreed, the day not yet</span>
+        </template>
+        <template v-else>
+          <span class="dt-band__title">{{ band.key }}</span>
+          <span class="dt-band__n">{{ band.rows.length }}</span>
+        </template>
+      </template>
+
+      <template #cell-what="{ row }">
+        <span class="ax-cell">
+          <IconTile
+            :icon="typeIcon(row)"
+            :color="tileColorOf(row.session.program.color)"
+            size="sm"
+          />
+          <span class="min-w-0">
+            <span class="ax-cell__title block">{{ nameOf(row) }}</span>
+            <span
+              v-if="row.session.title && row.booking"
+              class="ax-cell__sub block"
+            >{{ row.booking.client_name }}</span>
+          </span>
+        </span>
+      </template>
+      <template #cell-when="{ row }">
+        <span
+          v-if="row.session.starts_at"
+          class="dt-c__text tabular-nums text-ink"
+        >{{ whenOf(row) }}</span>
+        <StatusDot
+          v-else
+          tone="progress"
+          label="To be set"
+          bare
+        />
+      </template>
+      <template #cell-agreed="{ row }">
+        <template v-if="row.agreed !== null">
+          <span class="font-mono">{{ formatNumber(row.agreed) }}</span>
+          <span class="ms-1 text-[11px] text-ink-3">{{ currencyOf(row) }}</span>
+        </template>
+        <span
+          v-else
+          class="dt-c__none"
+        >—</span>
+      </template>
+      <template #cell-state="{ row }">
+        <StatePill v-bind="pill(row)" />
+      </template>
+
+      <!-- A phone: a date tile and two lines -->
+      <template #phone-row="{ row }">
+        <span class="flex items-center gap-3">
+          <span
+            v-if="row.session.starts_at"
+            class="flex size-10 shrink-0 flex-col items-center justify-center rounded-[9px] bg-well leading-none"
+            :aria-label="longDate(dayOfIso(row.session.starts_at)) ?? undefined"
+          >
+            <span class="text-[10px] font-semibold uppercase text-data">{{ weekdayOf(dayOfIso(row.session.starts_at)).slice(0, 3) }}</span>
+            <span class="mt-0.5 text-[15px] font-semibold tabular-nums text-ink">{{ dayOf(dayOfIso(row.session.starts_at)) }}</span>
+          </span>
+          <IconTile
+            v-else
+            :icon="typeIcon(row)"
+            :color="tileColorOf(row.session.program.color)"
+          />
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-[15px] font-medium text-ink">{{ nameOf(row) }}</span>
+            <span class="block truncate text-[13px] text-ink-3">{{ facts(row) }}</span>
+          </span>
+          <span class="shrink-0">
+            <StatePill v-bind="pill(row)" />
+          </span>
+        </span>
+      </template>
+
+      <template #empty>
+        <EmptyState
+          compact
+          icon="i-lucide-party-popper"
+          :title="search || typeFilter ? 'Nothing matches' : when === 'coming' ? 'No events coming' : 'No past events'"
+          description="A team building or a birthday party: who orders it, how many, the price, the advance."
         >
-          <ListRow
-            title="New Event"
-            subtitle="Team building, birthday party…"
-            icon="i-lucide-plus"
-            tint
+          <UButton
+            v-if="can('member') && when === 'coming' && !search && !typeFilter"
+            label="New Event"
+            color="neutral"
+            variant="outline"
             @click="formOpen = true"
           />
-        </ListSection>
+        </EmptyState>
+      </template>
 
-        <ListSection
-          v-if="totals.count"
-          :header="when === 'coming' ? 'Coming up' : 'Past'"
-          class="order-2 xl:order-none"
-        >
-          <div class="grid grid-cols-2">
-            <div class="flex min-w-0 flex-col px-4 py-3 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
-              <span class="text-footnote text-muted">Events</span>
-              <span class="mt-0.5 text-title-3 font-semibold tabular-nums text-highlighted">{{ totals.count }}</span>
-              <span class="text-subhead tabular-nums text-muted">{{ totals.people }} {{ totals.people === 1 ? 'person' : 'people' }}</span>
-            </div>
-            <div class="flex min-w-0 flex-col px-4 py-3 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
-              <span class="text-footnote text-muted">Agreed</span>
-              <span class="mt-0.5 truncate text-title-3 font-semibold tabular-nums text-highlighted">{{ formatNumber(totals.agreed) }}</span>
-              <span class="text-subhead text-muted">{{ totals.currency }}</span>
-            </div>
-            <div class="flex min-w-0 flex-col px-4 py-3">
-              <span class="text-footnote text-muted">Paid</span>
-              <span class="mt-0.5 truncate text-title-3 font-semibold tabular-nums text-money-in">{{ formatNumber(totals.paid) }}</span>
-              <span class="text-subhead text-muted">{{ totals.currency }}</span>
-            </div>
-            <div class="flex min-w-0 flex-col px-4 py-3">
-              <span class="text-footnote text-muted">{{ when === 'coming' ? 'Still due' : 'Earned' }}</span>
-              <span
-                class="mt-0.5 truncate text-title-3 font-semibold tabular-nums"
-                :class="when === 'coming' && totals.due > 0 ? 'text-warning' : 'text-highlighted'"
-              >{{ formatNumber(when === 'coming' ? totals.due : totals.result) }}</span>
-              <span class="text-subhead text-muted">{{ when === 'coming' ? totals.currency : 'after costs' }}</span>
-            </div>
-          </div>
-        </ListSection>
-
-        <ListSection
-          v-if="when === 'coming' && toSchedule.length"
-          header="Date to be set"
-          footer="Agreed, the day not yet. Open one to set it."
-          class="order-3 xl:order-none"
-        >
-          <ListRow
-            v-for="e in toSchedule"
-            :key="e.session.id"
-            :to="`/studio/events/${e.session.id}`"
-            :title="nameOf(e)"
-            :subtitle="facts(e)"
-          >
-            <template #leading>
-              <IconTile
-                :icon="EVENT_TYPES.find(t => t.value === e.event_type)?.icon ?? 'i-lucide-party-popper'"
-                :color="tileColorOf(e.session.program.color)"
-              />
-            </template>
-            <template #trailing>
-              <span class="w-[5.5rem] shrink-0">
-                <StatePill v-bind="pill(e)" />
-              </span>
-            </template>
-          </ListRow>
-        </ListSection>
-      </div>
-
-      <!-- The list, by month -->
-      <div class="order-4 flex min-w-0 flex-col gap-7 xl:order-none xl:gap-8">
-        <ListSection v-if="loading && !events.length">
-          <div class="flex flex-col gap-3 p-4">
-            <USkeleton class="h-4 w-2/3" />
-            <USkeleton class="h-4 w-1/2" />
-          </div>
-        </ListSection>
-        <EmptyState
-          v-else-if="!months.length"
-          icon="i-lucide-party-popper"
-          :title="when === 'coming' ? (toSchedule.length ? 'Nothing with a date yet' : 'No events coming') : 'No past events'"
-          description="A team building or a birthday party: who orders it, how many, the price, the advance."
+      <template #foot>
+        <UIcon
+          name="i-lucide-info"
+          class="size-3.5"
         />
-
-        <ListSection
-          v-for="group in months"
-          v-else
-          :key="group.month"
-          :header="monthLabel(group.month)"
-        >
-          <ListRow
-            v-for="e in group.events"
-            :key="e.session.id"
-            :to="`/studio/events/${e.session.id}`"
-            :title="nameOf(e)"
-            :subtitle="facts(e)"
-            :class="e.session.status === 'cancelled' ? 'opacity-60' : ''"
-          >
-            <template #leading>
-              <span
-                class="flex size-11 shrink-0 flex-col items-center justify-center rounded-[10px] bg-elevated leading-none lg:size-10"
-                :aria-label="longDate(dayOfIso(e.session.starts_at)) ?? undefined"
-              >
-                <span class="text-caption-2 font-semibold uppercase text-primary">{{ weekdayOf(dayOfIso(e.session.starts_at)).slice(0, 3) }}</span>
-                <span class="mt-0.5 text-headline tabular-nums text-highlighted">{{ dayOf(dayOfIso(e.session.starts_at)) }}</span>
-              </span>
-            </template>
-            <template #trailing>
-              <span class="hidden shrink-0 text-subhead tabular-nums text-muted sm:block">{{ e.agreed !== null ? formatMoney(e.agreed, e.booking?.currency ?? e.session.program.currency) : '' }}</span>
-              <span class="w-[5.5rem] shrink-0">
-                <StatePill v-bind="pill(e)" />
-              </span>
-            </template>
-          </ListRow>
-        </ListSection>
-      </div>
-    </div>
+        Cancelled events stay in the list, greyed; the figures above leave them out.
+      </template>
+    </DataTable>
 
     <StudioEventForm
       v-model:open="formOpen"

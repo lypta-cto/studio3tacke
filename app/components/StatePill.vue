@@ -1,26 +1,33 @@
 <script setup lang="ts">
+import type { StatusTone } from '~/components/StatusDot.vue'
+
 /**
- * A state in a row (docs/style.md → Status), in Clean's manner: a white pill
- * with a hairline, a 7px dot (or a small glyph) in the tone's colour and a
- * short word ("Came", "5/8", "Paid"). One colour per answer, by `tone`:
+ * A state in a row (docs/style.md → Status): a white capsule with a
+ * hairline, a 7px dot (or a small glyph) in the tone's colour and a short
+ * word ("Came", "5/8", "Paid"). The dot follows StatusDot's tones, so a
+ * state reads the same in a pill and bare in a dense row:
  *
- * - `none` — nothing to say: a dimmed dash
+ * - `data` — new, now, today (the accent)
+ * - `progress` — due, expiring, pending, to reimburse (amber)
+ * - `alert` — genuinely late, below the minimum, cancelled (crimson)
+ * - `quiet` — something there, nothing to do (grey)
+ * - `done` — paid, came, full (green)
+ * - `in` / `out` — money in / out
  * - `empty` — not started: a hollow ring
- * - `neutral` / `quiet` — something there, nothing to do (grey)
- * - `done` — green
- * - `attention` — amber: due today, expiring, to reimburse, pending
- * - `overdue` — the alert colour, only when something is genuinely late
- * - `data` — the accent: new, now, today
+ * - `none` — nothing to say: a dimmed dash, no capsule
  *
- * A status list that carries its own classes (`ENTRY_KINDS[…].pill`) passes
- * them as `color`; the pill then takes those colours. For a dot and a word
- * with no pill, or a program's own colour, use StatusDot.
+ * Older names still work: `attention` = progress, `overdue` = alert,
+ * `neutral` = quiet. A status list that still hands over its old pill
+ * classes as `color` (`BOOKING_STATUSES[…].pill`) gets the matching tone —
+ * the capsule stays white either way; colour is only ever the dot.
  */
+type LegacyTone = 'attention' | 'overdue' | 'neutral'
+
 const props = withDefaults(defineProps<{
   icon?: string | null
   label?: string | number | null
-  tone?: 'none' | 'empty' | 'neutral' | 'quiet' | 'done' | 'attention' | 'overdue' | 'data'
-  /** A status list's own classes; wins over `tone` */
+  tone?: StatusTone | LegacyTone | 'none'
+  /** Legacy: a status list's old pill classes, read for their tone */
   color?: string
   title?: string
   /** The label only from `sm` up — on a phone the icon (and the title) carry it */
@@ -30,35 +37,51 @@ const props = withDefaults(defineProps<{
 }>(), {
   icon: null,
   label: null,
-  tone: 'neutral',
+  tone: 'quiet',
   color: undefined,
   title: undefined
 })
 
-const TONE_TEXT = {
-  none: 'text-ink-3',
-  empty: 'text-ink-3',
-  neutral: 'text-ink-2',
-  quiet: 'text-ink-3',
-  done: 'text-done',
-  attention: 'text-amber',
-  overdue: 'text-alert',
-  data: 'text-data'
+/** The tone an old pill class string meant (money-in green → done, …) */
+function toneOfClasses(classes: string): StatusTone {
+  if (/money-in|sys-green|success/.test(classes)) {
+    return 'done'
+  }
+  if (/money-out|sys-red|error|alert/.test(classes)) {
+    return 'alert'
+  }
+  if (/orange|amber|yellow|warning/.test(classes)) {
+    return 'progress'
+  }
+  if (/tint|data|primary/.test(classes)) {
+    return 'data'
+  }
+  return 'quiet'
 }
 
-const TONE_DOT = {
-  none: 'bg-transparent',
-  empty: 'bg-transparent shadow-[inset_0_0_0_1.5px_var(--wb-ink-3)]',
-  neutral: 'bg-ink-2',
-  quiet: 'bg-ink-3',
-  done: 'bg-done',
-  attention: 'bg-amber',
-  overdue: 'bg-alert',
-  data: 'bg-data'
+const LEGACY: Record<LegacyTone, StatusTone> = { attention: 'progress', overdue: 'alert', neutral: 'quiet' }
+
+const dotTone = computed<StatusTone | 'none'>(() => {
+  if (props.color) {
+    return toneOfClasses(props.color)
+  }
+  return props.tone in LEGACY ? LEGACY[props.tone as LegacyTone] : props.tone as StatusTone | 'none'
+})
+
+/** A glyph in the tone's colour, when the pill carries an icon */
+const ICON_TEXT: Record<StatusTone, string> = {
+  data: 'text-data',
+  progress: 'text-amber',
+  alert: 'text-alert',
+  quiet: 'text-ink-3',
+  done: 'text-done',
+  in: 'text-money-in',
+  out: 'text-money-out',
+  empty: 'text-ink-3'
 }
 
 const text = computed(() =>
-  props.label === null || props.label === '' ? (props.tone === 'none' && !props.icon ? '—' : null) : String(props.label)
+  props.label === null || props.label === '' ? (dotTone.value === 'none' && !props.icon ? '—' : null) : String(props.label)
 )
 </script>
 
@@ -67,7 +90,7 @@ const text = computed(() =>
     class="h-6 w-full items-center justify-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium tabular-nums"
     :class="[
       smUp ? 'hidden sm:flex' : 'flex',
-      color ?? (tone === 'none' ? 'text-ink-3' : 'bg-panel text-ink shadow-[inset_0_0_0_1px_var(--wb-line-strong)]')
+      dotTone === 'none' ? 'text-ink-3' : 'bg-panel text-ink shadow-[inset_0_0_0_1px_var(--wb-line-strong)]'
     ]"
     :title="title"
   >
@@ -75,12 +98,13 @@ const text = computed(() =>
       v-if="icon"
       :name="icon"
       class="size-3.5 shrink-0"
-      :class="color ? '' : TONE_TEXT[tone]"
+      :class="dotTone === 'none' ? 'text-ink-3' : ICON_TEXT[dotTone]"
     />
     <span
-      v-else-if="!color && tone !== 'none'"
-      class="size-[7px] shrink-0 rounded-full"
-      :class="TONE_DOT[tone]"
+      v-else-if="dotTone !== 'none'"
+      class="ax-dot shrink-0"
+      :class="dotTone === 'empty' && 'ax-dot--ring'"
+      :data-tone="dotTone"
       aria-hidden="true"
     />
     <slot>

@@ -19,12 +19,20 @@ const props = withDefaults(defineProps<{
 
 const model = defineModel<BookingStatus>({ required: true })
 
+/** Came green, no-show amber, cancelled the alert colour (docs/style.md → colour jobs) */
+const ATTENDANCE_TEXT: Record<BookingStatus, string> = {
+  booked: 'text-ink-2',
+  attended: 'text-done',
+  no_show: 'text-amber',
+  cancelled: 'text-alert'
+}
+
 const statuses = computed<BookingStatus[]>(() => props.noCancel ? ['booked', 'attended', 'no_show'] : ['booked', 'attended', 'no_show', 'cancelled'])
 </script>
 
 <template>
   <span
-    class="grid rounded-[9px] bg-elevated p-0.5"
+    class="grid rounded-[9px] bg-(--ax-seg) p-0.5"
     :class="statuses.length === 3 ? 'w-[7.5rem] grid-cols-3' : 'w-40 grid-cols-4'"
     role="radiogroup"
     :aria-label="label"
@@ -40,8 +48,8 @@ const statuses = computed<BookingStatus[]>(() => props.noCancel ? ['booked', 'at
       :disabled="disabled"
       class="flex h-8 items-center justify-center rounded-[7px] transition-colors duration-150 disabled:cursor-default lg:h-7"
       :class="model === status
-        ? ['bg-white shadow-[0_3px_8px_rgb(0_0_0/12%),0_3px_1px_rgb(0_0_0/4%)] dark:bg-[#636366]', BOOKING_STATUSES[status].text]
-        : 'text-dimmed'"
+        ? ['bg-(--wb-raised) shadow-[0_1px_2px_rgb(0_0_0/8%),0_0_0_0.5px_rgb(0_0_0/6%)] dark:bg-(--wb-line-strong)', ATTENDANCE_TEXT[status]]
+        : 'text-ink-3 hover:text-ink-2'"
       @click="model = status"
     >
       <UIcon

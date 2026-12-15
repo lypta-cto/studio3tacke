@@ -197,7 +197,7 @@ async function save() {
 
     <p
       v-if="booking && isClass"
-      class="px-4 text-footnote text-muted"
+      class="px-4 text-footnote text-ink-2"
     >
       A class cancelled in time frees a make-up — book it on the block's page. Money goes back from the block, if it does.
     </p>
@@ -221,10 +221,10 @@ async function save() {
             inputmode="decimal"
             :placeholder="formatNumber(seatsValue)"
             class="min-w-0 flex-1"
-            :ui="{ base: 'px-0 text-end tabular-nums text-money-out placeholder:text-dimmed' }"
+            :ui="{ base: 'px-0 text-end tabular-nums text-money-out placeholder:text-ink-3' }"
             aria-label="Refund amount"
           />
-          <span class="ps-1.5 text-body text-muted">{{ booking.currency }}</span>
+          <span class="ps-1.5 text-body text-ink-2">{{ booking.currency }}</span>
         </FieldRow>
         <div class="px-4 py-2.5">
           <MoneyAccountPicker v-model="form.account_id" />
@@ -251,7 +251,7 @@ async function save() {
 
     <p
       v-if="problem"
-      class="-mt-2 px-4 text-footnote text-warning"
+      class="-mt-2 px-4 text-footnote text-amber"
     >
       {{ problem }}
     </p>

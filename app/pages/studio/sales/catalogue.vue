@@ -19,6 +19,12 @@ onMounted(async () => {
 })
 
 const showArchived = ref(false)
+
+/** "The studio and 2 shops", "The studio only" */
+const shopsLabel = computed(() => {
+  const shops = salesPoints.value.filter(p => !p.archived && p.kind !== 'studio').length
+  return shops ? `The studio and ${shops} ${shops === 1 ? 'shop' : 'shops'}` : 'The studio only'
+})
 const visibleProducts = computed(() => products.value.filter(p => showArchived.value || !p.archived))
 const visiblePoints = computed(() => salesPoints.value.filter(p => showArchived.value || !p.archived))
 const anyArchived = computed(() => products.value.some(p => p.archived) || salesPoints.value.some(p => p.archived))
@@ -95,57 +101,114 @@ async function remove() {
     back="Sales"
     back-to="/studio/sales"
   >
-    <ListSection
-      header="Products"
-      footer="The sale form offers these, at this price; a sale can still change it."
+    <!-- What the sale form picks from -->
+    <div
+      class="ax-kpis ax-stagger"
+      style="--ax-kpis: 3"
     >
-      <ListRow
-        v-for="p in visibleProducts"
-        :key="p.id"
-        :title="p.archived ? `${p.name} (archived)` : p.name"
-        :value="p.price === null ? 'No price' : formatMoney(p.price, p.currency)"
-        numeric
-        :disabled="!can('member')"
-        @click="openProduct(p)"
+      <KpiTile
+        label="Products"
+        icon="i-lucide-shopping-bag"
+        color="indigo"
+        :value="loading ? null : products.filter(p => !p.archived).length"
+        :foot="loading ? ' ' : `${products.filter(p => !p.archived && p.price !== null).length} with a price`"
       />
-      <p
-        v-if="!loading && !visibleProducts.length"
-        class="px-4 py-3 text-subhead text-muted"
-      >
-        No products yet.
-      </p>
-      <ListRow
-        v-if="can('member')"
-        title="Add Product"
-        icon="i-lucide-plus"
-        tint
-        @click="openProduct(null)"
+      <KpiTile
+        label="Sold at"
+        icon="i-lucide-store"
+        color="tint"
+        :value="loading ? null : salesPoints.filter(p => !p.archived).length"
+        :foot="loading ? ' ' : shopsLabel"
       />
-    </ListSection>
+      <KpiTile
+        label="Archived"
+        icon="i-lucide-archive"
+        color="gray"
+        :value="loading ? null : products.filter(p => p.archived).length + salesPoints.filter(p => p.archived).length"
+        :foot="anyArchived ? (showArchived ? 'Shown below' : 'Hidden') : 'None'"
+        :active="showArchived"
+        @click="anyArchived && (showArchived = !showArchived)"
+      />
+    </div>
 
-    <ListSection
-      header="Sold at"
-      footer="The studio, and the shops that sell her work."
-    >
-      <ListRow
-        v-for="p in visiblePoints"
-        :key="p.id"
-        :title="p.archived ? `${p.name} (archived)` : p.name"
-        :subtitle="p.note ?? undefined"
-        :icon="p.kind === 'studio' ? 'i-lucide-house' : 'i-lucide-store'"
-        :icon-color="p.kind === 'studio' ? 'tint' : 'indigo'"
-        :value="p.kind === 'studio' ? 'Studio' : 'Shop'"
-        :disabled="!can('member')"
-        @click="openPoint(p)"
-      />
-      <ListRow
-        v-if="can('member')"
-        title="Add Shop"
-        icon="i-lucide-plus"
-        tint
-        @click="openPoint(null)"
-      />
-    </ListSection>
+    <div class="ax-stagger grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+      <ListSection
+        header="Products"
+        :count="loading ? null : visibleProducts.length"
+        footer="The sale form offers these, at this price; a sale can still change it."
+      >
+        <SkeletonRows
+          v-if="loading"
+          :rows="3"
+          lined
+        />
+        <ListRow
+          v-for="p in visibleProducts"
+          :key="p.id"
+          :title="p.archived ? `${p.name} (archived)` : p.name"
+          icon="i-lucide-shopping-bag"
+          :icon-color="p.archived ? 'gray' : 'indigo'"
+          numeric
+          :disabled="!can('member')"
+          @click="openProduct(p)"
+        >
+          <template #value>
+            <span
+              v-if="p.price === null"
+              class="text-ink-3"
+            >No price</span>
+            <template v-else>
+              <span class="font-mono text-ink">{{ formatNumber(p.price) }}</span>
+              <span class="ms-1 text-[11px] text-ink-3">{{ p.currency }}</span>
+            </template>
+          </template>
+        </ListRow>
+        <p
+          v-if="!loading && !visibleProducts.length"
+          class="px-4 py-3 text-[13px] text-ink-2"
+        >
+          No products yet.
+        </p>
+        <ListRow
+          v-if="can('member')"
+          title="Add Product"
+          icon="i-lucide-plus"
+          tint
+          @click="openProduct(null)"
+        />
+      </ListSection>
+
+      <ListSection
+        header="Sold at"
+        :count="loading ? null : visiblePoints.length"
+        footer="The studio, and the shops that sell her work."
+      >
+        <SkeletonRows
+          v-if="loading"
+          :rows="2"
+          avatar
+          lined
+        />
+        <ListRow
+          v-for="p in visiblePoints"
+          :key="p.id"
+          :title="p.archived ? `${p.name} (archived)` : p.name"
+          :subtitle="p.note ?? undefined"
+          :icon="p.kind === 'studio' ? 'i-lucide-house' : 'i-lucide-store'"
+          :icon-color="p.archived ? 'gray' : p.kind === 'studio' ? 'tint' : 'indigo'"
+          :value="p.kind === 'studio' ? 'Studio' : 'Shop'"
+          :disabled="!can('member')"
+          @click="openPoint(p)"
+        />
+        <ListRow
+          v-if="can('member')"
+          title="Add Shop"
+          icon="i-lucide-plus"
+          tint
+          @click="openPoint(null)"
+        />
+      </ListSection>
+    </div>
 
     <ListSection v-if="anyArchived">
       <ListRow
@@ -188,7 +251,7 @@ async function remove() {
             class="min-w-0 flex-1"
             :ui="{ base: 'px-0 text-end tabular-nums' }"
           />
-          <span class="ps-1.5 text-body text-muted">RSD</span>
+          <span class="ps-1.5 text-body text-ink-2">RSD</span>
         </FieldRow>
         <FieldRow
           v-else

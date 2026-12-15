@@ -820,9 +820,10 @@ button.ax-kpi:focus-visible { outline: 2px solid var(--ax-data); outline-offset:
 
 /* The sheet on a phone with a list-row slot (DataTable `#phone-row`): rows
    are two-line list rows, the page scrolls (not the sheet) */
-.dt-scroll--list { max-height: none; overflow: visible; }
-.dt-row--list { display: block; }
-.dt-c--list { display: block; padding: 10px 16px; overflow: visible; }
+.dt-scroll.dt-scroll--list { max-height: none; overflow: visible; }
+.dt-scroll--list .dt-sheet { width: 100%; }
+.dt-row.dt-row--list { display: block; }
+.dt-c.dt-c--list { display: block; padding: 10px 16px; overflow: visible; }
 .dt-c--list:first-child { padding-left: 16px; }
 
 /* The currency after a KPI figure: smaller and grey, so the figure keeps its room */

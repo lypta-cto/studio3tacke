@@ -25,14 +25,14 @@ const toInvoice = computed(() => props.summary?.to_invoice ?? [])
 const notes = computed(() => totals.value.flatMap((t) => {
   const lines: { icon: string, text: string, tone: string }[] = []
   if (t.refunds) {
-    lines.push({ icon: 'i-lucide-undo-2', text: `Refunds given back: ${formatMoney(t.refunds, t.currency)} (already out of In)`, tone: 'text-muted' })
+    lines.push({ icon: 'i-lucide-undo-2', text: `Refunds given back: ${formatMoney(t.refunds, t.currency)} (already out of In)`, tone: 'text-ink-2' })
   }
   // Count lines live in the studio's book; the radnja's month shows them only as balance movement
   if (t.adjustments && props.summary?.book !== 'radnja') {
-    lines.push({ icon: 'i-lucide-hand-coins', text: `Count differences: ${formatSigned(t.adjustments, t.currency)} (not in In or Out)`, tone: 'text-muted' })
+    lines.push({ icon: 'i-lucide-hand-coins', text: `Count differences: ${formatSigned(t.adjustments, t.currency)} (not in In or Out)`, tone: 'text-ink-2' })
   }
   if (t.payouts && t.net_before_payouts !== undefined && t.net_before_payouts !== null) {
-    lines.push({ icon: 'i-lucide-users', text: `Before payouts to the team (${formatMoney(t.payouts, t.currency)}): ${formatSigned(t.net_before_payouts, t.currency)}`, tone: 'text-muted' })
+    lines.push({ icon: 'i-lucide-users', text: `Before payouts to the team (${formatMoney(t.payouts, t.currency)}): ${formatSigned(t.net_before_payouts, t.currency)}`, tone: 'text-ink-2' })
   }
   return lines
 }))
@@ -55,7 +55,7 @@ const notes = computed(() => totals.value.flatMap((t) => {
         />
         <p
           v-else
-          class="text-subhead text-muted"
+          class="text-subhead text-ink-2"
         >
           Nothing this month yet.
         </p>
@@ -66,30 +66,30 @@ const notes = computed(() => totals.value.flatMap((t) => {
         class="grid grid-cols-3 gap-2 px-4 py-3"
       >
         <div class="min-w-0">
-          <p class="text-footnote text-muted">
+          <p class="text-footnote text-ink-2">
             In
           </p>
-          <p class="truncate text-callout font-semibold tabular-nums text-money-in sm:text-headline">
-            {{ formatNumber(total.income) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span>
+          <p class="truncate font-mono text-[15px] font-semibold text-money-in">
+            +{{ formatNumber(total.income) }} <span class="text-caption-1 font-normal text-ink-2">{{ total.currency }}</span>
           </p>
         </div>
         <div class="min-w-0">
-          <p class="text-footnote text-muted">
+          <p class="text-footnote text-ink-2">
             Out
           </p>
-          <p class="truncate text-callout font-semibold tabular-nums text-money-out sm:text-headline">
-            {{ formatNumber(total.expense) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span>
+          <p class="truncate font-mono text-[15px] font-semibold text-money-out">
+            −{{ formatNumber(total.expense) }} <span class="text-caption-1 font-normal text-ink-2">{{ total.currency }}</span>
           </p>
         </div>
         <div class="min-w-0">
-          <p class="text-footnote text-muted">
+          <p class="text-footnote text-ink-2">
             Net
           </p>
           <p
-            class="truncate text-callout font-semibold tabular-nums sm:text-headline"
-            :class="total.net < 0 ? 'text-money-out' : 'text-highlighted'"
+            class="truncate font-mono text-[15px] font-semibold"
+            :class="total.net < 0 ? 'text-money-out' : 'text-ink'"
           >
-            {{ formatSigned(total.net) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span>
+            {{ formatSigned(total.net) }} <span class="text-caption-1 font-normal text-ink-2">{{ total.currency }}</span>
           </p>
         </div>
       </div>
@@ -107,7 +107,7 @@ const notes = computed(() => totals.value.flatMap((t) => {
       </div>
       <div
         v-if="toInvoice.length"
-        class="flex items-center gap-2 px-4 py-2.5 text-footnote text-warning"
+        class="flex items-center gap-2 px-4 py-2.5 text-footnote text-amber"
       >
         <UIcon
           name="i-lucide-receipt-text"

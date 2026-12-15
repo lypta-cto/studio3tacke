@@ -158,7 +158,7 @@ async function remove() {
           variant="none"
           aria-label="Currency"
           class="shrink-0"
-          :ui="{ base: 'pe-6 ps-2 text-muted' }"
+          :ui="{ base: 'pe-6 ps-2 text-ink-2' }"
         />
       </FieldRow>
       <FieldRow label="Book starts on">

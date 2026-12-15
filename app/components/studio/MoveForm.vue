@@ -5,7 +5,8 @@ import type { Booking, BookingResult, StudioSession } from '~/composables/useStu
  * Move a booking to another session — "Marija and a friend paid in
  * October, moved to November". The money stays in the month it was paid;
  * the booking keeps "moved from 12 Oct" in its history. Offers the coming
- * sessions of the same kind (a course class: of the same course).
+ * sessions of the same kind (a course class: of the same course, or a
+ * workshop as a make-up; a workshop guest on a course: courses and workshops).
  */
 const props = defineProps<{
   booking: Booking | null
@@ -34,12 +35,16 @@ watch(open, async (isOpen) => {
   loading.value = true
   try {
     const course = !!props.booking?.enrollment_id
-    const list = await api.sessions({
-      from: addDays(todayIso(), -7),
-      to: addDays(todayIso(), 180),
-      ...(course ? { program_id: props.session.program_id } : { kind: props.session.program.kind })
-    })
-    sessions.value = list.filter(s => s.id !== props.session!.id && s.status !== 'cancelled')
+    const range = { from: addDays(todayIso(), -7), to: addDays(todayIso(), 180) }
+    // v2, mixed slots: a course class (or a workshop guest on a course) may also go to a workshop
+    const mixed = course || !!props.booking?.program_id
+    const [own, workshops] = await Promise.all([
+      api.sessions({ ...range, ...(course ? { program_id: props.session.program_id } : { kind: props.session.program.kind }) }),
+      mixed && props.session.program.kind !== 'workshop' ? api.sessions({ ...range, kind: 'workshop' }) : Promise.resolve([] as StudioSession[])
+    ])
+    sessions.value = [...own, ...workshops]
+      .filter(s => s.id !== props.session!.id && s.status !== 'cancelled')
+      .sort((x, y) => (x.starts_at ?? '').localeCompare(y.starts_at ?? ''))
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not load the sessions'), color: 'error', icon: 'i-lucide-circle-alert' })
   } finally {
@@ -94,7 +99,7 @@ async function save() {
     :disabled="!target"
     @submit="save"
   >
-    <p class="-mb-2 px-4 text-footnote text-muted">
+    <p class="-mb-2 px-4 text-footnote text-ink-2">
       The money stays in the month it was paid. From {{ session ? sessionWhen(session.starts_at) : '' }}.
     </p>
 

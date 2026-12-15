@@ -68,13 +68,13 @@ const placeholder = computed(() => props.due !== null && props.due !== undefined
           autocomplete="off"
           :placeholder="placeholder"
           class="min-w-0 flex-1"
-          :ui="{ base: 'px-0 text-end tabular-nums text-money-in placeholder:text-dimmed' }"
+          :ui="{ base: 'px-0 text-end tabular-nums text-money-in placeholder:text-ink-3' }"
           aria-label="Amount paid"
           @update:model-value="set('amount', String($event))"
         />
-        <span class="ps-1.5 text-body text-muted">{{ currency }}</span>
+        <span class="ps-1.5 text-body text-ink-2">{{ currency }}</span>
       </FieldRow>
-      <div class="px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
+      <div class="px-4 py-2.5 shadow-[inset_0_-0.5px_0_var(--wb-line)]">
         <MoneyAccountPicker
           :model-value="model.account_id"
           @update:model-value="set('account_id', $event)"

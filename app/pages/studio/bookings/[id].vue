@@ -2,11 +2,14 @@
 import type { Attendee, Booking, BookingResult, BookingStatus, SessionDetail } from '~/composables/useStudio'
 
 /**
- * One group booking: who pays and the session, the seats and the price, the
- * money (paid, vouchers, refunded, due, every line), the people by name
- * with who came, and where it moved from. The actions are the things that
- * happen to a booking: Pay, Redeem a voucher, Move (the money stays where
- * it was paid), Cancel seats with a refund.
+ * One group booking (docs/style.md → A record page): who pays and the
+ * session, its confirmation (a new guest is **pending** — "čeka uplatu" —
+ * until paid or confirmed by hand; Copy Payment Instructions fills the
+ * Settings text with the amount), the seats and the price, the money
+ * (paid, vouchers, refunded, due, every line), the people by name with who
+ * came, and where it moved from. The actions are the things that happen to
+ * a booking: Pay, Redeem a voucher, Move (the money stays where it was
+ * paid), Cancel seats with a refund; Delete last, alone.
  */
 const route = useRoute()
 const api = useStudio()
@@ -51,6 +54,31 @@ function apply(result: BookingResult) {
 }
 
 const writable = computed(() => can('member'))
+const schedule = useSchedule()
+
+// --- Confirmation (v2: a new guest is pending until they pay) ---------------------
+
+const confirming = ref(false)
+const messageOpen = ref(false)
+
+async function setConfirmation(next: 'confirmed' | 'pending') {
+  if (!b.value) {
+    return
+  }
+  confirming.value = true
+  try {
+    apply(next === 'confirmed' ? await schedule.confirmBooking(b.value.id) : await schedule.unconfirmBooking(b.value.id))
+    toast.add(next === 'confirmed'
+      ? { title: 'Booking confirmed', color: 'success', icon: 'i-lucide-badge-check' }
+      : { title: 'Back to pending', description: 'Waiting for the payment again.', color: 'neutral', icon: 'i-lucide-hourglass' })
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not change that'), color: 'error', icon: 'i-lucide-circle-alert' })
+  } finally {
+    confirming.value = false
+  }
+}
+
+const pending = computed(() => !!b.value && isPending(b.value))
 const b = computed(() => booking.value)
 const isClass = computed(() => !!b.value?.enrollment_id)
 const cancelled = computed(() => b.value?.status === 'cancelled')
@@ -180,10 +208,36 @@ const priceRows = computed(() => {
 <template>
   <AppPage
     :title="b?.client_name ?? 'Booking'"
-    :description="session ? `${sessionName(session)} · ${sessionWhen(session.starts_at)}` : undefined"
+    :description="session ? `${sessionName(session)} · ${sessionWhen(session.starts_at)}${b?.program_name ? ` · as ${b.program_name}` : ''}` : undefined"
     back="Session"
     :back-to="b ? `/studio/sessions/${b.session_id}` : '/studio'"
   >
+    <template
+      v-if="b && writable && !cancelled"
+      #actions
+    >
+      <UButton
+        v-if="pending"
+        icon="i-lucide-clipboard-copy"
+        color="neutral"
+        variant="ghost"
+        aria-label="Copy payment instructions"
+        title="Copy payment instructions"
+        @click="messageOpen = true"
+      />
+      <UButton
+        v-if="!b.paid && !isClass"
+        icon="i-lucide-banknote"
+        color="neutral"
+        variant="outline"
+        class="max-sm:px-1.5"
+        aria-label="Take Payment"
+        @click="payOpen = true"
+      >
+        <span class="max-sm:sr-only">Take Payment</span>
+      </UButton>
+    </template>
+
     <EmptyState
       v-if="missing"
       icon="i-lucide-ticket-x"
@@ -191,21 +245,58 @@ const priceRows = computed(() => {
       description="It may have been deleted."
     >
       <UButton
-        to="/studio"
-        label="Back to Sessions"
-        variant="soft"
+        to="/studio/calendar"
+        label="Back to the Calendar"
+        color="neutral"
+        variant="outline"
       />
     </EmptyState>
 
     <div
       v-else-if="loading && !b"
-      class="flex flex-col gap-3"
+      class="flex flex-col gap-4"
     >
-      <USkeleton class="h-14 w-full rounded-section" />
-      <USkeleton class="h-32 w-full rounded-section" />
+      <USkeleton class="h-24 w-full rounded-card" />
+      <USkeleton class="h-48 w-full rounded-card" />
     </div>
 
     <template v-else-if="b">
+      <!-- The state in one line: confirmation, paid, came -->
+      <div class="-mt-2 flex flex-wrap items-center gap-2">
+        <StatusDot
+          v-if="cancelled"
+          tone="quiet"
+          label="Cancelled"
+        />
+        <StatusDot
+          v-else-if="pending"
+          tone="data"
+          label="Pending · čeka uplatu"
+          title="A new guest: waiting for the advance payment"
+        />
+        <StatusDot
+          v-else
+          tone="done"
+          label="Confirmed"
+        />
+        <StatusDot
+          v-if="pill && !isClass"
+          :tone="pill.tone === 'done' ? 'done' : pill.tone === 'attention' ? 'progress' : 'empty'"
+          :label="pill.label"
+          :title="pill.title"
+        />
+        <StatusDot
+          v-if="!cancelled"
+          :tone="b.status === 'attended' ? 'done' : b.status === 'no_show' ? 'progress' : 'quiet'"
+          :label="BOOKING_STATUSES[b.status].label"
+        />
+        <StatusDot
+          v-if="b.client_regular"
+          tone="quiet"
+          label="Regular"
+        />
+      </div>
+
       <UAlert
         v-if="cancelled"
         icon="i-lucide-ban"
@@ -215,8 +306,44 @@ const priceRows = computed(() => {
         :description="b.payment.refunded ? `${formatMoney(b.payment.refunded, b.currency)} was refunded.` : undefined"
       />
 
-      <div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+      <!-- The figures -->
+      <div
+        v-if="!isClass"
+        class="ax-kpis ax-stagger"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          label="Seats"
+          icon="i-lucide-users"
+          :value="b.seats"
+          :foot="seatsLabel(b.adults, b.children)"
+        />
+        <KpiTile
+          label="Total"
+          icon="i-lucide-receipt"
+          :value="b.total === null ? 'No price' : formatMoney(b.total, b.currency)"
+          :count="b.total !== null"
+          :foot="b.discount_amount || b.discount_percent ? 'after the discount' : 'the price agreed'"
+        />
+        <KpiTile
+          label="Paid"
+          icon="i-lucide-banknote"
+          color="green"
+          :value="formatMoney(b.payment.paid + b.payment.vouchers, b.currency)"
+          :foot="b.payment.vouchers ? `${formatNumber(b.payment.vouchers)} by voucher` : b.payment.refunded ? `${formatNumber(b.payment.refunded)} refunded` : b.payments.length ? `${b.payments.length} ${b.payments.length === 1 ? 'line' : 'lines'}` : 'nothing yet'"
+        />
+        <KpiTile
+          label="Due"
+          icon="i-lucide-hand-coins"
+          :value="b.payment.due === null ? '—' : formatMoney(b.payment.due, b.currency)"
+          :count="b.payment.due !== null"
+          :alert="pending && (b.payment.due ?? 0) > 0 ? 'before it is confirmed' : null"
+          :foot="(b.payment.due ?? 0) > 0 ? undefined : 'settled'"
+        />
+      </div>
+
+      <div class="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <!-- Who and where -->
           <ListSection>
             <ListRow
@@ -226,7 +353,7 @@ const priceRows = computed(() => {
             >
               <template #leading>
                 <span
-                  class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(#a5abb9,#858994)] text-[13px] font-semibold text-white"
+                  class="ax-face size-8!"
                   aria-hidden="true"
                 >{{ initialsOf(b.client_name) }}</span>
               </template>
@@ -234,13 +361,13 @@ const priceRows = computed(() => {
             <ListRow
               v-if="session"
               :title="sessionName(session)"
-              :subtitle="sessionWhen(session.starts_at)"
+              :subtitle="[sessionWhen(session.starts_at), b.program_name ? `booked as ${b.program_name}` : null].filter(Boolean).join(' · ')"
               :to="`/studio/sessions/${session.id}`"
             >
               <template #leading>
-                <StudioProgramDot
-                  :color="session.program.color"
+                <IconTile
                   :icon="programKindIcon(session.program.kind)"
+                  :color="tileColorOf(session.program.color)"
                 />
               </template>
             </ListRow>
@@ -251,6 +378,51 @@ const priceRows = computed(() => {
               icon-color="teal"
               :to="`/studio/courses/${b.enrollment_id}`"
             />
+          </ListSection>
+
+          <!-- Confirmation -->
+          <ListSection
+            v-if="!cancelled"
+            header="Confirmation"
+            :footer="pending
+              ? 'A new guest confirms by paying in advance. It holds the seat meanwhile. Paid in full confirms it by itself.'
+              : 'Confirmed: paid, a guest who came or paid before, or confirmed by hand.'"
+          >
+            <ListRow
+              :title="pending ? 'Pending — waiting for payment' : 'Confirmed'"
+              :subtitle="pending ? 'čeka uplatu' : undefined"
+            >
+              <template #leading>
+                <StatusDot :tone="pending ? 'data' : 'done'" />
+              </template>
+            </ListRow>
+            <template v-if="writable">
+              <ListRow
+                v-if="pending"
+                title="Copy Payment Instructions"
+                :subtitle="b.payment.due ? `With ${formatMoney(b.payment.due, b.currency)} filled in` : 'From Settings'"
+                icon="i-lucide-clipboard-copy"
+                tint
+                @click="messageOpen = true"
+              />
+              <ListRow
+                v-if="pending"
+                title="Confirm Booking"
+                subtitle="Paid outside the app, or you trust them"
+                icon="i-lucide-badge-check"
+                tint
+                :disabled="confirming"
+                @click="setConfirmation('confirmed')"
+              />
+              <ListRow
+                v-else
+                title="Back to Pending"
+                icon="i-lucide-hourglass"
+                tint
+                :disabled="confirming"
+                @click="setConfirmation('pending')"
+              />
+            </template>
           </ListSection>
 
           <!-- Seats and price -->
@@ -274,62 +446,36 @@ const priceRows = computed(() => {
               :value="row.value"
               numeric
             />
-            <div class="flex items-center justify-between gap-3 px-4 py-3">
-              <span class="text-headline text-highlighted">Total</span>
-              <span class="text-headline tabular-nums text-highlighted">{{ b.total === null ? 'No price' : formatMoney(b.total, b.currency) }}</span>
-            </div>
+            <ListRow title="Total">
+              <template #value>
+                <span class="font-mono font-medium text-ink">{{ b.total === null ? 'No price' : formatMoney(b.total, b.currency) }}</span>
+              </template>
+            </ListRow>
+            <ListRow
+              v-if="writable && !cancelled"
+              title="Edit Seats and Price"
+              icon="i-lucide-pencil"
+              tint
+              @click="editOpen = true"
+            />
           </ListSection>
 
           <!-- Money -->
-          <ListSection v-if="!isClass">
-            <template #header>
-              Payment
-            </template>
+          <ListSection
+            v-if="!isClass"
+            header="Payment"
+          >
             <template
               v-if="pill"
               #actions
             >
-              <span class="w-24">
-                <StatePill
-                  :icon="pill.icon"
-                  :label="pill.label"
-                  :tone="pill.tone"
-                  :title="pill.title"
-                />
-              </span>
+              <StatusDot
+                :tone="pill.tone === 'done' ? 'done' : pill.tone === 'attention' ? 'progress' : 'empty'"
+                :label="pill.label"
+                :title="pill.title"
+                bare
+              />
             </template>
-            <div class="grid grid-cols-3 gap-2 px-4 py-3 shadow-[inset_0_-0.5px_0_var(--ui-border)]">
-              <div class="min-w-0">
-                <p class="text-footnote text-muted">
-                  Paid
-                </p>
-                <p class="truncate text-headline tabular-nums text-money-in">
-                  {{ formatNumber(b.payment.paid) }}
-                </p>
-              </div>
-              <div class="min-w-0">
-                <p class="text-footnote text-muted">
-                  {{ b.payment.refunded ? 'Refunded' : 'Vouchers' }}
-                </p>
-                <p
-                  class="truncate text-headline tabular-nums"
-                  :class="b.payment.refunded ? 'text-money-out' : 'text-highlighted'"
-                >
-                  {{ formatNumber(b.payment.refunded || b.payment.vouchers) }}
-                </p>
-              </div>
-              <div class="min-w-0">
-                <p class="text-footnote text-muted">
-                  Due
-                </p>
-                <p
-                  class="truncate text-headline tabular-nums"
-                  :class="(b.payment.due ?? 0) > 0 ? 'text-warning' : 'text-highlighted'"
-                >
-                  {{ b.payment.due === null ? '—' : formatNumber(b.payment.due) }}
-                </p>
-              </div>
-            </div>
             <MoneyEntryRows :entries="b.payments" />
             <ListRow
               v-for="voucher in b.vouchers"
@@ -342,6 +488,12 @@ const priceRows = computed(() => {
               numeric
               :value="formatMoney(voucher.value, voucher.currency)"
             />
+            <p
+              v-if="!b.payments.length && !b.vouchers.length"
+              class="flex min-h-11 items-center px-4 text-subhead text-ink-3 not-last:shadow-[inset_0_-1px_0_var(--wb-line)]"
+            >
+              Nothing paid yet.
+            </p>
             <template v-if="writable && !cancelled">
               <ListRow
                 v-if="!b.paid"
@@ -366,7 +518,8 @@ const priceRows = computed(() => {
             />
           </ListSection>
         </div>
-        <div class="flex min-w-0 flex-col gap-7 xl:gap-8">
+
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <!-- People -->
           <ListSection
             header="Who came"
@@ -396,7 +549,7 @@ const priceRows = computed(() => {
               <template #leading>
                 <NuxtLink
                   :to="`/studio/clients/${person.client_id}`"
-                  class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-[12px] font-semibold text-muted"
+                  class="ax-face size-8!"
                   :aria-label="`${person.name}’s profile`"
                 >{{ initialsOf(person.name) }}</NuxtLink>
               </template>
@@ -409,14 +562,12 @@ const priceRows = computed(() => {
                   no-cancel
                   @update:model-value="setAttendee(person, $event)"
                 />
-                <span
+                <StatusDot
                   v-else
-                  class="w-24"
-                ><StatePill
-                  icon="i-lucide-x"
+                  tone="quiet"
                   label="Cancelled"
-                  tone="overdue"
-                /></span>
+                  bare
+                />
                 <UButton
                   v-if="writable"
                   icon="i-lucide-x"
@@ -460,19 +611,12 @@ const priceRows = computed(() => {
             header="Note"
             padded
           >
-            <p class="whitespace-pre-line text-body text-highlighted">
+            <p class="whitespace-pre-line text-body text-ink">
               {{ b.note }}
             </p>
           </ListSection>
 
           <ListSection v-if="writable && !cancelled">
-            <ListRow
-              v-if="!isClass"
-              title="Edit Seats and Price"
-              icon="i-lucide-pencil"
-              tint
-              @click="editOpen = true"
-            />
             <ListRow
               title="Move to Another Session"
               icon="i-lucide-calendar-sync"
@@ -538,6 +682,11 @@ const priceRows = computed(() => {
       :target="b ? { booking_id: b.id } : null"
       :name="b?.client_name"
       @saved="reload"
+    />
+    <BookingPaymentMessage
+      v-model:open="messageOpen"
+      :booking="b"
+      :session="session"
     />
 
     <FormSlideover

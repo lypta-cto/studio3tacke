@@ -78,7 +78,9 @@ export function useQuickActions() {
         label: 'People',
         actions: [
           { id: 'walkin', label: 'Walk-in', icon: 'i-lucide-door-open', color: 'tint', prominent: true, run: () => show('walkin') },
-          { id: 'client', label: 'New person', icon: 'i-lucide-user-round-plus', color: 'blue', run: () => show('client') }
+          { id: 'client', label: 'New person', icon: 'i-lucide-user-round-plus', color: 'blue', run: () => show('client') },
+          // The tablet's join form for a guest (and the membership card)
+          { id: 'join', label: 'Join / membership', icon: 'i-lucide-id-card', color: 'orange', run: () => router.push('/join') }
         ]
       },
       {

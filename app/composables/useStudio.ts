@@ -11,6 +11,7 @@
  */
 import type { IconTileColor } from '~/utils/colors'
 import type { EntryKind } from '~/composables/useMoney'
+import type { ClientV2Fields, ClientV2Payload, CompanyPerson } from '~/composables/useMembers'
 
 export type ProgramKind = 'workshop' | 'course' | 'event' | 'service'
 export type EventType = 'birthday' | 'team_building' | 'other'
@@ -162,6 +163,24 @@ export interface StudioSession {
   paid: number
   /** Bookings that came and are not settled */
   unpaid: number
+  // v2 (schedule, occupancy, confirmation): optional so older reads still type
+  min_people?: number | null
+  /** A null min reads as 1: an empty session is below it */
+  effective_min?: number
+  /** The session's own prices (null: the program's) */
+  adult_price?: number | null
+  child_price?: number | null
+  effective_adult_price?: number | null
+  effective_child_price?: number | null
+  schedule_slot_id?: string | null
+  slot_label?: string | null
+  slot_date?: string | null
+  adults?: number
+  children?: number
+  /** Bookings waiting for the advance payment, and their seats */
+  pending?: number
+  pending_seats?: number
+  state?: 'below_min' | 'ok' | 'full' | 'cancelled'
 }
 
 export interface SessionMoney {
@@ -227,6 +246,11 @@ export interface Booking {
   is_makeup: boolean
   note: string | null
   created_at: string
+  /** v2: pending until paid or confirmed by hand ("čeka uplatu") */
+  confirmation?: 'pending' | 'confirmed'
+  /** v2: booked as this workshop on a course session (null: the session's program) */
+  program_id?: string | null
+  program_name?: string | null
 }
 
 export interface SessionDetail extends StudioSession {
@@ -249,6 +273,10 @@ export interface SessionPayload {
   team_ids?: string[]
   note?: string | null
   status?: SessionStatus
+  /** v2; null clears */
+  min_people?: number | null
+  adult_price?: number | null
+  child_price?: number | null
 }
 
 export interface SeriesPayload {
@@ -297,11 +325,15 @@ export interface BookingCreate extends ClientRef {
   note?: string | null
   payment?: PaymentIn | null
   voucher_ids?: string[]
+  /** v2: decide it yourself (default: pending for someone new) */
+  confirmation?: 'pending' | 'confirmed'
+  /** v2: a workshop guest on a course session */
+  program_id?: string | null
 }
 
 export type BookingUpdate = Partial<Pick<Booking,
   'status' | 'payer_attends' | 'adults' | 'children' | 'adult_price' | 'child_price'
-  | 'discount_amount' | 'discount_percent' | 'total' | 'currency' | 'note'>>
+  | 'discount_amount' | 'discount_percent' | 'total' | 'currency' | 'note' | 'confirmation'>>
 
 export interface BookingResult {
   booking: Booking
@@ -331,7 +363,8 @@ export interface ClientStats {
   regular: boolean
 }
 
-export interface Client {
+/** v2: a company's address, contact and interests; a person's company and membership card (useMembers.ts) */
+export interface Client extends ClientV2Fields {
   id: string
   kind: ClientKind
   name: string
@@ -382,6 +415,8 @@ export interface ClientVoucher {
 }
 
 export interface ClientDetail extends Client {
+  /** A company: the persons linked to it, A–Z */
+  people: CompanyPerson[]
   history: Visit[]
   payments: EntryBrief[]
   vouchers: ClientVoucher[]
@@ -389,7 +424,7 @@ export interface ClientDetail extends Client {
 
 export type ClientPayload = Partial<Pick<Client,
   'kind' | 'name' | 'phone' | 'email' | 'instagram' | 'tax_id' | 'birthday' | 'notes' | 'tags'
-  | 'channel' | 'source' | 'archived'>>
+  | 'channel' | 'source' | 'archived'>> & ClientV2Payload
 
 // --- Course blocks ----------------------------------------------------------------
 
@@ -584,17 +619,18 @@ export function channelLabel(channel: Channel | null | undefined) {
 }
 
 /** One icon and one colour per answer (docs/style.md) */
-export const SESSION_STATUSES: Record<SessionStatus, { label: string, icon: string, pill: string }> = {
-  planned: { label: 'Planned', icon: 'i-lucide-calendar-clock', pill: 'bg-elevated text-muted' },
-  done: { label: 'Done', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in' },
-  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'bg-money-out/12 text-money-out' }
+/** A state is a dot and a word: `tone` is a StatusDot / StatePill tone; `pill` is legacy (read by StatePill for its tone) */
+export const SESSION_STATUSES: Record<SessionStatus, { label: string, icon: string, pill: string, tone: 'quiet' | 'done' | 'alert' }> = {
+  planned: { label: 'Planned', icon: 'i-lucide-calendar-clock', pill: 'text-ink-2', tone: 'quiet' },
+  done: { label: 'Done', icon: 'i-lucide-check', pill: 'text-money-in', tone: 'done' },
+  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', pill: 'text-alert', tone: 'alert' }
 }
 
-export const BOOKING_STATUSES: Record<BookingStatus, { label: string, short: string, icon: string, pill: string, text: string }> = {
-  booked: { label: 'Booked', short: 'Booked', icon: 'i-lucide-circle-dashed', pill: 'bg-elevated text-muted', text: 'text-muted' },
-  attended: { label: 'Came', short: 'Came', icon: 'i-lucide-check', pill: 'bg-money-in/14 text-money-in', text: 'text-money-in' },
-  no_show: { label: 'No-show', short: 'No-show', icon: 'i-lucide-user-x', pill: 'bg-sys-orange/16 text-warning', text: 'text-warning' },
-  cancelled: { label: 'Cancelled', short: 'Cancelled', icon: 'i-lucide-x', pill: 'bg-money-out/12 text-money-out', text: 'text-money-out' }
+export const BOOKING_STATUSES: Record<BookingStatus, { label: string, short: string, icon: string, pill: string, text: string, tone: 'empty' | 'done' | 'progress' | 'alert' }> = {
+  booked: { label: 'Booked', short: 'Booked', icon: 'i-lucide-circle-dashed', pill: 'text-ink-2', text: 'text-ink-2', tone: 'empty' },
+  attended: { label: 'Came', short: 'Came', icon: 'i-lucide-check', pill: 'text-money-in', text: 'text-money-in', tone: 'done' },
+  no_show: { label: 'No-show', short: 'No-show', icon: 'i-lucide-user-x', pill: 'text-amber', text: 'text-amber', tone: 'progress' },
+  cancelled: { label: 'Cancelled', short: 'Cancelled', icon: 'i-lucide-x', pill: 'text-alert', text: 'text-money-out', tone: 'alert' }
 }
 
 export const ENROLLMENT_STATUSES: Record<EnrollmentStatus, { label: string, tone: 'done' | 'neutral' | 'quiet' | 'overdue' }> = {

@@ -216,7 +216,7 @@ const datalistId = useId()
     />
     <p
       v-else
-      class="px-4 text-subhead text-muted"
+      class="px-4 text-subhead text-ink-2"
     >
       {{ isRefund ? 'A refund: money given back, out of the income it was paid in.' : 'Evens the book out after a jar count. Its amount stays; delete the count to undo it.' }}
     </p>
@@ -246,7 +246,7 @@ const datalistId = useId()
           autocomplete="off"
           placeholder="0"
           class="min-w-0 flex-1"
-          :ui="{ base: `px-0 text-end text-headline tabular-nums ${ENTRY_KINDS[form.kind].amount}` }"
+          :ui="{ base: `px-0 text-end font-mono text-[17px] font-semibold ${ENTRY_KINDS[form.kind].amount}` }"
           :disabled="isCount"
         />
         <USelect
@@ -256,7 +256,7 @@ const datalistId = useId()
           aria-label="Currency"
           class="shrink-0"
           :disabled="isCount"
-          :ui="{ base: 'pe-6 ps-2 text-muted' }"
+          :ui="{ base: 'pe-6 ps-2 text-ink-2' }"
         />
       </FieldRow>
       <ListRow
@@ -391,7 +391,7 @@ const datalistId = useId()
 
     <p
       v-if="problem"
-      class="-mt-2 px-4 text-footnote text-warning"
+      class="-mt-2 px-4 text-footnote text-amber"
     >
       {{ problem }}
     </p>
