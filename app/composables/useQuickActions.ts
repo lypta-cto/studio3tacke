@@ -96,6 +96,7 @@ export function useQuickActions() {
         label: 'Studio',
         actions: [
           { id: 'session', label: 'Session', icon: 'i-lucide-calendar-plus', color: 'red', run: () => go('/studio', 'session') },
+          { id: 'calendar', label: 'Calendar', icon: 'i-lucide-calendar-range', color: 'red', run: () => router.push('/studio/calendar') },
           { id: 'enrollment', label: 'Course block', icon: 'i-lucide-layers', color: 'teal', run: () => go('/studio/courses', 'enrollment') },
           { id: 'event', label: 'Event', icon: 'i-lucide-party-popper', color: 'pink', run: () => go('/studio/events', 'event') },
           { id: 'service', label: 'Service', icon: 'i-lucide-flame', color: 'orange', run: () => go('/studio/sales', 'service') }

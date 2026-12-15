@@ -344,7 +344,8 @@ const ledgerColumns = computed<DtColumn<MoneyEntry>[]>(() => [
 
 const ledgerGroups: DtGroup<MoneyEntry>[] = [
   { key: 'day', label: 'Day', icon: 'i-lucide-calendar', by: e => e.date, rank: key => -Number(key.replaceAll('-', '')) },
-  { key: 'account', label: 'Account', icon: 'i-lucide-wallet', by: e => accountName(e.account_id) },
+  // Filtered by an account, a transfer into it belongs under that account
+  { key: 'account', label: 'Account', icon: 'i-lucide-wallet', by: e => accountName(accountFilter.value && e.to_account_id === accountFilter.value ? e.to_account_id : e.account_id) },
   { key: 'category', label: 'Category', icon: 'i-lucide-tag', by: e => (e.kind === 'transfer' ? 'Transfers' : categoryOf(e.category_id)?.name ?? 'No category') }
 ]
 

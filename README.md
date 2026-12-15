@@ -60,7 +60,6 @@ All in `app/components/`, with usage in `docs/style.md`.
 | `ActionSheet`, `useConfirm()` | Choices and confirmations (iOS action sheet and alert) |
 | `AddButton` + `useQuickActions()` | The one "+" and what it offers |
 | `StatePill`, `EmptyState` | A state capsule; a quiet empty screen |
-| `SheetCard` | A dense table on a wide screen (the Money ledger) |
 | `useCommandPalette()` | `register()` your own ⌘K groups alongside Go to |
 
 ## Docs

@@ -171,7 +171,10 @@ The trail comes from `useNavigation().current`.
 </div>
 ```
 
-`.ax-kpis` is 2 across on a phone, `--ax-kpis` across from `lg`. Props:
+`.ax-kpis` is 2 across on a phone, `--ax-kpis` across from `lg`. When the
+count tile only repeats the crumb's count (`Calendar 23`), give it
+`class="max-lg:hidden"`: on a phone the crumb carries it and the other four
+tiles fill two rows. Props:
 `label`, `icon`, `color` (the icon tile's area colour), `value` (a trailing
 `RSD` / `EUR` is drawn smaller), `foot`, `alert`, `trend` (%), `negative`,
 `count` (count up; default on), `to` (a link) or `@click` + `active` (a
@@ -237,13 +240,19 @@ one row inside a section.
 ```vue
 <StatusDot tone="in" label="In" bare />
 <StatusDot color="teal" label="Course" />
-<StatePill icon="i-lucide-users" label="5/8" tone="attention" />
+<StatePill icon="i-lucide-users" label="5/8" tone="progress" />
 ```
 
 `StatusDot` tones: `data`, `progress`, `alert`, `quiet`, `done`, `in`, `out`,
 `empty` (a ring); or `color` (an area colour). `bare` drops the pill.
-`StatePill` is a white capsule with a coloured dot or icon (the fill of a
-session: `fillTone`, `fillLabel`).
+`StatePill` is a **dot and a word**: a white capsule with a hairline, a 7px
+dot (or a small glyph with `icon`) in the tone's colour and a short word
+("Came", "5/8", "Paid") — the capsule is never coloured. Tones as
+`StatusDot`: `data` (new, now), `progress` (due, pending — amber), `alert`
+(late, below the minimum, cancelled — crimson), `quiet`, `done` (paid,
+came), `in` / `out`, `empty` (a hollow ring), `none` (a dimmed dash, no
+capsule). The old names still map (`attention` → progress, `overdue` →
+alert, `neutral` → quiet). The fill of a session: `fillTone`, `fillLabel`.
 
 ### `PageChips`, `SearchWell`, `FoldRow`
 
@@ -370,5 +379,5 @@ right. Money as `formatMoney` (`12,000 RSD`), signs `+` / `−`.
 Older pages still use the Apple-era names; they are remapped to the Clean
 tokens and keep working: `bg-grouped`, `bg-cell`, `text-label*`,
 `border-separator`, `bg-fill*`, `text-tint`, `rounded-section`,
-`s3t-pressable`, `bg-sys-*`, `SheetCard`. Prefer the new names when you
+`s3t-pressable`, `bg-sys-*`. Prefer the new names when you
 touch a page.

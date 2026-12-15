@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Balance, MoneyAccount, MoneyCategory, MoneyEntry, MonthSummary } from '~/composables/useMoney'
-import type { Overview } from '~/composables/useStudio'
+import type { Overview, StudioSession } from '~/composables/useStudio'
 import type { QuickAction } from '~/composables/useQuickActions'
 
 /**
@@ -95,6 +95,27 @@ const flows = computed(() => totals.value.filter(t => t.income || t.expense))
 const upcoming = computed(() => (week.value?.sessions ?? [])
   .filter(session => session.starts_at && dayOfIso(session.starts_at) >= todayIso() && session.status !== 'cancelled')
   .slice(0, 6))
+
+/** The week's planning at a glance: sessions below their minimum and bookings waiting for payment */
+const weekFlags = computed(() => {
+  const belowMin = upcoming.value.filter(s => s.state === 'below_min').length
+  const pending = upcoming.value.reduce((sum, s) => sum + (s.pending ?? 0), 0)
+  const parts = [
+    belowMin ? `${belowMin} below min` : null,
+    pending ? `${pending} pending ${pending === 1 ? 'booking' : 'bookings'}` : null
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : undefined
+})
+
+function weekSubtitle(session: StudioSession) {
+  const day = dayOfIso(session.starts_at)
+  return [
+    relativeDay(day) ?? weekdayLong(day),
+    `${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`,
+    teamLabel(session),
+    session.pending ? `${session.pending} pending` : null
+  ].filter(Boolean).join(' · ')
+}
 
 const categoryName = (id: string | null) => categories.value.find(c => c.id === id)?.name ?? null
 const accountName = (id: string | null) => accounts.value.find(a => a.id === id)?.name ?? '—'
@@ -205,6 +226,7 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
         :count="loading ? null : upcoming.length"
         to="/studio"
         link-label="Sessions"
+        :footer="loading ? undefined : weekFlags"
       >
         <SkeletonRows
           v-if="loading && !week"
@@ -218,7 +240,7 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
             :key="session.id"
             :to="`/studio/sessions/${session.id}`"
             :title="sessionName(session)"
-            :subtitle="[relativeDay(dayOfIso(session.starts_at)) ?? `${weekdayLong(dayOfIso(session.starts_at))}`, `${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`, teamLabel(session)].filter(Boolean).join(' · ')"
+            :subtitle="weekSubtitle(session)"
           >
             <template #leading>
               <IconTile
@@ -231,7 +253,7 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
                 <StatePill
                   icon="i-lucide-users"
                   :label="fillLabel(session)"
-                  :tone="fillTone(session)"
+                  :tone="session.state === 'below_min' ? 'alert' : fillTone(session)"
                 />
               </span>
             </template>

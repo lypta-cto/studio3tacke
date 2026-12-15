@@ -63,6 +63,10 @@ export function useNavigation() {
     if (to === '/studio') {
       return route.path === '/studio' || route.path.startsWith('/studio/sessions') || route.path.startsWith('/studio/bookings')
     }
+    // The members and their card print belong to People
+    if (to === '/studio/clients' && (route.path === '/studio/members' || route.path.startsWith('/studio/members/'))) {
+      return true
+    }
     return route.path === to || route.path.startsWith(`${to}/`)
   }
 
@@ -106,8 +110,8 @@ export function useNavigation() {
 
   const tabs: NavTab[] = [
     { label: 'Home', icon: 'i-lucide-house', activeIcon: 'i-ph-house-fill', color: 'tint', to: '/', match: ['/'] },
-    { label: 'Sessions', icon: 'i-lucide-calendar-days', activeIcon: 'i-ph-calendar-dots-fill', color: 'red', to: '/studio', match: ['/studio'], except: ['/studio/clients', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales'] },
-    { label: 'People', icon: 'i-lucide-users', activeIcon: 'i-ph-users-three-fill', color: 'blue', to: '/studio/clients', match: ['/studio/clients'] },
+    { label: 'Sessions', icon: 'i-lucide-calendar-days', activeIcon: 'i-ph-calendar-dots-fill', color: 'red', to: '/studio', match: ['/studio'], except: ['/studio/clients', '/studio/members', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales'] },
+    { label: 'People', icon: 'i-lucide-users', activeIcon: 'i-ph-users-three-fill', color: 'blue', to: '/studio/clients', match: ['/studio/clients', '/studio/members'] },
     { label: 'Money', icon: 'i-lucide-wallet', activeIcon: 'i-ph-wallet-fill', color: 'green', to: '/money', match: ['/money'] },
     { label: 'More', icon: 'i-lucide-circle-ellipsis', activeIcon: 'i-ph-dots-three-circle-fill', color: 'gray', to: '/more', match: ['/more', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales', '/invoices', '/settings'] }
   ]

@@ -192,13 +192,24 @@ function courseSubtitle(programId: string) {
 
 const currency = computed(() => chosenSession.value?.program.currency ?? chosenCourse.value?.currency ?? 'RSD')
 
+/** A seat's prices on the chosen session: its own (from its slot), else the program's */
+const seatPrices = computed(() => {
+  const s = chosenSession.value
+  if (!s) {
+    return null
+  }
+  const adult = s.effective_adult_price !== undefined ? s.effective_adult_price : s.program.price
+  const child = s.effective_child_price !== undefined ? s.effective_child_price : s.program.child_price
+  return { adult, child: child ?? adult }
+})
+
 const fullPrice = computed<number | null>(() => {
-  if (chosenSession.value) {
-    const p = chosenSession.value.program
-    if (p.price === null) {
+  if (seatPrices.value) {
+    const { adult, child } = seatPrices.value
+    if (adult === null) {
       return null
     }
-    return (form.adults ?? 0) * p.price + (form.children ?? 0) * (p.child_price ?? p.price)
+    return (form.adults ?? 0) * adult + (form.children ?? 0) * (child ?? adult)
   }
   return chosenCourse.value?.price ?? null
 })
@@ -211,14 +222,33 @@ const priceFooter = computed(() => {
   if (!p) {
     return undefined
   }
-  if (p.price === null) {
+  const adult = seatPrices.value ? seatPrices.value.adult : p.price
+  if (adult === null) {
     return 'The program has no price — type the total, or leave it for later.'
   }
   if (chosenCourse.value) {
-    return `${formatMoney(p.price, p.currency)} a block of ${chosenCourse.value.classes_per_block ?? 4} classes. Type another total for a discount.`
+    return `${formatMoney(adult, p.currency)} a block of ${chosenCourse.value.classes_per_block ?? 4} classes. Type another total for a discount.`
   }
-  const child = p.child_price ?? p.price
-  return `${formatMoney(p.price, p.currency)} an adult${child !== p.price ? `, ${formatMoney(child, p.currency)} a child` : ''}. Type another total for a discount.`
+  const child = seatPrices.value?.child ?? adult
+  return `${formatMoney(adult, p.currency)} an adult${child !== adult ? `, ${formatMoney(child, p.currency)} a child` : ''}. Type another total for a discount.`
+})
+
+/**
+ * Someone not in the book yet: the booking waits for the payment
+ * ("pending until paid") unless it is paid now in full (the server's rule)
+ */
+const pendingHint = computed(() => {
+  if (!whoRef.value || who.value.client_id || !target.value || target.value.kind === 'profile') {
+    return null
+  }
+  const paidNow = form.pay === 'now'
+    || (form.pay === 'voucher' && !!voucher.value && (rest.value === 0 || form.restNow))
+  if (paidNow) {
+    return null
+  }
+  return target.value.kind === 'course'
+    ? 'New guest: their classes stay pending until the block is paid.'
+    : 'New guest: the booking stays pending until paid.'
 })
 
 const classItems = computed(() => chosenCourse.value ? classesOf(chosenCourse.value.id).map(s => ({ label: sessionWhen(s.starts_at), value: s.id })) : [])
@@ -413,7 +443,7 @@ async function save() {
         entry: booked.entry
       }
       const s = chosenSession.value
-      resultLine.value = [s ? `${sessionName(s)} · ${sessionWhen(s.starts_at)}` : null, seatsLabel(form.adults ?? 0, form.children ?? 0), paidLine(booked.entry)].filter(Boolean).join('\n')
+      resultLine.value = [s ? `${sessionName(s)} · ${sessionWhen(s.starts_at)}` : null, seatsLabel(form.adults ?? 0, form.children ?? 0), paidLine(booked.entry), booked.booking.confirmation === 'pending' ? 'Pending until paid' : null].filter(Boolean).join('\n')
     } else {
       const body: EnrollmentCreate = {
         ...person,
@@ -855,6 +885,16 @@ function another() {
         class="-mt-2 px-4 text-footnote text-warning"
       >
         {{ problem }}
+      </p>
+      <p
+        v-else-if="pendingHint && (!pickingTarget || session)"
+        class="-mt-2 flex items-center gap-1.5 px-4 text-footnote text-ink-3"
+      >
+        <UIcon
+          name="i-lucide-hourglass"
+          class="size-3.5 shrink-0"
+        />
+        {{ pendingHint }}
       </p>
     </div>
   </AppSheet>

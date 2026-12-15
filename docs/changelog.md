@@ -4,6 +4,41 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-15
 
+- **v2: balance per account, people and companies, membership, schedule,
+  calendar, confirmation** (`docs/v2-spec.md` §1–5; backend migration
+  `e5a1c7d3f9b2`, additive — every new column nullable or defaulted, every
+  booking already there `confirmed`). Balance: a KPI tile per account with
+  the month's + / − (`month_change`, all books) and the total; the Money
+  ledger filters by account across every book (a transfer − on the account
+  it leaves, + on the one it reaches). People: companies (PIB, address,
+  contact person, what they come for) and their people (`company_id`); the
+  membership card (server-given number shown `0001`, member since, card
+  printed); a Members tab. New routes: **`/join`** (the tablet's join form,
+  in Serbian, shows the guest nothing but their own number),
+  **`/studio/members/print`** (A4 sheets of 85.6 × 54 mm cards, then "Mark
+  as printed"), **`/settings/schedule`** (the weekly schedule's slots,
+  workshop types, "Generate Sessions" — idempotent per slot and day),
+  **`/studio/calendar`** (month grid / agenda, filled / max, below min,
+  full, pending; planning tiles; "Copy Free Places" in Serbian; print the
+  month). **`pages/settings.vue` → `pages/settings/index.vue`** (the URL
+  `/settings` is unchanged; the payment instructions live there).
+  Bookings: `pending` until a new guest pays, confirmed by paying in full or
+  by hand (session, calendar and Home count the pending); a course class can
+  be made up on a workshop, and a workshop guest booked on a free course
+  seat. The walk-in and new bookings start from the session's own prices;
+  the walk-in says when a new guest's booking will stay pending. Home's
+  "This week" shows sessions below their min and pending bookings; "+" →
+  Studio has Calendar. Every remaining page moved to the new design; the
+  old `StudioSplit`, `StudioSummaryTiles`, `MoneyLedger`, `MoneyBalance` and
+  `SheetCard` are gone.
+- **Review fixes** — join matching no longer attaches "Ana Jovanović" to
+  "Ana Petrović" just because the first name and a phone or e-mail match
+  (every word must fit; an initial still does); the phone TabBar lights
+  People on `/studio/members/*`; a transfer groups under the filtered
+  account in Money; no "null" in the delete text of an undated session or
+  the event picker of a money line; the Vouchers "Not used yet" tile no
+  longer looks selected by default.
+
 - **The Clean look, with the studio's colour** — the front end moves from
   Apple's HIG to the Lypta Clean kit's look (`docs/style.md` rewritten):
   warm grey page, white sheets with hairline rings, Geist + Geist Mono,

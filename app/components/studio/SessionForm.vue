@@ -272,7 +272,9 @@ async function remove() {
     title: 'Delete this session?',
     description: session.taken
       ? 'People are booked on it — cancel it instead, or take them off first.'
-      : `${sessionName(session)}, ${longDate(dayOfIso(session.starts_at))} at ${timeOf(session.starts_at)}.`,
+      : session.starts_at
+        ? `${sessionName(session)}, ${longDate(dayOfIso(session.starts_at))} at ${timeOf(session.starts_at)}.`
+        : `${sessionName(session)}, date to be set.`,
     confirmLabel: 'Delete',
     color: 'error',
     icon: 'i-lucide-trash-2'

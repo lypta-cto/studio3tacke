@@ -305,7 +305,7 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
         icon="i-lucide-users"
         color="tint"
         :value="summary?.booked"
-        :foot="summary ? [fullPct !== null ? `${fullPct}% full` : null, summary.pending_seats ? `${summary.pending_seats} seats pending` : null].filter(Boolean).join(' · ') || 'nobody yet' : ' '"
+        :foot="summary ? [fullPct !== null ? `${fullPct}% full` : null, summary.pending_seats ? `${summary.pending_seats} ${summary.pending_seats === 1 ? 'seat' : 'seats'} pending` : null].filter(Boolean).join(' · ') || 'nobody yet' : ' '"
       />
       <KpiTile
         label="Free"

@@ -14,7 +14,8 @@ import type { JoinResult } from '~/composables/useMembers'
  * It never shows anything from the book: no search, no lists, no names but
  * the one just typed, and it clears itself a few seconds after the thank
  * you (or on a tap) for the next guest. No sidebar, no tab bar — the logo
- * on top and a quiet "Done" in the corner back to the app.
+ * on top and a quiet "Done" in the corner back to the app — held for a second,
+ * so a guest's tap can't open the client list.
  */
 definePageMeta({ layout: false })
 
@@ -96,7 +97,48 @@ function next() {
   nextTick(() => nameInput.value?.focus({ preventScroll: true }))
 }
 
-onBeforeUnmount(() => clearTimeout(timer))
+// --- Guarding the way out ------------------------------------------------------
+// The tablet is on the guest's side of the counter and the app behind "Done"
+// lists every client, so a tap does nothing: the studio holds it for a second.
+const EXIT_HOLD_MS = 900
+const holding = ref(false)
+let exitTimer: ReturnType<typeof setTimeout> | undefined
+
+function holdStart() {
+  holding.value = true
+  clearTimeout(exitTimer)
+  exitTimer = setTimeout(() => {
+    holding.value = false
+    navigateTo('/')
+  }, EXIT_HOLD_MS)
+}
+
+function holdEnd() {
+  holding.value = false
+  clearTimeout(exitTimer)
+}
+
+// A half-filled form (or one left after an error) doesn't wait for the next
+// guest: after a minute and a half without a touch, it clears itself
+const IDLE_MS = 90_000
+let idleTimer: ReturnType<typeof setTimeout> | undefined
+
+function touched() {
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => {
+    if (!result.value && (form.name || form.phone || form.email || form.instagram || error.value)) {
+      next()
+    }
+  }, IDLE_MS)
+}
+
+watch(form, touched, { deep: true })
+
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  clearTimeout(exitTimer)
+  clearTimeout(idleTimer)
+})
 </script>
 
 <template>
@@ -107,13 +149,29 @@ onBeforeUnmount(() => clearTimeout(timer))
         <AppLogoMark class="size-12 sm:size-14" />
         <span class="text-[17px] font-semibold tracking-tight sm:text-[19px]">{{ studioName }}</span>
       </div>
-      <NuxtLink
-        to="/studio/clients"
-        class="absolute end-3 top-[max(env(safe-area-inset-top),0.75rem)] flex min-h-11 items-center rounded-full px-3 text-[13px] font-medium text-ink-3 transition-colors hover:text-ink-2 active:opacity-60"
-        aria-label="Done — back to the app"
+      <button
+        type="button"
+        class="absolute end-3 top-[max(env(safe-area-inset-top),0.75rem)] flex min-h-11 touch-none items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-ink-3 transition-colors select-none hover:text-ink-2"
+        :class="holding && 'bg-fill text-ink-2'"
+        aria-label="Done — hold to go back to the app"
+        title="Hold to go back to the app"
+        @pointerdown="holdStart"
+        @pointerup="holdEnd"
+        @pointerleave="holdEnd"
+        @pointercancel="holdEnd"
+        @contextmenu.prevent
       >
+        <span
+          class="relative size-3.5 rounded-full border border-current"
+          aria-hidden="true"
+        >
+          <span
+            class="absolute inset-0 rounded-full bg-current transition-transform ease-linear"
+            :class="holding ? 'scale-100 duration-[900ms]' : 'scale-0 duration-150'"
+          />
+        </span>
         Done
-      </NuxtLink>
+      </button>
     </header>
 
     <main class="flex flex-1 items-start justify-center px-4 pt-4 pb-[max(env(safe-area-inset-bottom),2rem)] sm:items-center sm:px-8">

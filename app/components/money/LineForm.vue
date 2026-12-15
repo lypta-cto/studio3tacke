@@ -142,7 +142,7 @@ const categoryItems = computed(() => {
 const teamItems = computed(() => activeTeam.value.map(t => ({ label: t.name, value: t.id })))
 const eventItems = computed(() => [
   { label: 'None', value: 'none' },
-  ...events.value.map(e => ({ label: `${sessionName(e.session)} · ${shortDate(dayOfIso(e.session.starts_at))}`, value: e.session.id }))
+  ...events.value.map(e => ({ label: `${sessionName(e.session)} · ${e.session.starts_at ? shortDate(dayOfIso(e.session.starts_at)) : 'date to be set'}`, value: e.session.id }))
 ])
 
 const amount = computed(() => parseQuickAmount(form.amount).amount)

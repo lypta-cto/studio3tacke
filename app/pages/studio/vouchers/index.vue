@@ -183,7 +183,6 @@ useQuickActions().consumeAdd(['voucher'] as const, () => {
         color="purple"
         :value="loading ? null : formatMoney(toUseValue, currency)"
         :foot="loading ? ' ' : `${count(toUse.length, 'voucher', 'vouchers')} to use`"
-        :active="status === 'sold' && !unpaidOnly"
         @click="showTab('sold')"
       />
       <KpiTile

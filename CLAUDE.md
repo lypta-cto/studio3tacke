@@ -62,7 +62,14 @@ running app in the browser.
     sales point and month; `studio/sales/catalogue.vue` — products and shops.
     API in `useSales.ts`
   - `studio/clients/index.vue` + `[id].vue` — People: persons and companies,
-    how they found us, history, payments, vouchers
+    how they found us, history, payments, vouchers; a company's people and
+    contact; the Members tab (`?tab=members`). `studio/members/print.vue` —
+    the membership cards on A4, then "Mark as printed". API in `useMembers.ts`
+  - `studio/calendar.vue` — the month (or agenda) with occupancy: filled /
+    max, below min, full, pending; planning tiles, "Copy Free Places", print.
+    API in `useSchedule.ts`
+  - `join.vue` — the tablet's join form (guest-facing, in Serbian, no app
+    shell): finds or makes the person, gives the member number
   - `studio/programs.vue` — workshops, courses, events, services.
     Studio pieces in `components/studio/`, API and labels in `useStudio.ts`;
     session times are read off the API's string (`timeOf`, `dayOfIso` in
@@ -71,8 +78,11 @@ running app in the browser.
   - `invoices.vue` — Invoices: her Fakturify invoices, mirrored read-only
     (sync, filters in the query, PDF, link to a Money line in
     `components/invoices/LinkPanel.vue`). API in `useInvoices.ts`
-  - `settings.vue` — profile, studio name/tagline, appearance (light/dark),
-    the team (`components/studio/TeamSection.vue`, API in `useTeam.ts`)
+  - `settings/index.vue` — profile, studio name/tagline, appearance
+    (light/dark, the accent), the team (`components/studio/TeamSection.vue`,
+    API in `useTeam.ts`), the payment instructions;
+    `settings/schedule.vue` — the weekly schedule's slots and "Generate
+    Sessions" (`components/schedule/`)
   - `login.vue` — Google first, email form folded behind it
   - `auth/callback.vue` — where Google sign-in lands
 - `app/utils/` — `format.ts` (`formatMoney`, `parseAmount`, `parseQuickAmount`),
@@ -89,7 +99,7 @@ running app in the browser.
   (`utils/dataTable.ts`), `ListSheet`, `SearchWell`, `PageChips`, `FoldRow`,
   `StatusDot`, `StatePill`, `ListSection`, `ListRow`, `IconTile`, `FieldRow`,
   `SegmentedControl`, `AppSheet`, `FormSlideover`, `ActionSheet`,
-  `ConfirmDialog`, `EmptyState`, `SkeletonRows`, `SheetCard` (legacy),
+  `ConfirmDialog`, `EmptyState`, `SkeletonRows`,
   `AvatarUpload`, `UserMenu`. Tokens in `assets/css/tokens.css` (the kit's
   classes in `clean.css` / `table.css`, Tailwind theme in `main.css`), Nuxt
   UI theme in `app.config.ts`; `utils/colors.ts` maps area colours to tiles
