@@ -260,8 +260,18 @@ export function shownState(session: { state?: SessionState, starts_at?: string |
   return session.state === 'below_min' && !needsPeople(session) ? 'ok' : session.state
 }
 
+/** How many more people a session needs to run (at least 1 when it is below its minimum) */
+export function needsMore(session: { taken: number, effective_min?: number, min_people?: number | null }) {
+  return Math.max(1, (session.effective_min ?? session.min_people ?? 1) - session.taken)
+}
+
+/** "Needs 1 more", "Needs 2 more" — said instead of "Below" (docs/style.md → Words) */
+export function needsMoreLabel(session: { taken: number, effective_min?: number, min_people?: number | null }) {
+  return `Needs ${needsMore(session)} more`
+}
+
 /**
- * How a session's fill reads: "1 / min 2" (alert, within 7 days), "Full"
+ * How a session's fill reads: "Needs 1 more" (alert, within 7 days), "Full"
  * (amber), "4 / 6" or "6 free" (quiet). A session below its minimum further
  * out reads like any open one.
  */
@@ -288,8 +298,8 @@ export function stateOf(session: {
       }
       return {
         tone: 'alert',
-        label: `${session.taken} / min ${min}`,
-        short: `${session.taken} / min ${min}`,
+        label: needsMoreLabel(session),
+        short: needsMoreLabel(session),
         title: `${session.taken} booked — it runs from ${min}`
       }
     case 'full':
@@ -345,7 +355,7 @@ export function fillRatio(taken: number, max: number | null | undefined) {
   return max ? Math.min(1, taken / max) : null
 }
 
-/** "Pending" is a booking waiting for the advance payment */
+/** A new guest's booking "waiting for payment" (the API's `pending`): it holds the seat until paid or confirmed */
 export function isPending(booking: Pick<Booking, 'confirmation' | 'status'>) {
   return booking.confirmation === 'pending' && booking.status !== 'cancelled'
 }

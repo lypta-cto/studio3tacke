@@ -50,6 +50,9 @@ const lead = computed(() => {
 /** Something to show: a balance or a movement (an archived, empty account drops out) */
 const live = (row: AccountBalance) => !row.archived || row.balance !== 0 || (row.month_change ?? 0) !== 0
 
+/** A tile with nothing to say (nothing in it, nothing moved) hides, as long as another account has a tile */
+const quiet = (row: AccountBalance) => row.balance === 0 && (row.month_change ?? 0) === 0
+
 /** One row per account: its lead-currency row, else its first */
 const tiles = computed(() => {
   const rows = (props.balance?.accounts ?? []).filter(live)
@@ -62,7 +65,8 @@ const tiles = computed(() => {
     seen.add(row.account_id)
     out.push(rows.find(r => r.account_id === row.account_id && r.currency === lead.value) ?? row)
   }
-  return out
+  const said = out.filter(row => !quiet(row) || (props.filter && props.active === row.account_id))
+  return said.length ? said : out
 })
 
 const total = computed<BalanceTotals | null>(() => (props.balance?.totals ?? []).find(t => t.currency === lead.value) ?? null)
@@ -146,6 +150,7 @@ function pick(id: string | null) {
           icon="i-lucide-sigma"
           color="tint"
           :value="formatMoney(total.total, total.currency)"
+          lead
           :negative="total.total < 0"
           :to="linkOf(null)"
           v-on="filter ? { click: () => pick(null) } : {}"

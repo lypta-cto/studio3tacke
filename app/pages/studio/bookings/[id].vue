@@ -2,21 +2,24 @@
 import type { Attendee, Booking, BookingResult, BookingStatus, SessionDetail } from '~/composables/useStudio'
 
 /**
- * One group booking (docs/style.md → A record page): who pays and the
- * session, its confirmation (a new guest is **pending** — "čeka uplatu" —
- * until paid or confirmed by hand; Copy Payment Instructions fills the
- * Settings text with the amount), the seats and the price, the money
- * (paid, vouchers, refunded, due, every line), the people by name with who
- * came, and where it moved from. The actions are the things that happen to
- * a booking: Pay, Redeem a voucher, Move (the money stays where it was
- * paid), Cancel seats with a refund; Delete last, alone.
+ * One booking (docs/style.md → A record page), in plain words
+ * (docs/ux-milica.md): who pays and the session; the payment as she'd say
+ * it ("Paid", "Waiting for payment", "Paid 2,000 of 4,000") with **Mark
+ * paid** top right (one tap, into the account she used last); someone new
+ * is "waiting for payment" until they pay or she confirms by hand (Copy
+ * Payment Message fills the Settings text with the amount); the seats and
+ * the price, the money lines, the people by name with who came, and where
+ * it moved from. Then what happens to a booking: Move (the money stays
+ * where it was paid), Cancel seats with a refund; Delete last, alone.
  */
 const route = useRoute()
 const api = useStudio()
 const { can } = useAuth()
 const { confirm } = useConfirm()
 const toast = useToast()
-const { refresh: refreshLookups } = useLookups()
+const { refresh: refreshLookups, activeAccounts, ensure } = useLookups()
+const money = useMoney()
+const paidInto = usePaidInto()
 
 const id = computed(() => String(route.params.id))
 
@@ -40,7 +43,10 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  ensure('accounts')
+})
 watch(id, load)
 
 function apply(result: BookingResult) {
@@ -69,8 +75,8 @@ async function setConfirmation(next: 'confirmed' | 'pending') {
   try {
     apply(next === 'confirmed' ? await schedule.confirmBooking(b.value.id) : await schedule.unconfirmBooking(b.value.id))
     toast.add(next === 'confirmed'
-      ? { title: 'Booking confirmed', color: 'success', icon: 'i-lucide-badge-check' }
-      : { title: 'Back to pending', description: 'Waiting for the payment again.', color: 'neutral', icon: 'i-lucide-hourglass' })
+      ? { title: 'Confirmed', description: 'Their place no longer waits for the payment.', color: 'success', icon: 'i-lucide-badge-check' }
+      : { title: 'Waiting for payment again', color: 'neutral', icon: 'i-lucide-hourglass' })
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not change that'), color: 'error', icon: 'i-lucide-circle-alert' })
   } finally {
@@ -82,7 +88,52 @@ const pending = computed(() => !!b.value && isPending(b.value))
 const b = computed(() => booking.value)
 const isClass = computed(() => !!b.value?.enrollment_id)
 const cancelled = computed(() => b.value?.status === 'cancelled')
-const pill = computed(() => b.value ? paymentPill(b.value.payment, b.value.currency, b.value.marked_paid) : null)
+const words = computed(() => b.value ? paymentWords(b.value) : null)
+const owes = computed(() => !isClass.value && !cancelled.value ? words.value?.owes ?? 0 : 0)
+
+// --- Mark paid: one tap, what is owed into the account used last ----------------------
+
+const paying = ref(false)
+
+async function markPaid(accountId: string) {
+  const x = b.value
+  if (!x || !owes.value || paying.value) {
+    return
+  }
+  paying.value = true
+  const wasPending = isPending(x)
+  try {
+    const result = await api.pay({ booking_id: x.id }, { amount: owes.value, account_id: accountId })
+    paidInto.remember(accountId)
+    const into = activeAccounts.value.find(a => a.id === accountId)?.name ?? 'Money'
+    toast.add({
+      title: 'Paid',
+      description: `${formatMoney(result.entry.amount, result.entry.currency)} into ${into}${result.warning ? ` · ${result.warning}` : ''}`,
+      color: 'success',
+      icon: 'i-lucide-check',
+      actions: [{ label: 'Undo', color: 'neutral', variant: 'outline', onClick: () => { undoPaid(result.entry.id, x.id, wasPending) } }]
+    })
+    await reload()
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not mark it paid'), color: 'error', icon: 'i-lucide-circle-alert' })
+  } finally {
+    paying.value = false
+  }
+}
+
+/** Undo: the Money line goes; someone new waits for the payment again */
+async function undoPaid(entryId: string, bookingId: string, wasPending: boolean) {
+  try {
+    await money.remove(entryId)
+    if (wasPending) {
+      await schedule.unconfirmBooking(bookingId)
+    }
+    toast.add({ title: 'Payment taken back', color: 'neutral', icon: 'i-lucide-undo-2' })
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not undo it'), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  await reload()
+}
 
 // --- Who came ----------------------------------------------------------------------
 
@@ -217,25 +268,21 @@ const priceRows = computed(() => {
       #actions
     >
       <UButton
-        v-if="pending"
+        v-if="owes > 0"
         icon="i-lucide-clipboard-copy"
         color="neutral"
         variant="ghost"
-        aria-label="Copy payment instructions"
-        title="Copy payment instructions"
+        aria-label="Copy payment message"
+        title="Copy payment message"
         @click="messageOpen = true"
       />
-      <UButton
-        v-if="!b.paid && !isClass"
-        icon="i-lucide-banknote"
-        color="neutral"
-        variant="outline"
-        class="max-sm:px-1.5"
-        aria-label="Take Payment"
-        @click="payOpen = true"
-      >
-        <span class="max-sm:sr-only">Take Payment</span>
-      </UButton>
+      <BookingMarkPaid
+        v-if="owes > 0"
+        :name="b.client_name"
+        :busy="paying"
+        @pay="markPaid"
+        @other="payOpen = true"
+      />
     </template>
 
     <EmptyState
@@ -269,21 +316,15 @@ const priceRows = computed(() => {
           label="Cancelled"
         />
         <StatusDot
-          v-else-if="pending"
+          v-if="words && !cancelled"
+          :tone="words.tone"
+          :label="words.label"
+          :title="words.title"
+        />
+        <StatusDot
+          v-if="pending"
           tone="data"
-          label="Pending · čeka uplatu"
-          title="A new guest: waiting for the advance payment"
-        />
-        <StatusDot
-          v-else
-          tone="done"
-          label="Confirmed"
-        />
-        <StatusDot
-          v-if="pill && !isClass"
-          :tone="pill.tone === 'done' ? 'done' : pill.tone === 'attention' ? 'progress' : 'empty'"
-          :label="pill.label"
-          :title="pill.title"
+          label="New — place held until they pay"
         />
         <StatusDot
           v-if="!cancelled"
@@ -306,39 +347,25 @@ const priceRows = computed(() => {
         :description="b.payment.refunded ? `${formatMoney(b.payment.refunded, b.currency)} was refunded.` : undefined"
       />
 
-      <!-- The figures -->
+      <!-- The figures: the price, and what is still to pay (only when something is) -->
       <div
         v-if="!isClass"
         class="ax-kpis ax-stagger"
-        style="--ax-kpis: 4"
+        style="--ax-kpis: 2"
       >
         <KpiTile
-          label="Seats"
-          icon="i-lucide-users"
-          :value="b.seats"
-          :foot="seatsLabel(b.adults, b.children)"
-        />
-        <KpiTile
-          label="Total"
+          label="Price"
           icon="i-lucide-receipt"
-          :value="b.total === null ? 'No price' : formatMoney(b.total, b.currency)"
+          :value="b.total === null ? 'No price yet' : formatMoney(b.total, b.currency)"
           :count="b.total !== null"
-          :foot="b.discount_amount || b.discount_percent ? 'after the discount' : 'the price agreed'"
+          :foot="[seatsLabel(b.adults, b.children), b.discount_amount || b.discount_percent ? 'after the discount' : null].filter(Boolean).join(' · ')"
         />
         <KpiTile
-          label="Paid"
-          icon="i-lucide-banknote"
-          color="green"
-          :value="formatMoney(b.payment.paid + b.payment.vouchers, b.currency)"
-          :foot="b.payment.vouchers ? `${formatNumber(b.payment.vouchers)} by voucher` : b.payment.refunded ? `${formatNumber(b.payment.refunded)} refunded` : b.payments.length ? `${b.payments.length} ${b.payments.length === 1 ? 'line' : 'lines'}` : 'nothing yet'"
-        />
-        <KpiTile
-          label="Due"
+          v-if="owes > 0"
+          label="Still to pay"
           icon="i-lucide-hand-coins"
-          :value="b.payment.due === null ? '—' : formatMoney(b.payment.due, b.currency)"
-          :count="b.payment.due !== null"
-          :alert="pending && (b.payment.due ?? 0) > 0 ? 'before it is confirmed' : null"
-          :foot="(b.payment.due ?? 0) > 0 ? undefined : 'settled'"
+          :value="formatMoney(owes, b.currency)"
+          :foot="b.payment.paid + b.payment.vouchers > 0 ? `${formatNumber(b.payment.paid + b.payment.vouchers)} paid so far` : 'Nothing paid yet'"
         />
       </div>
 
@@ -380,17 +407,17 @@ const priceRows = computed(() => {
             />
           </ListSection>
 
-          <!-- Confirmation -->
+          <!-- Someone new: their place waits for the payment -->
           <ListSection
-            v-if="!cancelled"
-            header="Confirmation"
+            v-if="!cancelled && !isClass"
+            header="Place"
             :footer="pending
-              ? 'A new guest confirms by paying in advance. It holds the seat meanwhile. Paid in full confirms it by itself.'
-              : 'Confirmed: paid, a guest who came or paid before, or confirmed by hand.'"
+              ? 'Someone new holds their place by paying in advance. Paying in full confirms it by itself.'
+              : 'Confirmed: they paid, came or paid before, or you confirmed it.'"
           >
             <ListRow
-              :title="pending ? 'Pending — waiting for payment' : 'Confirmed'"
-              :subtitle="pending ? 'čeka uplatu' : undefined"
+              :title="pending ? 'Waiting for payment' : 'Confirmed'"
+              :subtitle="pending ? 'The place is held meanwhile' : undefined"
             >
               <template #leading>
                 <StatusDot :tone="pending ? 'data' : 'done'" />
@@ -399,7 +426,7 @@ const priceRows = computed(() => {
             <template v-if="writable">
               <ListRow
                 v-if="pending"
-                title="Copy Payment Instructions"
+                title="Copy Payment Message"
                 :subtitle="b.payment.due ? `With ${formatMoney(b.payment.due, b.currency)} filled in` : 'From Settings'"
                 icon="i-lucide-clipboard-copy"
                 tint
@@ -407,7 +434,7 @@ const priceRows = computed(() => {
               />
               <ListRow
                 v-if="pending"
-                title="Confirm Booking"
+                title="Confirm Without Payment"
                 subtitle="Paid outside the app, or you trust them"
                 icon="i-lucide-badge-check"
                 tint
@@ -416,7 +443,7 @@ const priceRows = computed(() => {
               />
               <ListRow
                 v-else
-                title="Back to Pending"
+                title="Back to Waiting for Payment"
                 icon="i-lucide-hourglass"
                 tint
                 :disabled="confirming"
@@ -466,13 +493,13 @@ const priceRows = computed(() => {
             header="Payment"
           >
             <template
-              v-if="pill"
+              v-if="words"
               #actions
             >
               <StatusDot
-                :tone="pill.tone === 'done' ? 'done' : pill.tone === 'attention' ? 'progress' : 'empty'"
-                :label="pill.label"
-                :title="pill.title"
+                :tone="words.tone"
+                :label="words.label"
+                :title="words.title"
                 bare
               />
             </template>
@@ -496,8 +523,8 @@ const priceRows = computed(() => {
             </p>
             <template v-if="writable && !cancelled">
               <ListRow
-                v-if="!b.paid"
-                :title="b.payment.due ? `Take Payment · ${formatMoney(b.payment.due, b.currency)}` : 'Take Payment'"
+                title="Other Amount…"
+                :subtitle="owes > 0 ? 'A part payment, another day or account' : 'An extra payment'"
                 icon="i-lucide-banknote"
                 tint
                 @click="payOpen = true"
@@ -656,6 +683,7 @@ const priceRows = computed(() => {
       :description="b ? `${b.client_name} · ${seatsLabel(b.adults, b.children)}` : undefined"
       :due="b?.payment.due"
       :currency="b?.currency"
+      title="Other Amount"
       @saved="reload"
     />
     <StudioRefundForm

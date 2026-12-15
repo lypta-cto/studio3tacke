@@ -6,8 +6,9 @@ import type { CalendarSession } from '~/composables/useSchedule'
  * on a desk): start over end, the program's colour as a thin capsule, the
  * name (its own title, else the program's) with the slot's label as a
  * small tag when it says more than the day, the type and who works it, then
- * filled / max with its state (below min in the alert colour only in the
- * next 7 days, full in amber), the pending count, and "+" to book.
+ * filled / max with its state ("Needs 1 more" in the alert colour only in
+ * the next 7 days, full in amber), how many wait for payment, and "+" to
+ * add a person.
  * 48px under a finger; the "+" is a 44px target.
  */
 const props = defineProps<{
@@ -72,7 +73,7 @@ const sub = computed(() => [
         <span
           v-if="session.pending && !cancelled"
           class="text-[11.5px] font-medium text-data-ink"
-        >{{ session.pending }} pending</span>
+        >{{ session.pending }} waiting for payment</span>
         <span
           v-else-if="session.max_people && !cancelled"
           class="w-14"
@@ -88,8 +89,8 @@ const sub = computed(() => [
       v-if="bookable"
       type="button"
       class="ax-icon-btn shrink-0 pointer-coarse:size-11"
-      :aria-label="`Book someone on ${name}, ${timeOf(session.starts_at)}`"
-      title="Book"
+      :aria-label="`Add a person to ${name}, ${timeOf(session.starts_at)}`"
+      title="Add person"
       :disabled="busy"
       @click="emit('book', session)"
     >

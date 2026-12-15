@@ -33,11 +33,12 @@ running app in the browser.
 ## Layout
 
 - `app/pages/`
-  - `index.vue` — Home: the balance (cash / bank / total, every account),
-    quick actions, this month (Studio book), this week's sessions, the latest
-    money lines (`/money?line=` opens one)
+  - `index.vue` — Today: today's sessions with their people and who still
+    owes, "Needs you", the rest of the week, money as one line; Add person
+    as the one primary, then Payment in · Expense · New session · More
+    (`docs/ux-milica.md`; pieces in `components/home/`, data in `useToday.ts`)
   - `more.vue` — the phone's More tab (Courses, Events, Vouchers, Sales,
-    Programs, Invoices, Settings, Sign out)
+    Invoices, Settings, Sign out)
   - `money/index.vue` — Money: the balance first (Count the Jar), this month
     (In / Out / Net, refunds, count differences, before payouts), expenses by
     group with Marketing on its own, payouts, income and expense by category,
@@ -70,7 +71,8 @@ running app in the browser.
     API in `useSchedule.ts`
   - `join.vue` — the tablet's join form (guest-facing, in Serbian, no app
     shell): finds or makes the person, gives the member number
-  - `studio/programs.vue` — workshops, courses, events, services.
+  - `studio/programs.vue` — workshops, courses, events, services (reached
+    from Settings, not the sidebar).
     Studio pieces in `components/studio/`, API and labels in `useStudio.ts`;
     session times are read off the API's string (`timeOf`, `dayOfIso` in
     `utils/dates.ts`), never through `Date`; `starts_at` can be null (date
@@ -115,7 +117,7 @@ running app in the browser.
   (`npm run lint && npm run typecheck && npm run build`, each on its own line —
   chaining with `&&` in one shell call has hidden a failing exit code before).
 - Adding a section: page under `app/pages/`, one line in `useNavigation.ts`
-  (`sections`: in its group, Studio or Economy; `tabs` only if it earns one of
+  (`sections`: the quiet "More" group unless she opens it daily; `tabs` only if it earns one of
   the phone's five tabs — otherwise it shows in More).
 - The UI follows `docs/style.md` — **the Lypta Clean look with the studio's
   colour**: a warm grey page, white sheets, a breadcrumb instead of big

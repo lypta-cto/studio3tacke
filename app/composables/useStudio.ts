@@ -828,3 +828,96 @@ export function useStudio() {
     tags: () => api.get<string[]>('/studio/tags')
   }
 }
+
+// --- Payment in words, and where "Mark paid" puts the money (docs/ux-milica.md) ----
+
+/**
+ * A booking's payment as she'd say it (docs/style.md → Words): "Paid",
+ * "Paid by voucher", "Waiting for payment", "Paid 2,000 of 4,000", "No price
+ * yet". A course class speaks for its block ("Paid with the block"). `owes`
+ * is what is still due (0 when nothing is), for "Mark paid" and the Owes tile.
+ */
+export function paymentWords(booking: Pick<Booking, 'payment' | 'currency' | 'marked_paid' | 'status' | 'enrollment_id'>): {
+  label: string
+  tone: 'done' | 'progress' | 'quiet' | 'empty'
+  title: string
+  owes: number
+} {
+  const p = booking.payment
+  const block = !!booking.enrollment_id
+  const money = (n: number) => formatMoney(n, booking.currency)
+  if (booking.status === 'cancelled') {
+    return { label: p.refunded ? `Cancelled · ${formatNumber(p.refunded)} refunded` : 'Cancelled', tone: 'quiet', title: 'Cancelled', owes: 0 }
+  }
+  if (p.status === 'paid' || booking.marked_paid) {
+    const byVoucher = p.vouchers > 0 && p.paid <= 0
+    return {
+      label: block ? 'Paid with the block' : byVoucher ? 'Paid by voucher' : 'Paid',
+      tone: 'done',
+      title: booking.marked_paid && p.status !== 'paid' ? 'Settled outside the book' : `${money(p.paid + p.vouchers)} paid`,
+      owes: 0
+    }
+  }
+  if (p.status === 'no_price' || p.due === null) {
+    return p.paid > 0
+      ? { label: `Paid ${formatNumber(p.paid)} · no price yet`, tone: 'progress', title: `${money(p.paid)} paid, no price agreed yet`, owes: 0 }
+      : { label: 'No price yet', tone: 'empty', title: 'No price set yet', owes: 0 }
+  }
+  const total = p.paid + p.vouchers + p.due
+  if (p.status === 'partly_paid' || p.paid + p.vouchers > 0) {
+    return {
+      label: `${block ? 'Block: paid' : 'Paid'} ${formatNumber(p.paid + p.vouchers)} of ${formatNumber(total)}`,
+      tone: 'progress',
+      title: `${money(p.due)} still to pay`,
+      owes: p.due
+    }
+  }
+  return {
+    label: block ? 'Block waiting for payment' : 'Waiting for payment',
+    tone: 'progress',
+    title: `${money(p.due)} to pay`,
+    owes: p.due
+  }
+}
+
+const PAID_INTO_KEY = 's3t-paid-into'
+const PAID_LATER_KEY = 's3t-paid-later'
+
+function readStored(key: string) {
+  try {
+    return import.meta.client ? localStorage.getItem(key) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Where the money goes when she marks someone paid (cash jar, her card, the
+ * studio's account) — the last one she used, per browser, shared by every
+ * "Mark paid" on the screen and the Add person sheet's "Paid now?". `later`:
+ * the Add person sheet's last answer was "Not yet".
+ */
+export function usePaidInto() {
+  const { activeAccounts, cashJar } = useLookups()
+  const stored = useState<string | null>(PAID_INTO_KEY, () => readStored(PAID_INTO_KEY))
+  const later = useState<boolean>(PAID_LATER_KEY, () => readStored(PAID_LATER_KEY) === '1')
+
+  const account = computed(() => activeAccounts.value.find(a => a.id === stored.value) ?? cashJar.value)
+
+  function remember(accountId: string | null) {
+    later.value = accountId === null
+    if (accountId) {
+      stored.value = accountId
+    }
+    try {
+      localStorage.setItem(PAID_LATER_KEY, later.value ? '1' : '0')
+      if (accountId) {
+        localStorage.setItem(PAID_INTO_KEY, accountId)
+      }
+    } catch {
+      // Private mode: it is only a default
+    }
+  }
+
+  return { account, later, remember }
+}

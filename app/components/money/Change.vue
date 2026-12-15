@@ -5,7 +5,7 @@
  * Kept short so it never truncates on a 2-across phone tile.
  *
  *   <MoneyChange :value="19250" when="this month" />  → +19,250 this month
- *   <MoneyChange :value="0" when="in Nov" />          → No change in Nov
+ *   <MoneyChange :value="0" when="in Nov" />          → nothing (no empty counters)
  */
 defineProps<{
   value: number
@@ -23,6 +23,6 @@ defineProps<{
   </span>
   <span
     v-else
-    class="text-ink-3"
-  >No change {{ when }}</span>
+    aria-hidden="true"
+  >&nbsp;</span>
 </template>

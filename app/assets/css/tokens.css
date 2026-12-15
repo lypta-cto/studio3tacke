@@ -45,7 +45,7 @@
   /* Ink: three warm greys for words, one soft dark for every solid "black" */
   --wb-ink: #1c1917;
   --wb-ink-2: #67615b;
-  --wb-ink-3: #a39b93;
+  --wb-ink-3: #948b82;         /* captions: a touch darker than the kit's, so 12px reads */
   --ax-icon: #8f877f;
   --ax-night: #24201d;
   --ax-night-hover: #38322d;
@@ -194,8 +194,8 @@
   --ax-well: #232120;
 
   --wb-ink: #f5f2ee;
-  --wb-ink-2: #aaa39b;
-  --wb-ink-3: #7a736c;
+  --wb-ink-2: #b0a9a1;
+  --wb-ink-3: #857d75;
   --ax-icon: #8f877f;
   --ax-ink-fill: #f5f2ee;
   --ax-on-ink: #1c1917;

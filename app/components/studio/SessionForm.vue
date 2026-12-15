@@ -396,7 +396,7 @@ defineExpose({ remove })
       </FieldRow>
     </ListSection>
 
-    <ListSection :footer="program?.capacity ? `Max empty uses the program’s ${program.capacity}. Below the min it shows in the alert colour.` : 'Max empty: no limit. Below the min it shows in the alert colour.'">
+    <ListSection :footer="program?.capacity ? `Max empty uses the program’s ${program.capacity}. With fewer than the min, it says “Needs N more”.` : 'Max empty: no limit. With fewer than the min, it says “Needs N more”.'">
       <FieldRow
         label="Min people"
         :hint="form.min_people === null ? 'Not set' : undefined"

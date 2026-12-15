@@ -2,9 +2,10 @@
 /**
  * More — the phone's fifth tab, in the Clean look: white cards of rows on
  * the page grey. The signed-in person on top, then everything the tab bar
- * has no room for, grouped as the sidebar groups it (Studio: Courses,
- * Events, Vouchers, Sales, Programs · Economy: Invoices), each with its
- * area colour as a small soft tile; Settings and the fine print; Sign Out
+ * has no room for — the sidebar's quieter group (Courses, Events, Vouchers,
+ * Sales, Invoices), each with its area colour as a small soft tile;
+ * Settings (Programs and the weekly schedule live there) and the fine
+ * print; Sign Out
  * last, alone, in red. The groups come from `useNavigation().sections`, so a new page
  * shows up here by itself. On a Mac the sidebar shows all of it, so this page
  * is only linked from the tab bar.
@@ -51,7 +52,7 @@ async function signOut() {
     <ListSection
       v-for="group in groups"
       :key="group.id"
-      :header="group.label"
+      :header="group.quiet ? undefined : group.label"
     >
       <ListRow
         v-for="link in group.items"
@@ -66,6 +67,7 @@ async function signOut() {
     <ListSection>
       <ListRow
         :title="settingsLink.label"
+        subtitle="Programs, weekly schedule, team"
         :icon="settingsLink.icon"
         :icon-color="settingsLink.color ?? 'gray'"
         :to="settingsLink.to"

@@ -1,32 +1,37 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
 import type { DtColumn, DtTab } from '~/utils/dataTable'
-import type { Booking, BookingResult, BookingStatus, PaymentResult, SessionDetail } from '~/composables/useStudio'
+import type { Booking, BookingStatus, PaymentResult, SessionDetail } from '~/composables/useStudio'
 
 /**
- * One session — the screen she has open in the studio, often on her phone
- * (docs/style.md → A record page):
+ * One session — the screen she has open in the studio, often on her phone,
+ * to answer "who is coming, and who still owes?" (docs/ux-milica.md):
  *
- * 1. The header: the type, the day and time, the slot, who works it.
- * 2. KPI tiles: booked / max, the minimum (below it in the alert colour),
- *    paid, pending (booked, waiting for the advance payment — "čeka
- *    uplatu"; v2-spec, Booking and confirmation).
- * 3. The people as one sheet: a row per group booking with its seats, its
- *    confirmation (pending / confirmed), who came, and paid or what is due.
- *    A pending row has Confirm and "Copy payment instructions" (the text
- *    from Settings with the amount filled in). Add Person (the walk-in
- *    sheet with this session chosen), a group booking, a make-up class (a
- *    course member, on a workshop or another class of the course), a
- *    workshop guest on a course's free seat.
- * 4. The session's facts (min / max / prices are edited in its sheet), who
- *    works it (team chips), what it earned; Delete last, alone.
+ * 1. The top: the name, the day and time, who works it.
+ * 2. One row of tiles, only what changes what she does: **Coming** 4 / 6
+ *    ("Needs 1 more", "2 free", "Full") and **Owes** (what is still to pay,
+ *    shown only when something is).
+ * 3. **The people**: a row per booking — who, came?, the payment in words
+ *    ("Paid", "Waiting for payment", "Paid 2,000 of 4,000") and **Mark
+ *    paid**: one tap pays what they owe into the account she used last (its
+ *    glyph beside it opens the others and "Other amount…"). A new guest who
+ *    pays is confirmed by it (the server's rule). A row opens the booking.
+ * 4. Below: the session's details (program, min – max, prices, note) and
+ *    Edit, who works it, the money it made.
+ *
+ * One primary button, **Add person** (top right on a desk, at the thumb on a
+ * phone; again in the empty list). Move, Mark done, Cancel and Delete are
+ * quiet, in the "…" menu.
  */
 const route = useRoute()
 const api = useStudio()
+const money = useMoney()
 const schedule = useSchedule()
 const { can } = useAuth()
 const { confirm } = useConfirm()
 const toast = useToast()
-const { programs, ensure, categories, team } = useLookups()
+const { programs, ensure, categories, team, activeAccounts } = useLookups()
+const paidInto = usePaidInto()
 
 const id = computed(() => String(route.params.id))
 
@@ -59,17 +64,18 @@ watch(id, () => {
 
 const day = computed(() => dayOfIso(session.value?.starts_at))
 const title = computed(() => session.value ? sessionName(session.value) : 'Session')
-const subtitle = computed(() => {
+const when = computed(() => {
   const s = session.value
   if (!s) {
     return undefined
   }
-  const when = s.starts_at ? `${weekdayLong(day.value)} ${longDate(day.value)} · ${timeOf(s.starts_at)}–${timeOf(s.ends_at)}` : 'To schedule'
+  if (!s.starts_at) {
+    return 'Date to be set'
+  }
   return [
-    when,
-    slotTag(s.slot_label, s.starts_at),
-    s.title ? s.program.name : programKindLabel(s.program.kind),
-    teamLabel(s)
+    `${weekdayLong(day.value)} ${longDate(day.value)} · ${timeOf(s.starts_at)}–${timeOf(s.ends_at)}`,
+    relativeDay(day.value),
+    slotTag(s.slot_label, s.starts_at)
   ].filter(Boolean).join(' · ')
 })
 
@@ -78,14 +84,16 @@ const isEvent = computed(() => kind.value === 'event')
 const isCourse = computed(() => kind.value === 'course')
 const cancelled = computed(() => session.value?.status === 'cancelled')
 const writable = computed(() => can('member'))
+const canAdd = computed(() => !!session.value && writable.value && !cancelled.value)
 
 const roster = computed(() => [...(session.value?.bookings ?? [])].sort((a, b) =>
   Number(a.status === 'cancelled') - Number(b.status === 'cancelled')
-  || Number(isPending(b)) - Number(isPending(a))
   || (a.client_name ?? '').localeCompare(b.client_name ?? '')
 ))
-
-const stillBooked = computed(() => roster.value.filter(b => b.status === 'booked').length)
+const live = computed(() => roster.value.filter(b => b.status !== 'cancelled'))
+const stillBooked = computed(() => live.value.filter(b => b.status === 'booked').length)
+/** "Everyone came" only on the day or after */
+const heldOrToday = computed(() => !!day.value && day.value <= todayIso())
 
 function replace(booking: Booking) {
   if (session.value) {
@@ -101,101 +109,152 @@ async function refresh() {
   }
 }
 
-// --- The tiles --------------------------------------------------------------------
+// --- The tiles: Coming, Owes ----------------------------------------------------------
 
 const max = computed(() => session.value?.effective_capacity ?? null)
-const min = computed(() => session.value?.effective_min ?? session.value?.min_people ?? 1)
 
-const minTile = computed(() => {
+const comingFoot = computed(() => {
   const s = session.value
   if (!s) {
-    return { value: '—', foot: ' ', alert: null as string | null }
+    return { alert: null as string | null, foot: ' ' }
   }
-  const setMin = s.min_people ?? null
-  switch (s.state) {
-    case 'cancelled':
-      return { value: 'Cancelled', foot: 'not held', alert: null }
-    case 'below_min':
-      // Red only when it is close enough to act on (the next 7 days)
-      return needsPeople(s)
-        ? { value: 'Below', foot: setMin ? `runs from ${setMin}` : 'nobody booked yet', alert: `${Math.max(0, min.value - s.taken)} more needed` }
-        : { value: 'Open', foot: setMin ? `runs from ${setMin}` : 'nobody booked yet', alert: null }
-    case 'full':
-      return { value: 'Full', foot: setMin ? `min ${setMin} · max ${max.value}` : `max ${max.value}`, alert: null }
-    default:
-      return { value: 'OK', foot: setMin ? `min ${setMin} reached` : 'no min set', alert: null }
+  if (s.status === 'cancelled') {
+    return { alert: null, foot: 'Cancelled' }
   }
+  if (s.state === 'below_min') {
+    return needsPeople(s)
+      ? { alert: needsMoreLabel(s), foot: null }
+      : { alert: null, foot: `${needsMoreLabel(s)} to run` }
+  }
+  if (s.state === 'full' || (max.value && s.taken >= max.value)) {
+    return { alert: null, foot: 'Full' }
+  }
+  return { alert: null, foot: max.value ? `${max.value - s.taken} free` : 'No limit' }
 })
 
-const pendingBookings = computed(() => roster.value.filter(isPending))
+/** What each person still owes, and the sum (course classes are their block's, not counted here) */
+const owing = computed(() => live.value.filter(b => !b.enrollment_id && paymentWords(b).owes > 0))
+const owes = computed(() => owing.value.reduce((sum, b) => sum + paymentWords(b).owes, 0))
+const currency = computed(() => session.value?.program.currency ?? 'RSD')
 
-// --- The people's sheet ---------------------------------------------------------------
+// --- The people ---------------------------------------------------------------------------
 
 const tab = ref('all')
 
-const toPay = computed(() => roster.value.filter(b => b.status !== 'cancelled' && !b.paid && !b.enrollment_id))
-
 const tabs = computed<DtTab[]>(() => [
-  { key: 'all', label: 'All', n: roster.value.filter(b => b.status !== 'cancelled').length },
-  // Shown while someone waits for their payment (or the tab is open)
-  ...(pendingBookings.value.length || tab.value === 'pending' ? [{ key: 'pending', label: 'Pending', n: pendingBookings.value.length, dot: 'var(--ax-data)' }] : []),
-  { key: 'unpaid', label: 'To pay', n: toPay.value.length },
-  ...(roster.value.some(b => b.status === 'cancelled') ? [{ key: 'cancelled', label: 'Cancelled', n: roster.value.filter(b => b.status === 'cancelled').length, sep: true }] : [])
+  { key: 'all', label: 'Coming', n: live.value.length },
+  ...(roster.value.some(b => b.status === 'cancelled') ? [{ key: 'cancelled', label: 'Cancelled', n: roster.value.length - live.value.length, sep: true }] : [])
 ])
 
-const visible = computed(() => {
-  switch (tab.value) {
-    case 'pending':
-      return pendingBookings.value
-    case 'unpaid':
-      return toPay.value
-    case 'cancelled':
-      return roster.value.filter(b => b.status === 'cancelled')
-    default:
-      return roster.value.filter(b => b.status !== 'cancelled')
-  }
-})
+const visible = computed(() => tab.value === 'cancelled' ? roster.value.filter(b => b.status === 'cancelled') : live.value)
 
-const columns = computed<DtColumn<Booking>[]>(() => [
-  { key: 'who', label: 'Who', width: 240, flex: true, locked: true, freeze: true, sort: b => b.client_name, text: b => b.client_name },
-  { key: 'seats', label: 'Seats', width: 110, sort: b => b.seats, text: b => b.enrollment_id ? (b.is_makeup ? 'Make-up' : 'Course class') : seatsLabel(b.adults, b.children) },
-  { key: 'total', label: 'Total', width: 110, align: 'right', sort: b => b.total ?? 0, text: b => b.total === null || b.enrollment_id ? '' : formatNumber(b.total) },
-  { key: 'confirmation', label: 'Confirmed', width: 132, sort: b => (isPending(b) ? 0 : 1), text: b => (isPending(b) ? 'Pending' : b.status === 'cancelled' ? 'Cancelled' : 'Confirmed') },
-  { key: 'came', label: 'Came', width: 150, sort: b => b.status, text: b => BOOKING_STATUSES[b.status].label },
-  { key: 'paid', label: 'Paid', width: 124, sort: b => (b.paid ? 1 : 0), text: b => paymentPill(b.payment, b.currency, b.marked_paid).label },
-  { key: 'act', label: '', width: 92, locked: true, end: true }
-])
+const columns: DtColumn<Booking>[] = [
+  { key: 'who', label: 'Who', width: 260, flex: true, locked: true, freeze: true, sort: b => b.client_name, text: b => b.client_name },
+  { key: 'came', label: 'Came', width: 140, sort: b => b.status, text: b => BOOKING_STATUSES[b.status].label },
+  { key: 'payment', label: 'Payment', width: 200, sort: b => paymentWords(b).owes, text: b => paymentWords(b).label },
+  { key: 'act', label: '', width: 168, locked: true, end: true }
+]
 
 function bookingLine(booking: Booking) {
   return [
-    booking.enrollment_id ? (booking.is_makeup ? 'Make-up class' : 'Course block') : seatsLabel(booking.adults, booking.children),
+    booking.enrollment_id ? (booking.is_makeup ? 'Make-up class' : 'Course class') : seatsLabel(booking.adults, booking.children),
     booking.program_name ? `as ${booking.program_name}` : null,
     !booking.enrollment_id && booking.total !== null ? formatMoney(booking.total, booking.currency) : null,
     booking.moves.length ? `moved from ${shortDate(dayOfIso(booking.moves.at(-1)!.from_starts_at))}` : null
   ].filter(Boolean).join(' · ')
 }
 
-function confirmationDot(booking: Booking) {
-  if (booking.status === 'cancelled') {
-    return { tone: 'quiet' as const, label: 'Cancelled', title: 'Cancelled' }
-  }
+/** Someone new, not paid: their seat is held until they pay */
+function newGuest(booking: Booking) {
   return isPending(booking)
-    ? { tone: 'data' as const, label: 'Pending', title: 'Čeka uplatu — new guest, waiting for the advance payment' }
-    : { tone: 'done' as const, label: 'Confirmed', title: 'Confirmed: paid, a known guest, or confirmed by hand' }
 }
 
 function openBooking(booking: Booking) {
   navigateTo(`/studio/bookings/${booking.id}`)
 }
 
-// --- Who came -------------------------------------------------------------------------
+/** The row's quiet actions */
+function rowMenu(b: Booking): DropdownMenuItem[] {
+  if (!writable.value) {
+    return [{ label: 'Open Booking', icon: 'i-lucide-ticket', onSelect: () => openBooking(b) }]
+  }
+  const owesHere = !b.enrollment_id && paymentWords(b).owes > 0 && b.status !== 'cancelled'
+  return [
+    ...(owesHere ? [{ label: 'Copy Payment Message', icon: 'i-lucide-clipboard-copy', onSelect: () => messageOf(b) }] : []),
+    ...(isPending(b) ? [{ label: 'Confirm Without Payment', icon: 'i-lucide-badge-check', onSelect: () => confirmOf(b) }] : []),
+    ...(!b.enrollment_id && b.status !== 'cancelled' && paymentWords(b).owes === 0 ? [{ label: 'Take a Payment…', icon: 'i-lucide-banknote', onSelect: () => payOf(b) }] : []),
+    { label: 'Open Booking', icon: 'i-lucide-ticket', onSelect: () => openBooking(b) },
+    ...(b.status !== 'cancelled' ? [{ label: 'Cancel Booking…', icon: 'i-lucide-user-minus', onSelect: () => cancelOf(b) }] : [])
+  ]
+}
+
+/** Mark paid is offered for what is still due, on bookings (a course class is paid on its block) */
+function canMarkPaid(b: Booking) {
+  return writable.value && b.status !== 'cancelled' && !b.enrollment_id && paymentWords(b).owes > 0
+}
+
+// --- Mark paid: one tap ---------------------------------------------------------------------
+
+const paying = ref<string | null>(null)
+
+async function markPaid(b: Booking, accountId: string) {
+  const owed = paymentWords(b).owes
+  if (!owed || paying.value) {
+    return
+  }
+  paying.value = b.id
+  const wasPending = isPending(b)
+  try {
+    const result = await api.pay({ booking_id: b.id }, { amount: owed, account_id: accountId })
+    paidInto.remember(accountId)
+    const into = activeAccounts.value.find(a => a.id === accountId)?.name ?? 'Money'
+    toast.add({
+      title: `${b.client_name.split(' ')[0]} paid`,
+      description: `${formatMoney(result.entry.amount, result.entry.currency)} into ${into}${result.warning ? ` · ${result.warning}` : ''}`,
+      color: 'success',
+      icon: 'i-lucide-check',
+      actions: [{ label: 'Undo', color: 'neutral', variant: 'outline', onClick: () => { undoPaid(result.entry.id, b.id, wasPending) } }]
+    })
+    await refresh()
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not mark it paid'), color: 'error', icon: 'i-lucide-circle-alert' })
+  } finally {
+    paying.value = null
+  }
+}
+
+/** Undo: the Money line goes; a new guest's booking waits for payment again */
+async function undoPaid(entryId: string, bookingId: string, wasPending: boolean) {
+  try {
+    await money.remove(entryId)
+    if (wasPending) {
+      await schedule.unconfirmBooking(bookingId)
+    }
+    toast.add({ title: 'Payment taken back', color: 'neutral', icon: 'i-lucide-undo-2' })
+  } catch (error) {
+    toast.add({ title: apiErrorMessage(error, 'Could not undo it'), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  await refresh()
+}
+
+// --- Other amount (PayForm) -------------------------------------------------------------------
+
+const payOpen = ref(false)
+const payingFor = ref<Booking | null>(null)
+
+function payOf(booking: Booking) {
+  payingFor.value = booking
+  payOpen.value = true
+}
+
+async function paid(_result: PaymentResult) {
+  await refresh()
+}
+
+// --- Who came ---------------------------------------------------------------------------------
 
 async function setStatus(booking: Booking, status: BookingStatus) {
   if (booking.status === status || !writable.value) {
-    return
-  }
-  if (status === 'cancelled') {
-    cancelOf(booking)
     return
   }
   const before = booking.status
@@ -230,21 +289,16 @@ async function everyoneCame() {
   }
 }
 
-// --- Confirmation -----------------------------------------------------------------------
-
-const confirming = ref<string | null>(null)
+// --- Waiting for payment: confirm by hand, the payment message -----------------------------------
 
 async function confirmOf(booking: Booking) {
-  confirming.value = booking.id
   try {
     const result = await schedule.confirmBooking(booking.id)
     replace(result.booking)
-    toast.add({ title: `${booking.client_name} confirmed`, description: 'Their seats are no longer pending.', color: 'success', icon: 'i-lucide-badge-check' })
+    toast.add({ title: `${booking.client_name} confirmed`, description: 'Their place no longer waits for the payment.', color: 'success', icon: 'i-lucide-badge-check' })
     await refresh()
   } catch (error) {
     toast.add({ title: apiErrorMessage(error, 'Could not confirm it'), color: 'error', icon: 'i-lucide-circle-alert' })
-  } finally {
-    confirming.value = null
   }
 }
 
@@ -256,43 +310,9 @@ function messageOf(booking: Booking) {
   messageOpen.value = true
 }
 
-// --- Booking, paying, cancelling ------------------------------------------------------
+// --- Adding, cancelling ---------------------------------------------------------------------------
 
-const bookingOpen = ref(false)
-const guestOpen = ref(false)
-const makeupOpen = ref(false)
-
-/* Add Person: the walk-in flow with this session chosen (find or add them, seats, paid) */
-const walkInOpen = ref(false)
-
-async function booked(result: BookingResult) {
-  toast.add({
-    title: `${result.booking.client_name} booked`,
-    description: [
-      result.entry ? `${formatMoney(result.entry.amount, result.entry.currency)} paid — in Money.` : seatsLabel(result.booking.adults, result.booking.children),
-      result.booking.confirmation === 'pending' ? 'Pending until they pay.' : null
-    ].filter(Boolean).join(' '),
-    color: 'success',
-    icon: 'i-lucide-user-plus'
-  })
-  await refresh()
-}
-
-const payOpen = ref(false)
-const paying = ref<Booking | null>(null)
-
-function payOf(booking: Booking) {
-  if (booking.enrollment_id) {
-    navigateTo(`/studio/courses/${booking.enrollment_id}`)
-    return
-  }
-  paying.value = booking
-  payOpen.value = true
-}
-
-async function paid(_result: PaymentResult) {
-  await refresh()
-}
+const addOpen = ref(false)
 
 const cancelOpen = ref(false)
 const cancelling = ref<Booking | null>(null)
@@ -302,9 +322,9 @@ function cancelOf(booking: Booking) {
   cancelOpen.value = true
 }
 
-const onSession = computed(() => session.value?.bookings.filter(b => b.status !== 'cancelled').map(b => b.client_id) ?? [])
+const onSession = computed(() => live.value.map(b => b.client_id))
 
-// --- Who works it -----------------------------------------------------------------------
+// --- Who works it ---------------------------------------------------------------------------------
 
 const teamIds = computed({
   get: () => session.value?.team.map(t => t.id) ?? [],
@@ -323,7 +343,7 @@ const teamIds = computed({
   }
 })
 
-// --- The session itself -------------------------------------------------------------------
+// --- The session itself ---------------------------------------------------------------------------
 
 const sessionOpen = ref(false)
 
@@ -332,16 +352,18 @@ function sessionSaved(detail: SessionDetail) {
   toast.add({ title: 'Session saved', color: 'success', icon: 'i-lucide-check' })
 }
 
+const calendarLink = computed(() => day.value ? `/studio/calendar?week=${weekStart(day.value)}&month=${day.value.slice(0, 7)}` : '/studio/calendar')
+
 async function sessionRemoved() {
   toast.add({ title: 'Session deleted', color: 'neutral', icon: 'i-lucide-trash-2' })
-  await navigateTo(day.value ? `/studio/calendar?month=${day.value.slice(0, 7)}` : '/studio')
+  await navigateTo(calendarLink.value)
 }
 
 async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   if (status === 'cancelled') {
     const ok = await confirm({
       title: 'Cancel this session?',
-      description: 'It stays on the calendar, crossed out, and its bookings are cancelled. Money is not given back by itself — refund it from each booking.',
+      description: 'It stays on the calendar, crossed out, and everyone on it is cancelled. Money is not given back by itself — refund it from each booking.',
       confirmLabel: 'Cancel Session',
       cancelLabel: 'Keep It',
       color: 'warning',
@@ -361,21 +383,29 @@ async function setSessionStatus(status: 'done' | 'cancelled' | 'planned') {
   }
 }
 
-const statusOpen = ref(false)
+/** A sheet over the page: the phone's floating button steps aside */
+const sheetOpen = computed(() => addOpen.value || payOpen.value || cancelOpen.value || messageOpen.value || sessionOpen.value)
 
-const statusActions = computed(() => {
+const sessionForm = useTemplateRef<{ remove: () => Promise<void> }>('sessionForm')
+
+/** The quiet actions, in the "…" menu */
+const pageMenu = computed<DropdownMenuItem[][]>(() => {
   const s = session.value
-  if (!s) {
+  if (!s || !writable.value) {
     return []
   }
   return [
-    ...(s.status !== 'done' ? [{ label: 'Mark Done', icon: 'i-lucide-check', color: 'green' as const, onSelect: () => setSessionStatus('done') }] : []),
-    ...(s.status !== 'planned' ? [{ label: 'Back to Planned', icon: 'i-lucide-calendar-clock', color: 'gray' as const, onSelect: () => setSessionStatus('planned') }] : []),
-    ...(s.status !== 'cancelled' ? [{ label: 'Cancel Session', icon: 'i-lucide-ban', destructive: true, onSelect: () => setSessionStatus('cancelled') }] : [])
-  ]
+    [
+      ...(s.status !== 'cancelled' ? [{ label: 'Move to Another Day', icon: 'i-lucide-calendar-sync', onSelect: () => { sessionOpen.value = true } }] : []),
+      ...(s.status === 'planned' ? [{ label: 'Mark as Done', icon: 'i-lucide-check', onSelect: () => setSessionStatus('done') }] : []),
+      ...(s.status !== 'planned' ? [{ label: 'Back to Planned', icon: 'i-lucide-calendar-clock', onSelect: () => setSessionStatus('planned') }] : [])
+    ],
+    [
+      ...(s.status !== 'cancelled' ? [{ label: 'Cancel Session…', icon: 'i-lucide-ban', color: 'error' as const, onSelect: () => setSessionStatus('cancelled') }] : []),
+      { label: 'Delete Session…', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { sessionForm.value?.remove() } }
+    ]
+  ].filter(group => group.length)
 })
-
-const sessionForm = useTemplateRef<{ remove: () => Promise<void> }>('sessionForm')
 
 const lengthMinutes = computed(() => {
   const s = session.value
@@ -387,37 +417,46 @@ const lengthMinutes = computed(() => {
 
 const categoryName = (id: string | null) => categories.value.find(c => c.id === id)?.name ?? 'Expense'
 
-const STATUS_TONE = { planned: 'quiet', done: 'done', cancelled: 'alert' } as const
-
 function priceValue(own: number | null | undefined, effective: number | null | undefined, currency: string) {
   if (effective === null || effective === undefined) {
     return '—'
   }
-  return `${formatMoney(effective, currency)}${own === null || own === undefined ? ' · program’s' : ''}`
+  return `${formatMoney(effective, currency)}${own === null || own === undefined ? ' · the program’s' : ''}`
 }
 </script>
 
 <template>
   <AppPage
     :title="title"
-    :description="subtitle"
-    back="Sessions"
-    :back-to="day ? `/studio/calendar?month=${day.slice(0, 7)}` : '/studio'"
+    :description="when"
+    back="Calendar"
+    :back-to="calendarLink"
+    :add="false"
   >
     <template
-      v-if="session && writable && !cancelled"
+      v-if="session"
       #actions
     >
-      <UButton
-        icon="i-lucide-user-plus"
-        color="neutral"
-        variant="outline"
-        class="max-sm:px-1.5"
-        aria-label="Add Person"
-        @click="walkInOpen = true"
+      <UDropdownMenu
+        v-if="pageMenu.length"
+        :items="pageMenu"
+        :content="{ align: 'end', sideOffset: 8 }"
       >
-        <span class="max-sm:sr-only">Add Person</span>
-      </UButton>
+        <UButton
+          icon="i-lucide-ellipsis"
+          color="neutral"
+          variant="ghost"
+          square
+          aria-label="More for this session"
+        />
+      </UDropdownMenu>
+      <InkButton
+        v-if="canAdd"
+        icon="i-lucide-user-plus"
+        label="Add person"
+        class="max-lg:hidden"
+        @click="addOpen = true"
+      />
     </template>
 
     <EmptyState
@@ -440,10 +479,10 @@ function priceValue(own: number | null | undefined, effective: number | null | u
     >
       <div
         class="ax-kpis"
-        style="--ax-kpis: 4"
+        style="--ax-kpis: 2"
       >
         <USkeleton
-          v-for="n in 4"
+          v-for="n in 2"
           :key="n"
           class="h-28 rounded-card"
         />
@@ -452,16 +491,8 @@ function priceValue(own: number | null | undefined, effective: number | null | u
     </div>
 
     <template v-else-if="session">
-      <!-- The facts in one line: program, status, who works it -->
+      <!-- Who works it, what it is -->
       <div class="-mt-2 flex flex-wrap items-center gap-2">
-        <StatusDot
-          :color="tileColorOf(session.program.color)"
-          :label="session.program.name"
-        />
-        <StatusDot
-          :tone="STATUS_TONE[session.status]"
-          :label="SESSION_STATUSES[session.status].label"
-        />
         <span
           v-if="session.team.length"
           class="ax-status"
@@ -469,6 +500,15 @@ function priceValue(own: number | null | undefined, effective: number | null | u
           <CalendarFaces :team="session.team" />
           <span class="truncate">{{ session.team.map(t => t.name).join(', ') }}</span>
         </span>
+        <StatusDot
+          :color="tileColorOf(session.program.color)"
+          :label="session.title ? session.program.name : programKindLabel(session.program.kind)"
+        />
+        <StatusDot
+          v-if="session.status !== 'planned'"
+          :tone="SESSION_STATUSES[session.status].tone"
+          :label="SESSION_STATUSES[session.status].label"
+        />
         <span
           v-if="session.rescheduled_from"
           class="ax-status"
@@ -487,44 +527,28 @@ function priceValue(own: number | null | undefined, effective: number | null | u
         color="error"
         variant="subtle"
         title="This session is cancelled"
-        description="Move its bookings to another session, or cancel them with a refund."
+        description="Move each booking to another session, or cancel it with a refund."
       />
 
-      <!-- The numbers -->
+      <!-- One row: who comes, what is owed -->
       <div
         class="ax-kpis ax-stagger"
-        style="--ax-kpis: 4"
+        style="--ax-kpis: 2"
       >
         <KpiTile
-          label="Booked"
+          label="Coming"
           icon="i-lucide-users"
           color="tint"
           :value="max ? `${session.taken} / ${max}` : String(session.taken)"
-          :foot="[seatsLabel(session.adults ?? session.taken, session.children ?? 0), max ? `${Math.max(0, max - session.taken)} free` : 'no max'].join(' · ')"
+          :alert="comingFoot.alert"
+          :foot="comingFoot.foot"
         />
         <KpiTile
-          label="Minimum"
-          icon="i-lucide-gauge"
-          :value="minTile.value"
-          :count="false"
-          :alert="minTile.alert"
-          :foot="minTile.foot"
-        />
-        <KpiTile
-          label="Paid"
-          icon="i-lucide-banknote"
-          color="green"
-          :value="`${session.paid} / ${session.booking_count}`"
-          :alert="session.unpaid ? `${session.unpaid} came, not paid` : null"
-          :foot="session.unpaid ? undefined : session.booking_count ? 'bookings settled' : 'nobody yet'"
-        />
-        <KpiTile
-          label="Pending"
-          icon="i-lucide-hourglass"
-          :value="session.pending ?? 0"
-          :foot="session.pending ? `${session.pending_seats} ${session.pending_seats === 1 ? 'seat' : 'seats'} waiting for payment` : 'everyone confirmed'"
-          :active="tab === 'pending'"
-          @click="tab = tab === 'pending' ? 'all' : 'pending'"
+          v-if="owes > 0"
+          label="Owes"
+          icon="i-lucide-hand-coins"
+          :value="formatMoney(owes, currency)"
+          :foot="`${owing.length} ${owing.length === 1 ? 'person' : 'people'} to pay`"
         />
       </div>
 
@@ -537,76 +561,29 @@ function priceValue(own: number | null | undefined, effective: number | null | u
         :columns="columns"
         :row-key="(b: Booking) => b.id"
         :tabs="tabs"
-        tabs-label="Which bookings"
+        tabs-label="Which people"
         :row-class="(b: Booking) => b.status === 'cancelled' && 'opacity-60'"
-        storage-key="session-people"
+        storage-key="session-people-v2"
         :export-name="`session-${day}`"
         @open="openBooking"
       >
-        <template #tools>
-          <template v-if="writable && !cancelled">
-            <UButton
-              label="Add Person"
-              icon="i-lucide-user-plus"
-              color="primary"
-              variant="soft"
-              size="sm"
-              class="rounded-full"
-              @click="walkInOpen = true"
+        <template
+          v-if="writable && !cancelled && stillBooked && heldOrToday"
+          #tools
+        >
+          <button
+            type="button"
+            class="dt-pill"
+            :disabled="markingAll"
+            @click="everyoneCame"
+          >
+            <UIcon
+              :name="markingAll ? 'i-lucide-loader-circle' : 'i-lucide-check-check'"
+              class="dt-ic"
+              :class="markingAll && 'animate-spin'"
             />
-            <button
-              v-if="!isCourse"
-              type="button"
-              class="dt-pill"
-              @click="bookingOpen = true"
-            >
-              <UIcon
-                name="i-lucide-users"
-                class="dt-ic"
-              />
-              Group Booking
-            </button>
-            <button
-              v-if="!isEvent"
-              type="button"
-              class="dt-pill"
-              title="A course member makes up a missed class here"
-              @click="makeupOpen = true"
-            >
-              <UIcon
-                name="i-lucide-calendar-sync"
-                class="dt-ic"
-              />
-              Make-up Class
-            </button>
-            <button
-              v-if="isCourse"
-              type="button"
-              class="dt-pill"
-              title="A workshop guest on a free seat of the course"
-              @click="guestOpen = true"
-            >
-              <UIcon
-                name="i-lucide-hand"
-                class="dt-ic"
-              />
-              Workshop Guest
-            </button>
-            <button
-              v-if="stillBooked"
-              type="button"
-              class="dt-pill"
-              :disabled="markingAll"
-              @click="everyoneCame"
-            >
-              <UIcon
-                :name="markingAll ? 'i-lucide-loader-circle' : 'i-lucide-check-check'"
-                class="dt-ic"
-                :class="markingAll && 'animate-spin'"
-              />
-              Everyone Came
-            </button>
-          </template>
+            Everyone Came
+          </button>
         </template>
 
         <template #cell-who="{ row }">
@@ -631,8 +608,9 @@ function priceValue(own: number | null | undefined, effective: number | null | u
                   class="shrink-0 text-[11px] font-medium text-ink-3"
                 >Regular</span>
                 <span
-                  v-else-if="row.client_visits === 0 && row.status !== 'attended'"
+                  v-else-if="newGuest(row)"
                   class="shrink-0 text-[11px] font-medium text-data-ink"
+                  title="Someone new: their place is held until they pay"
                 >New</span>
                 <UIcon
                   v-if="row.vouchers.length"
@@ -645,81 +623,56 @@ function priceValue(own: number | null | undefined, effective: number | null | u
             </span>
           </span>
         </template>
-        <template #cell-total="{ row }">
-          <span
-            v-if="row.total !== null && !row.enrollment_id"
-            class="font-mono text-[12.5px] text-ink"
-          >{{ formatNumber(row.total) }}</span>
+        <template #cell-came="{ row }">
+          <StudioAttendance
+            v-if="row.status !== 'cancelled'"
+            :model-value="row.status"
+            :label="`${row.client_name}: came?`"
+            :disabled="!writable"
+            no-cancel
+            @update:model-value="setStatus(row, $event)"
+          />
           <span
             v-else
             class="dt-c__none"
           >—</span>
         </template>
-        <template #cell-confirmation="{ row }">
+        <template #cell-payment="{ row }">
           <StatusDot
-            v-bind="confirmationDot(row)"
+            :tone="paymentWords(row).tone"
+            :label="paymentWords(row).label"
+            :title="paymentWords(row).title"
             bare
           />
         </template>
-        <template #cell-came="{ row }">
-          <StudioAttendance
-            :model-value="row.status"
-            :label="`${row.client_name}: came?`"
-            :disabled="!writable || row.status === 'cancelled'"
-            no-cancel
-            @update:model-value="setStatus(row, $event)"
-          />
-        </template>
-        <template #cell-paid="{ row }">
-          <button
-            type="button"
-            class="flex h-7 w-full items-center justify-center gap-1 rounded-full px-2 text-[12px] font-medium tabular-nums transition-colors disabled:cursor-default"
-            :class="row.paid
-              ? 'text-done'
-              : row.payment.status === 'partly_paid' || row.status === 'attended'
-                ? 'bg-panel text-amber shadow-[inset_0_0_0_1px_var(--wb-line-strong)]'
-                : 'bg-panel text-ink shadow-[inset_0_0_0_1px_var(--wb-line-strong)] hover:bg-subtle'"
-            :disabled="!writable || row.paid || row.status === 'cancelled'"
-            :title="paymentPill(row.payment, row.currency, row.marked_paid).title"
-            @click="payOf(row)"
-          >
-            <UIcon
-              :name="row.paid ? paymentPill(row.payment, row.currency, row.marked_paid).icon : 'i-lucide-banknote'"
-              class="size-3.5 shrink-0"
-            />
-            {{ row.paid ? paymentPill(row.payment, row.currency, row.marked_paid).label : row.enrollment_id ? 'Block' : row.payment.due ? `Pay ${formatNumber(row.payment.due)}` : 'Pay' }}
-          </button>
-        </template>
         <template #cell-act="{ row }">
-          <span
-            v-if="isPending(row) && writable"
-            class="flex items-center gap-0.5"
-          >
-            <UButton
-              icon="i-lucide-badge-check"
-              color="neutral"
-              variant="ghost"
-              size="sm"
-              square
-              :loading="confirming === row.id"
-              :aria-label="`Confirm ${row.client_name}`"
-              title="Confirm — paid outside the app, or you trust them"
-              @click="confirmOf(row)"
+          <span class="flex w-full items-center justify-end">
+            <BookingMarkPaid
+              v-if="canMarkPaid(row)"
+              :name="row.client_name"
+              :busy="paying === row.id"
+              :more="rowMenu(row)"
+              @pay="markPaid(row, $event)"
+              @other="payOf(row)"
             />
-            <UButton
-              icon="i-lucide-clipboard-copy"
-              color="neutral"
-              variant="ghost"
-              size="sm"
-              square
-              :aria-label="`Copy payment instructions for ${row.client_name}`"
-              title="Copy payment instructions"
-              @click="messageOf(row)"
-            />
+            <UDropdownMenu
+              v-else
+              :items="rowMenu(row)"
+              :content="{ align: 'end', sideOffset: 6 }"
+            >
+              <UButton
+                icon="i-lucide-ellipsis"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                square
+                :aria-label="`More for ${row.client_name}`"
+              />
+            </UDropdownMenu>
           </span>
         </template>
 
-        <!-- A phone: who, what, then came? and paid -->
+        <!-- A phone: who and the payment in words, then came? and Mark paid -->
         <template #phone-row="{ row }">
           <span class="flex flex-col gap-2">
             <span class="flex items-center gap-3">
@@ -734,58 +687,43 @@ function priceValue(own: number | null | undefined, effective: number | null | u
                     :class="row.status === 'cancelled' && 'line-through decoration-(--wb-ink-3)'"
                   >{{ row.client_name }}</span>
                   <span
-                    v-if="row.client_visits === 0 && row.status !== 'attended' && !row.client_regular"
+                    v-if="newGuest(row) && !row.client_regular"
                     class="shrink-0 text-[11px] font-medium text-data-ink"
                   >New</span>
                 </span>
                 <span class="block truncate text-[13px] text-ink-3">{{ bookingLine(row) }}</span>
               </span>
-              <StatusDot
-                v-bind="confirmationDot(row)"
-                bare
-              />
             </span>
-            <span class="flex items-center gap-2 ps-11">
+            <span class="flex items-center gap-2">
               <StudioAttendance
+                v-if="row.status !== 'cancelled'"
                 :model-value="row.status"
                 :label="`${row.client_name}: came?`"
-                :disabled="!writable || row.status === 'cancelled'"
+                :disabled="!writable"
                 no-cancel
                 @update:model-value="setStatus(row, $event)"
               />
+              <StatusDot
+                v-if="!canMarkPaid(row)"
+                class="min-w-0"
+                :tone="paymentWords(row).tone"
+                :label="paymentWords(row).label"
+                bare
+              />
               <span class="flex-1" />
-              <template v-if="isPending(row) && writable">
-                <button
-                  type="button"
-                  class="ax-icon-btn size-11!"
-                  :aria-label="`Copy payment instructions for ${row.client_name}`"
-                  @click="messageOf(row)"
-                >
-                  <UIcon
-                    name="i-lucide-clipboard-copy"
-                    class="ax-i"
-                  />
-                </button>
-                <button
-                  type="button"
-                  class="ax-btn h-9! px-3!"
-                  :disabled="confirming === row.id"
-                  @click="confirmOf(row)"
-                >
-                  Confirm
-                </button>
-              </template>
-              <button
-                v-else
-                type="button"
-                class="ax-btn h-9! px-3!"
-                :class="row.paid ? 'text-done!' : row.status === 'attended' ? 'text-amber!' : ''"
-                :disabled="!writable || row.paid || row.status === 'cancelled'"
-                @click="payOf(row)"
-              >
-                {{ row.paid ? paymentPill(row.payment, row.currency, row.marked_paid).label : row.enrollment_id ? 'Block' : row.payment.due ? `Pay ${formatNumber(row.payment.due)}` : 'Pay' }}
-              </button>
+              <BookingMarkPaid
+                v-if="canMarkPaid(row)"
+                :name="row.client_name"
+                :busy="paying === row.id"
+                :more="rowMenu(row)"
+                @pay="markPaid(row, $event)"
+                @other="payOf(row)"
+              />
             </span>
+            <span
+              v-if="canMarkPaid(row)"
+              class="-mt-1 text-[12px] text-ink-3"
+            >{{ paymentWords(row).label }} · {{ formatMoney(paymentWords(row).owes, row.currency) }}</span>
           </span>
         </template>
 
@@ -793,26 +731,18 @@ function priceValue(own: number | null | undefined, effective: number | null | u
           <EmptyState
             compact
             icon="i-lucide-user-plus"
-            :title="roster.length ? 'Nobody here' : 'Nobody booked yet'"
-            :description="roster.length ? 'Pick another tab.' : (writable && !cancelled ? 'Add Person books someone — new or from the book.' : undefined)"
+            :title="roster.length ? 'Nobody here' : 'Nobody yet'"
+            :description="roster.length ? undefined : (canAdd ? 'Add the first person — from the book or someone new.' : undefined)"
           >
             <UButton
-              v-if="!roster.length && writable && !cancelled"
-              label="Add Person"
+              v-if="!roster.length && canAdd"
+              label="Add person"
               icon="i-lucide-user-plus"
               color="neutral"
               variant="outline"
-              @click="walkInOpen = true"
+              @click="addOpen = true"
             />
           </EmptyState>
-        </template>
-
-        <template #foot>
-          <UIcon
-            name="i-lucide-info"
-            class="size-3.5"
-          />
-          A new guest is pending until they pay (it takes the seat). Confirm by hand when they paid outside the app. Tap a row to move, cancel seats or add names.
         </template>
       </DataTable>
 
@@ -822,7 +752,7 @@ function priceValue(own: number | null | undefined, effective: number | null | u
           <ListSection header="Session">
             <ListRow
               :title="session.program.name"
-              :subtitle="[programKindLabel(session.program.kind), lengthMinutes ? durationLabel(lengthMinutes) : null, slotTag(session.slot_label, session.starts_at) ? `slot ${session.slot_label}` : null].filter(Boolean).join(' · ')"
+              :subtitle="[programKindLabel(session.program.kind), lengthMinutes ? durationLabel(lengthMinutes) : null].filter(Boolean).join(' · ')"
             >
               <template #leading>
                 <IconTile
@@ -832,8 +762,8 @@ function priceValue(own: number | null | undefined, effective: number | null | u
               </template>
             </ListRow>
             <ListRow
-              title="Min – max people"
-              :value="`${session.min_people ?? '—'} – ${session.effective_capacity ?? '—'}`"
+              title="People"
+              :value="session.min_people && session.effective_capacity ? `${session.min_people} to ${session.effective_capacity}` : session.effective_capacity ? `up to ${session.effective_capacity}` : session.min_people ? `at least ${session.min_people}` : 'No limit'"
               numeric
             />
             <ListRow
@@ -855,6 +785,14 @@ function priceValue(own: number | null | undefined, effective: number | null | u
               icon-color="pink"
               :to="`/studio/events/${session.id}`"
             />
+            <ListRow
+              v-if="isCourse"
+              title="Course blocks"
+              subtitle="Members, classes left, make-ups"
+              icon="i-lucide-layers"
+              icon-color="teal"
+              :to="`/studio/courses?program=${session.program_id}`"
+            />
             <p
               v-if="session.note"
               class="flex items-start gap-2 px-4 py-3 text-subhead text-ink-2 not-last:shadow-[inset_0_-1px_0_var(--wb-line)]"
@@ -865,28 +803,22 @@ function priceValue(own: number | null | undefined, effective: number | null | u
               />
               <span class="whitespace-pre-line">{{ session.note }}</span>
             </p>
-            <template v-if="writable">
-              <ListRow
-                title="Edit Session"
-                subtitle="Day and time, min and max, prices, note"
-                icon="i-lucide-pencil"
-                tint
-                @click="sessionOpen = true"
-              />
-              <ListRow
-                title="Change Status"
-                :subtitle="SESSION_STATUSES[session.status].label"
-                icon="i-lucide-circle-dot"
-                tint
-                @click="statusOpen = true"
-              />
-            </template>
+            <ListRow
+              v-if="writable"
+              title="Edit Session"
+              subtitle="Day and time, how many people, prices, note"
+              icon="i-lucide-pencil"
+              tint
+              @click="sessionOpen = true"
+            />
           </ListSection>
+        </div>
 
+        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <ListSection
             header="Who works it"
             padded
-            footer="Counts toward their sessions in Settings → Team, and their earnings later."
+            footer="Counts toward their sessions in Settings → Team, and their pay later."
           >
             <StudioTeamChips
               v-if="writable"
@@ -905,9 +837,7 @@ function priceValue(own: number | null | undefined, effective: number | null | u
               Led by {{ session.led_by }} (typed before the team list).
             </p>
           </ListSection>
-        </div>
 
-        <div class="flex min-w-0 flex-col gap-4 lg:gap-5">
           <ListSection
             v-if="session.money.length || session.costs.length"
             header="Money"
@@ -961,76 +891,49 @@ function priceValue(own: number | null | undefined, effective: number | null | u
               </template>
             </ListRow>
           </ListSection>
-
-          <ListSection>
-            <ListRow
-              title="Calendar"
-              :subtitle="day ? monthLabel(day.slice(0, 7)) : undefined"
-              icon="i-lucide-calendar-range"
-              icon-color="red"
-              :to="day ? `/studio/calendar?month=${day.slice(0, 7)}` : '/studio/calendar'"
-            />
-            <ListRow
-              v-if="isCourse"
-              title="Course blocks"
-              subtitle="Enrol, classes left, make-ups"
-              icon="i-lucide-layers"
-              icon-color="teal"
-              :to="`/studio/courses?program=${session.program_id}`"
-            />
-          </ListSection>
-
-          <ListSection
-            v-if="writable"
-            footer="Only a session nobody is booked on. One with people is cancelled instead."
-          >
-            <ListRow
-              title="Delete Session"
-              destructive
-              @click="sessionForm?.remove()"
-            />
-          </ListSection>
         </div>
       </div>
+
+      <!-- A phone: the one primary button, at the thumb (in body, so `fixed` is the screen's; no z-index, so a row's menu opened later paints over it) -->
+      <template v-if="canAdd">
+        <div
+          class="h-14 lg:hidden"
+          aria-hidden="true"
+        />
+        <Teleport to="body">
+          <div
+            v-show="!sheetOpen"
+            class="pointer-events-none fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom)+12px)] flex justify-center px-4 lg:hidden"
+          >
+            <button
+              type="button"
+              class="ax-ink-btn pointer-events-auto h-12! w-full max-w-sm justify-center rounded-full! text-[15px]! shadow-float"
+              @click="addOpen = true"
+            >
+              <UIcon
+                name="i-lucide-user-plus"
+                class="size-[18px]"
+              />
+              Add person
+            </button>
+          </div>
+        </Teleport>
+      </template>
     </template>
 
-    <ActionSheet
-      v-model:open="statusOpen"
-      :title="session ? `${SESSION_STATUSES[session.status].label} — change to` : undefined"
-      :actions="statusActions"
-    />
-    <StudioBookingForm
-      v-model:open="bookingOpen"
-      :session="session"
-      :exclude="onSession"
-      @saved="booked"
-    />
-    <StudioBookingForm
-      v-model:open="guestOpen"
-      :session="session"
-      :exclude="onSession"
-      as-workshop
-      @saved="booked"
-    />
-    <ScheduleMakeupSheet
-      v-model:open="makeupOpen"
-      :session="session"
-      :exclude="onSession"
-      @saved="refresh"
-    />
     <StudioWalkIn
-      v-model:open="walkInOpen"
-      title="Add Person"
+      v-model:open="addOpen"
       :session="session"
-      :exclude="isCourse ? [] : onSession"
+      :exclude="onSession"
       @saved="refresh"
     />
     <StudioPayForm
       v-model:open="payOpen"
-      :target="paying ? { booking_id: paying.id } : null"
-      :description="paying ? `${paying.client_name} · ${seatsLabel(paying.adults, paying.children)}` : undefined"
-      :due="paying?.payment.due"
-      :currency="paying?.currency"
+      :target="payingFor ? { booking_id: payingFor.id } : null"
+      :description="payingFor ? `${payingFor.client_name} · ${seatsLabel(payingFor.adults, payingFor.children)}` : undefined"
+      :due="payingFor?.payment.due"
+      :currency="payingFor?.currency"
+      title="Other Amount"
       @saved="paid"
     />
     <StudioCancelForm

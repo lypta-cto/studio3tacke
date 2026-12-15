@@ -8,7 +8,8 @@ import type { Channel, Client } from '~/composables/useStudio'
  * has an account. The list recipe (docs/style.md → A list page):
  *
  * - **KPI tiles**: people (new this month), companies, members (the cards
- *   still to print, in the alert colour), regulars — a tile filters;
+ *   still to print, in the alert colour), regulars — a tile filters; a tile
+ *   with nothing in it hides (`hide-empty`, the row closes up);
  * - **the faces** she is most likely looking for: coming today, then the
  *   latest visits (hidden on a phone while searching, so the matches sit
  *   under the field);
@@ -338,8 +339,8 @@ const emptyHint = computed(() => {
     return 'Change or clear the filters.'
   }
   return tab.value === 'members'
-    ? 'Guests join on the tablet (Join Screen), or switch the card on in a profile.'
-    : 'People are added here, on the Join Screen, or by typing their name on a session.'
+    ? 'Guests become members on the Join Screen, or in their profile.'
+    : 'Add someone with Add person, or let them sign up on the Join Screen.'
 })
 </script>
 
@@ -383,7 +384,7 @@ const emptyHint = computed(() => {
 
     <!-- What the book holds; a tile filters the sheet -->
     <div
-      class="ax-kpis ax-stagger"
+      class="ax-kpis ax-kpis--fit ax-stagger"
       style="--ax-kpis: 4"
     >
       <KpiTile
@@ -391,7 +392,7 @@ const emptyHint = computed(() => {
         icon="i-lucide-users"
         color="blue"
         :value="loading && !book.length ? '—' : live(persons)"
-        :foot="newThisMonth ? `${newThisMonth} new this month` : 'None new this month'"
+        :foot="newThisMonth ? `${newThisMonth} new this month` : null"
         @click="tab = 'people'"
       />
       <KpiTile
@@ -399,7 +400,8 @@ const emptyHint = computed(() => {
         icon="i-lucide-building-2"
         color="indigo"
         :value="loading && !book.length ? '—' : live(companies)"
-        :foot="inCompanies ? `${inCompanies} ${inCompanies === 1 ? 'person' : 'people'} in them` : 'Nobody linked yet'"
+        :foot="inCompanies ? `${inCompanies} ${inCompanies === 1 ? 'person' : 'people'} in them` : null"
+        hide-empty
         :active="tab === 'companies'"
         @click="tab = 'companies'"
       />
@@ -409,7 +411,8 @@ const emptyHint = computed(() => {
         color="tint"
         :value="loading && !book.length ? '—' : live(members)"
         :alert="toPrint.length ? `${toPrint.length} ${toPrint.length === 1 ? 'card' : 'cards'} to print` : null"
-        :foot="toPrint.length ? null : members.length ? 'Every card printed' : 'They join on the tablet'"
+        :foot="null"
+        hide-empty
         :active="tab === 'members'"
         @click="showMembers"
       />
@@ -419,6 +422,7 @@ const emptyHint = computed(() => {
         color="orange"
         :value="loading && !book.length ? '—' : regulars.length"
         foot="Three visits or more"
+        hide-empty
         :active="onlyRegulars"
         @click="go({ regulars: onlyRegulars ? undefined : '1' })"
       />

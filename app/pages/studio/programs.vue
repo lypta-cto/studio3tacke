@@ -148,6 +148,9 @@ function removed(program: Program) {
 <template>
   <AppPage
     title="Programs"
+    back="Settings"
+    back-to="/settings"
+    :heading="false"
     :count="loading ? null : programs.filter(p => !p.archived).length"
   >
     <template

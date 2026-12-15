@@ -441,7 +441,7 @@ const memberSince = computed(() => person.value?.member_since ? shortDate(person
 
       <!-- The figures -->
       <div
-        class="ax-kpis ax-stagger"
+        class="ax-kpis ax-kpis--fit ax-stagger"
         style="--ax-kpis: 4"
       >
         <KpiTile
@@ -450,7 +450,7 @@ const memberSince = computed(() => person.value?.member_since ? shortDate(person
           color="red"
           :value="isCompany ? stats.bookings : stats.visits"
           :alert="stats.no_shows ? `${stats.no_shows} no-show` : null"
-          :foot="stats.upcoming ? `${stats.upcoming} coming up` : stats.programs.length ? stats.programs.slice(0, 2).join(', ') : 'None yet'"
+          :foot="stats.upcoming ? `${stats.upcoming} coming up` : stats.programs.length ? stats.programs.slice(0, 2).join(', ') : null"
         />
         <KpiTile
           label="Paid"
@@ -458,7 +458,7 @@ const memberSince = computed(() => person.value?.member_since ? shortDate(person
           color="green"
           :value="paid[0] ? formatMoney(paid[0].amount, paid[0].currency) : '—'"
           :count="!!paid[0]"
-          :foot="paid.length > 1 ? `+ ${paid.slice(1).map(p => formatMoney(p.amount, p.currency)).join(' + ')}` : person.payments.length ? `${person.payments.length} ${person.payments.length === 1 ? 'payment' : 'payments'}` : 'Nothing yet'"
+          :foot="paid.length > 1 ? `+ ${paid.slice(1).map(p => formatMoney(p.amount, p.currency)).join(' + ')}` : person.payments.length ? `${person.payments.length} ${person.payments.length === 1 ? 'payment' : 'payments'}` : null"
         />
         <KpiTile
           label="Last visit"
@@ -466,7 +466,7 @@ const memberSince = computed(() => person.value?.member_since ? shortDate(person
           color="blue"
           :value="day(stats.last_visit)"
           :count="false"
-          :foot="stats.last_visit ? sinceHint(stats.last_visit) : stats.first_visit ? null : 'Has not come yet'"
+          :foot="stats.last_visit ? sinceHint(stats.last_visit) : null"
         />
         <KpiTile
           v-if="isCompany"
@@ -474,16 +474,16 @@ const memberSince = computed(() => person.value?.member_since ? shortDate(person
           icon="i-lucide-users"
           color="indigo"
           :value="person.people.length"
-          :foot="membersOfCompany ? `${membersOfCompany} ${membersOfCompany === 1 ? 'member' : 'members'}` : person.contact_name ? `Contact: ${person.contact_name}` : 'Nobody linked yet'"
+          :foot="membersOfCompany ? `${membersOfCompany} ${membersOfCompany === 1 ? 'member' : 'members'}` : person.contact_name ? `Contact: ${person.contact_name}` : null"
         />
         <KpiTile
-          v-else
+          v-else-if="isMember"
           label="Member since"
           icon="i-lucide-id-card"
           color="tint"
           :value="memberSince ?? '—'"
           :count="false"
-          :foot="isMember ? (person.card_printed_at ? `Card ${person.member_code} printed` : `Card ${person.member_code} to print`) : 'Not a member'"
+          :foot="person.card_printed_at ? `Card ${person.member_code} printed` : `Card ${person.member_code} to print`"
         />
       </div>
 

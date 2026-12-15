@@ -6,10 +6,11 @@ import type { NavSection } from '~/composables/useNavigation'
  * (`.ax-side`, docs/style.md → Shell), kept warm:
  *
  * - white, 224px, a hairline on its edge; the studio's logo and name on top;
- * - Home, then **Studio** and **Economy** under tiny grey capitals. A heading
- *   folds its section (the chevron is always there); a fold is remembered in
- *   the cookie `s3t-nav-folded`, and a folded section opens by itself when
- *   you land on one of its pages;
+ * - **Today · Calendar · People · Money** (her day), then a quieter group
+ *   under a small grey heading (Courses, Events, Vouchers, Sales, Invoices:
+ *   grey glyphs until current). A heading folds its section (the chevron is
+ *   always there); a fold is remembered in the cookie `s3t-nav-folded`, and
+ *   a folded section opens by itself when you land on one of its pages;
  * - 32px rows: a Phosphor-fill glyph in the area's colour, the 13px label, a
  *   quiet count; the current page ink on the grey pill (AppSidebarLink);
  * - Settings above the foot, the signed-in person at the foot (their menu
@@ -73,6 +74,7 @@ watch(() => route.path, () => {
         v-for="section in sections"
         :key="section.id"
         :aria-label="section.label"
+        :class="section.quiet && 'mt-3'"
       >
         <button
           v-if="section.label"
@@ -107,6 +109,7 @@ watch(() => route.path, () => {
               <AppSidebarLink
                 :item="item"
                 :active="isActive(item.to)"
+                :quiet="section.quiet"
               />
             </li>
           </ul>

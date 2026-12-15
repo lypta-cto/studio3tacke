@@ -3,8 +3,8 @@ import type { SessionState } from '~/composables/useSchedule'
 
 /**
  * How full a session is, as a tiny bar: the seats taken in the state's
- * colour (below min: alert; full: amber; OK: quiet grey), the pending ones
- * (waiting for the advance) lighter at the end. No max: nothing to draw.
+ * colour (needs people: alert; full: amber; OK: quiet grey), the ones
+ * still waiting for payment lighter at the end. No max: nothing to draw.
  */
 const props = defineProps<{
   taken: number

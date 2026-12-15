@@ -41,7 +41,7 @@ function line(s: CalendarSession) {
   return {
     time: timeOf(s.starts_at),
     name: [s.title || s.program.name, slotTag(s.slot_label, s.starts_at)].filter(Boolean).join(' · '),
-    fill: s.state === 'cancelled' ? 'cancelled' : needsPeople(s) ? `${fill} · min ${s.effective_min}` : s.state === 'full' ? `${fill} full` : fill,
+    fill: s.state === 'cancelled' ? 'cancelled' : needsPeople(s) ? `${fill} · ${needsMoreLabel(s).toLowerCase()}` : s.state === 'full' ? `${fill} full` : fill,
     pending: s.pending,
     team: s.team.map(t => initialsOf(t.name)).join(' ')
   }
@@ -63,9 +63,9 @@ onBeforeUnmount(() => document.documentElement.classList.remove('s3t-printing-ca
         <h1>{{ monthLabel(month) }}</h1>
         <p v-if="summary">
           {{ filter }} · {{ summary.sessions }} sessions · {{ summary.seats }} seats · {{ summary.booked }} booked<template v-if="summary.pending_seats">
-            ({{ summary.pending_seats }} pending)
+            ({{ summary.pending_seats }} waiting for payment)
           </template> · {{ summary.free }} free<template v-if="needPeople">
-            · {{ needPeople }} below min in the next 7 days
+            · {{ needPeople }} need people in the next 7 days
           </template>
         </p>
       </header>
@@ -99,7 +99,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('s3t-printing-ca
                   :class="[needsPeople(s) && 's3t-cal-print__s--low', s.state === 'cancelled' && 's3t-cal-print__s--off']"
                 >
                   <b>{{ line(s).time }}</b> {{ line(s).name }}<br>
-                  <span>{{ line(s).fill }}<template v-if="line(s).pending"> · {{ line(s).pending }} pending</template><template v-if="line(s).team"> · {{ line(s).team }}</template></span>
+                  <span>{{ line(s).fill }}<template v-if="line(s).pending"> · {{ line(s).pending }} waiting for payment</template><template v-if="line(s).team"> · {{ line(s).team }}</template></span>
                 </div>
               </template>
             </td>

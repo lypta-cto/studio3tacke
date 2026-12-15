@@ -8,8 +8,8 @@ import type { StatusTone } from '~/components/StatusDot.vue'
  * state reads the same in a pill and bare in a dense row:
  *
  * - `data` — new, now, today (the accent)
- * - `progress` — due, expiring, pending, to reimburse (amber)
- * - `alert` — genuinely late, below the minimum, cancelled (crimson)
+ * - `progress` — due, expiring, waiting for payment, to reimburse (amber)
+ * - `alert` — genuinely late, needs N more people, cancelled (crimson)
  * - `quiet` — something there, nothing to do (grey)
  * - `done` — paid, came, full (green)
  * - `in` / `out` — money in / out

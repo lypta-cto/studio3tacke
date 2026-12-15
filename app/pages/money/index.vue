@@ -857,7 +857,7 @@ async function removed(entry: MoneyEntry) {
             compact
             icon="i-lucide-receipt"
             :title="!entries.length ? `Nothing in ${monthLabel(month)} yet` : 'Nothing matches'"
-            :description="!entries.length ? (can('member') ? 'Add the first line above, or with + New.' : undefined) : 'Change or clear the filters.'"
+            :description="!entries.length ? 'Money in and out shows here as it happens.' : 'Change or clear the filters.'"
           >
             <button
               v-if="entries.length && filtering"
@@ -880,10 +880,10 @@ async function removed(entry: MoneyEntry) {
             class="font-mono text-ink-2"
           >{{ ledgerTotals.map(t => t.value).join(' · ') }} ·</span>
           <template v-if="accountFilter">
-            {{ accountName(accountFilter) }} · every book · {{ monthLabel(month) }}. Transfers show on both accounts.
+            Only {{ accountName(accountFilter) }}, both books. A transfer shows on both its accounts.
           </template>
           <template v-else>
-            {{ bookMeta.long }} book · every line of {{ monthLabel(month) }}. A tile above shows one account, every book.
+            {{ bookMeta.long }} book, {{ monthLabel(month) }}. Tap an account above to see only its lines.
           </template>
         </template>
       </DataTable>

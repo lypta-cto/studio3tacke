@@ -16,7 +16,10 @@ import type { IconTileColor } from '~/utils/colors'
  *   <KpiTile label="Below min" icon="i-lucide-users" value="3" alert="2 this week" to="/studio?below=1" />
  *
  * `to` makes it a link; a click listener makes it a button (a filter), and
- * `active` rings it in the data colour while that filter is on.
+ * `active` rings it in the data colour while that filter is on. `lead`
+ * draws the page's one key number larger; `hideEmpty` drops a tile whose
+ * value is 0 or empty ("tiles that have nothing to say hide") — put such
+ * tiles in `.ax-kpis--fit` so the row closes up.
  */
 const props = withDefaults(defineProps<{
   label: string
@@ -39,6 +42,10 @@ const props = withDefaults(defineProps<{
   to?: string
   /** A filter tile that is on */
   active?: boolean
+  /** The page's one key number: a larger figure */
+  lead?: boolean
+  /** Hide the tile when it has nothing to say (a 0, an empty value) — lay such tiles in `.ax-kpis--fit` */
+  hideEmpty?: boolean
 }>(), {
   color: undefined,
   foot: undefined,
@@ -47,7 +54,9 @@ const props = withDefaults(defineProps<{
   negative: false,
   count: true,
   to: undefined,
-  active: false
+  active: false,
+  lead: false,
+  hideEmpty: false
 })
 
 defineSlots<{
@@ -60,6 +69,9 @@ const NuxtLink = resolveComponent('NuxtLink')
 const tag = computed(() => (props.to ? NuxtLink : attrs.onClick ? 'button' : 'div'))
 const footText = computed(() => [props.alert, props.foot].filter(Boolean).join(' · ') || undefined)
 
+/** Nothing to say: no value, or a zero (a dash while loading still shows) */
+const empty = computed(() => props.value === null || props.value === undefined || /^\s*0?\s*(?:[A-Z]{3})?\s*$/.test(String(props.value)))
+
 /** "133,100 RSD" → the figure and a quieter unit, so the figure keeps its room on a phone */
 const parts = computed(() => {
   const text = props.value === null || props.value === undefined ? '—' : String(props.value)
@@ -71,11 +83,12 @@ const parts = computed(() => {
 <template>
   <component
     :is="tag"
+    v-if="!(hideEmpty && empty && !active)"
     :to="to"
     :type="tag === 'button' ? 'button' : undefined"
     :aria-pressed="tag === 'button' ? active : undefined"
     class="ax-kpi"
-    :class="active && 'ax-kpi--on'"
+    :class="[active && 'ax-kpi--on', lead && 'ax-kpi--lead']"
     :title="footText"
   >
     <span class="ax-kpi__well">

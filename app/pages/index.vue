@@ -1,40 +1,35 @@
 <script setup lang="ts">
-import type { Balance, MoneyAccount, MoneyCategory, MoneyEntry, MonthSummary } from '~/composables/useMoney'
-import type { Overview, StudioSession } from '~/composables/useStudio'
-import type { QuickAction } from '~/composables/useQuickActions'
+import type { StudioSession } from '~/composables/useStudio'
 
 /**
- * Home — the Clean dashboard recipe (docs/style.md → A dashboard), the way
- * she opens it in the morning, on her phone or the studio's tablet:
+ * Today — the first screen (docs/ux-milica.md, "One home: Today"). It
+ * answers, in this order, what she asks in the morning or between classes:
  *
- * 1. the date small, the greeting (the only heading in the app) and two
- *    facts under it;
- * 2. the **balance** as KPI tiles: one per account, then the total, each
- *    with the month's + / − (v2-spec §1: "how much is on my card");
- * 3. *what happened?* — the "+" choices as grouped tiles in colour (Walk-in
- *    first; Payment in asks what for). The studio's tablet lives here;
- * 4. three panels: this week's sessions still to come, this month (In /
- *    Out / Net, the studio book), the latest money lines.
+ * 1. the date, the greeting (the app's only heading) and one plain line
+ *    ("5 people coming today · 2 still to pay");
+ * 2. the quick actions: Payment in · Expense · New session · More. **Add
+ *    person** is the page's one primary button — the ink pill in the bar on
+ *    a desk, the pill in the thumb zone on a phone — and opens the walk-in
+ *    sheet (QuickSheets is mounted here, since the "+" is hidden);
+ * 3. **today's sessions**, each with its people and who still owes
+ *    (HomeTodaySession) — or "Nothing on today" and the next session;
+ * 4. **Needs you** (HomeNeedsYou): waiting for payment, came and didn't pay,
+ *    sessions that need people, next month to fill, cards to print, no date
+ *    — hidden when there is nothing;
+ * 5. the rest of this week, compact;
+ * 6. money as one line (HomeMoneyLine), the split by account on a tap.
  *
- * Every number goes somewhere: a tile opens the account's lines, a row the
- * session or the line itself.
+ * A desk puts today on the left and the rest on the right; a phone stacks
+ * them. The data comes from useToday (existing endpoints only).
  */
-const { user } = useAuth()
-const money = useMoney()
-const studio = useStudio()
-const { groups, actions, changed } = useQuickActions()
+const { user, can } = useAuth()
+const { changed, sheet } = useQuickActions()
+const { today, loading, failed, todays, restOfWeek, nextSession, needs, balance, load } = useToday()
+
+const canAct = computed(() => can('member'))
 
 const firstName = computed(() => user.value?.full_name?.split(' ')[0] ?? null)
-const todayLabel = computed(() => new Date(`${todayIso()}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))
-
-/** ISO week number of today, for the date line */
-const weekNumber = computed(() => {
-  const day = new Date(`${todayIso()}T00:00:00Z`)
-  const thursday = new Date(day)
-  thursday.setUTCDate(day.getUTCDate() + 3 - ((day.getUTCDay() + 6) % 7))
-  const firstThursday = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 4))
-  return 1 + Math.round(((thursday.getTime() - firstThursday.getTime()) / 86_400_000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7)
-})
+const todayLabel = computed(() => new Date(`${today.value}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))
 
 const greeting = computed(() => {
   const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Belgrade' }))
@@ -42,336 +37,324 @@ const greeting = computed(() => {
   return firstName.value ? `${part}, ${firstName.value}` : part
 })
 
-const summary = ref<MonthSummary | null>(null)
-const balance = ref<Balance | null>(null)
-const recent = ref<MoneyEntry[]>([])
-const accounts = ref<MoneyAccount[]>([])
-const categories = ref<MoneyCategory[]>([])
-const week = ref<Overview | null>(null)
-const loading = ref(true)
-
-const month = thisMonth()
-const monday = weekStart(todayIso())
-
 onMounted(load)
-// A walk-in booked from here: the balance, the month and the week moved
+// Someone added from here (or anywhere in the "+" sheets): the day changed
 watch(changed, load)
 
-async function load() {
-  // Accounts first, alone: the first visit creates the book's defaults, and
-  // a 401 here refreshes the session once before the rest go out
-  try {
-    accounts.value = await money.accounts()
-  } catch {
-    // Money is not everyone's: the sections below just stay empty
+/** One plain line under the greeting: who is coming, who still has to pay */
+const summary = computed(() => {
+  if (loading.value || failed.value) {
+    return null
   }
-  await Promise.all([
-    money.balance().then((value) => {
-      balance.value = value
-    }).catch(() => null),
-    money.summary(month, 'studio').then((value) => {
-      summary.value = value
-    }).catch(() => null),
-    money.entries({ month, book: 'all' }).then((list) => {
-      recent.value = [...list]
-        .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
-        .slice(0, 5)
-    }).catch(() => null),
-    money.categories().then((list) => {
-      categories.value = list
-    }).catch(() => null),
-    studio.overview(monday, addDays(monday, 6)).then((value) => {
-      week.value = value
-    }).catch(() => null)
-  ])
-  loading.value = false
-}
-
-/** The month's money per currency; a currency that only sat still shows its balance */
-const totals = computed(() => summary.value?.totals ?? [])
-const flows = computed(() => totals.value.filter(t => t.income || t.expense))
-
-/** Sessions still to come this week (today's included), in order */
-const upcoming = computed(() => (week.value?.sessions ?? [])
-  .filter(session => session.starts_at && dayOfIso(session.starts_at) >= todayIso() && session.status !== 'cancelled')
-  .slice(0, 6))
-
-/** The week's planning at a glance: sessions below their minimum and bookings waiting for payment */
-const weekFlags = computed(() => {
-  const belowMin = upcoming.value.filter(needsPeople).length
-  const pending = upcoming.value.reduce((sum, s) => sum + (s.pending ?? 0), 0)
+  if (!todays.value.length) {
+    // The card below says it, with the next session
+    return null
+  }
+  const people = todays.value.reduce((sum, t) => sum + t.session.taken, 0)
+  const toPay = todays.value.reduce((sum, t) => sum + t.people.filter(p => p.state === 'owes' || p.state === 'waiting').length, 0)
   const parts = [
-    belowMin ? `${belowMin} need people` : null,
-    pending ? `${pending} pending ${pending === 1 ? 'booking' : 'bookings'}` : null
+    people ? `${people} ${people === 1 ? 'person' : 'people'} coming today` : `${todays.value.length === 1 ? 'One session' : `${todays.value.length} sessions`} today, nobody booked yet`,
+    toPay ? `${toPay} still to pay` : null
   ].filter(Boolean)
-  return parts.length ? parts.join(' · ') : undefined
+  return `${parts.join(' · ')}.`
 })
 
-function weekSubtitle(session: StudioSession) {
+function addPerson() {
+  sheet.value = 'walkin'
+}
+
+/** "Wed", "16" — the day column of the week list */
+function dayParts(session: StudioSession) {
   const day = dayOfIso(session.starts_at)
-  return [
-    relativeDay(day) ?? weekdayLong(day),
-    `${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`,
-    teamLabel(session),
-    session.pending ? `${session.pending} pending` : null
-  ].filter(Boolean).join(' · ')
+  return { weekday: weekdayOf(day), date: String(Number(day.slice(8, 10))) }
 }
 
-const categoryName = (id: string | null) => categories.value.find(c => c.id === id)?.name ?? null
-const accountName = (id: string | null) => accounts.value.find(a => a.id === id)?.name ?? '—'
-
-function lineTitle(entry: MoneyEntry) {
-  return entry.counterparty ?? entry.note ?? (entry.kind === 'transfer' ? 'Transfer' : categoryName(entry.category_id) ?? '—')
-}
-
-function lineSubtitle(entry: MoneyEntry) {
-  const what = entry.kind === 'transfer'
-    ? `${accountName(entry.account_id)} → ${accountName(entry.to_account_id)}`
-    : categoryName(entry.category_id)
-  return [what, relativeDay(entry.date) ?? shortDate(entry.date), entry.book === 'radnja' ? 'Radnja' : null].filter(Boolean).join(' · ')
-}
-
-/* What happened? — the "+" as tiles; Payment in asks what for */
-const paymentOpen = ref(false)
-const paymentAction = computed(() => actions.value.find(a => a.children))
-
-function runAction(action: QuickAction) {
-  if (action.children) {
-    paymentOpen.value = true
-  } else {
-    action.run?.()
+/** A week row's word on the right: "Needs 1 more" (alert), "Full", "3 of 6", "6 free" */
+function weekState(session: StudioSession) {
+  const short = shortOf(session)
+  if (short > 0) {
+    return { alert: true, label: needsLabel(short) }
   }
+  if (session.effective_capacity && session.taken >= session.effective_capacity) {
+    return { alert: false, label: 'Full' }
+  }
+  if (!session.taken) {
+    return { alert: false, label: session.effective_capacity ? `${session.effective_capacity} free` : '' }
+  }
+  return { alert: false, label: session.effective_capacity ? `${session.taken} of ${session.effective_capacity}` : `${session.taken} booked` }
 }
-
-const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(child => ({
-  label: child.label,
-  icon: child.icon,
-  color: child.color,
-  onSelect: () => child.run?.()
-})))
 </script>
 
 <template>
-  <AppPage title="Home">
-    <!-- 1. The date, the greeting (the only heading), two facts -->
-    <header class="ax-rise -mb-1 min-w-0">
-      <p class="text-[12px] font-medium text-ink-3">
-        {{ todayLabel }} · Week {{ weekNumber }}
-      </p>
-      <h1 class="mt-1 text-large-title text-pretty text-ink">
-        {{ greeting }}
-      </h1>
-      <p
-        v-if="!loading"
-        class="mt-1 text-[13px] text-ink-2"
-      >
-        <template v-if="upcoming.length">
-          <span class="font-medium text-ink">{{ upcoming.length }} {{ upcoming.length === 1 ? 'session' : 'sessions' }}</span> left this week
-        </template>
-        <template v-else>
-          No more sessions this week
-        </template>
-        <template v-if="summary">
-          · <span class="font-medium text-ink">{{ summary.entry_count }}</span> money {{ summary.entry_count === 1 ? 'line' : 'lines' }} in {{ monthLabel(month).split(' ')[0] }}
-        </template>
-      </p>
+  <AppPage
+    title="Today"
+    :add="false"
+  >
+    <!-- The page's one primary button, top right on a desk -->
+    <template
+      v-if="canAct"
+      #actions
+    >
+      <InkButton
+        class="max-lg:hidden"
+        icon="i-lucide-user-round-plus"
+        label="Add person"
+        @click="addPerson"
+      />
+    </template>
+
+    <!-- 1. The date, the greeting (the only heading), one plain line; 2. the quick actions -->
+    <header class="ax-rise flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <div class="min-w-0">
+        <p class="text-[13px] font-medium text-ink-3">
+          {{ todayLabel }}
+        </p>
+        <h1 class="mt-1 text-large-title text-pretty text-ink">
+          {{ greeting }}
+        </h1>
+        <p
+          v-if="summary"
+          class="mt-1.5 text-[15px] text-ink-2"
+        >
+          {{ summary }}
+        </p>
+      </div>
+      <HomeQuickRow
+        v-if="canAct"
+        class="shrink-0"
+      />
     </header>
 
-    <!-- 2. The balance: a tile per account (it opens the account's lines), then the total; each with the month's +/− -->
-    <div
-      v-if="!loading && balance && !balance.accounts.length"
-      class="app-card"
-    >
-      <EmptyState
-        compact
-        icon="i-lucide-wallet"
-        title="No money book yet"
-        description="The balance shows here once Money has its accounts."
+    <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-6">
+      <!-- 3. Today's sessions -->
+      <section
+        class="flex min-w-0 flex-col gap-3"
+        aria-labelledby="home-today"
       >
-        <UButton
-          to="/money"
-          label="Open Money"
-          color="neutral"
-          variant="outline"
-        />
-      </EmptyState>
-    </div>
-    <MoneyBalanceTiles
-      v-else-if="loading || balance"
-      :balance="balance"
-    />
+        <h2
+          id="home-today"
+          class="flex items-center gap-2 px-1 text-[13px] font-semibold text-ink"
+        >
+          Today
+          <span
+            v-if="todays.length > 1"
+            class="ax-count"
+          >{{ todays.length }}</span>
+        </h2>
 
-    <!-- 3. What happened? — the "+" as grouped tiles in colour; Walk-in first -->
-    <section
-      v-if="groups.length"
-      class="ax-rise pt-1"
-      style="--ax-i: 4"
-      aria-label="What happened?"
-    >
-      <QuickGrid
-        :groups="groups"
-        @select="runAction"
-      />
-    </section>
-    <ActionSheet
-      v-model:open="paymentOpen"
-      :title="paymentAction?.childrenTitle"
-      :actions="paymentSheet"
-    />
+        <div
+          v-if="loading"
+          class="app-card"
+        >
+          <SkeletonRows
+            :rows="3"
+            avatar
+            lined
+          />
+        </div>
 
-    <!-- 4. Panels: this week, this month, the latest lines -->
-    <div class="ax-stagger grid items-start gap-4 lg:grid-cols-2 lg:gap-5 2xl:grid-cols-3">
-      <ListSection
-        header="This week"
-        :count="loading ? null : upcoming.length"
-        to="/studio"
-        link-label="Sessions"
-        :footer="loading ? undefined : weekFlags"
-      >
-        <SkeletonRows
-          v-if="loading && !week"
-          :rows="3"
-          avatar
-          lined
+        <div
+          v-else-if="failed"
+          class="app-card"
+        >
+          <EmptyState
+            compact
+            icon="i-lucide-wifi-off"
+            title="Today's sessions didn't load"
+            description="Check the connection, then try again."
+          >
+            <UButton
+              label="Try again"
+              color="neutral"
+              variant="outline"
+              @click="load"
+            />
+          </EmptyState>
+        </div>
+
+        <div
+          v-else-if="todays.length"
+          class="ax-stagger flex flex-col gap-3"
+        >
+          <HomeTodaySession
+            v-for="item in todays"
+            :key="item.session.id"
+            :item="item"
+          />
+        </div>
+
+        <!-- Nothing today: say so, and what comes next -->
+        <div
+          v-else
+          class="app-card overflow-hidden"
+        >
+          <p class="px-4 pt-4 pb-1 text-[15px] font-semibold text-ink sm:px-5">
+            Nothing on today
+          </p>
+          <template v-if="nextSession">
+            <p class="px-4 pb-2 text-[13px] text-ink-3 sm:px-5">
+              Next up
+            </p>
+            <ListRow
+              class="border-t border-line"
+              :to="`/studio/sessions/${nextSession.id}`"
+              :title="sessionName(nextSession)"
+              :subtitle="whenLabel(nextSession.starts_at)"
+            >
+              <template #leading>
+                <span
+                  class="ax-dot"
+                  :style="{ '--tone': toneVar(tileColorOf(nextSession.program.color)) }"
+                  aria-hidden="true"
+                />
+              </template>
+            </ListRow>
+          </template>
+          <p
+            v-else
+            class="px-4 pb-4 text-[13px] text-ink-3 sm:px-5"
+          >
+            No sessions in the next 30 days. <NuxtLink
+              to="/studio/calendar"
+              class="ax-link underline decoration-line-strong underline-offset-3"
+            >Open the calendar</NuxtLink>
+          </p>
+        </div>
+      </section>
+
+      <!-- 4–6. What needs her, the rest of the week, money -->
+      <div class="ax-stagger flex min-w-0 flex-col gap-5 lg:pt-8">
+        <HomeNeedsYou
+          v-if="!loading && needs.length"
+          :items="needs"
         />
-        <template v-else-if="upcoming.length">
-          <ListRow
-            v-for="session in upcoming"
+
+        <ListSection
+          v-if="!loading && restOfWeek.length"
+          header="Rest of the week"
+          :count="restOfWeek.length"
+          to="/studio/calendar"
+          link-label="Calendar"
+        >
+          <NuxtLink
+            v-for="session in restOfWeek"
             :key="session.id"
             :to="`/studio/sessions/${session.id}`"
-            :title="sessionName(session)"
-            :subtitle="weekSubtitle(session)"
+            class="s3t-pressable flex min-h-12 items-center gap-3 px-4 py-2 outline-none not-last:shadow-[inset_0_-1px_0_var(--wb-line)] focus-visible:bg-subtle lg:min-h-11"
           >
-            <template #leading>
-              <IconTile
-                :icon="programKindIcon(session.program.kind)"
-                :color="tileColorOf(session.program.color)"
-              />
-            </template>
-            <template #trailing>
-              <span class="w-16 shrink-0">
-                <StatePill
-                  icon="i-lucide-users"
-                  :label="fillLabel(session)"
-                  :tone="needsPeople(session) ? 'alert' : fillTone(session)"
+            <span class="flex w-9 shrink-0 flex-col items-center leading-none">
+              <span class="text-[11px] font-medium text-ink-3">{{ dayParts(session).weekday }}</span>
+              <span class="mt-0.5 text-[15px] font-semibold text-ink tabular-nums">{{ dayParts(session).date }}</span>
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="flex min-w-0 items-center gap-2">
+                <span
+                  class="ax-dot shrink-0"
+                  :style="{ '--tone': toneVar(tileColorOf(session.program.color)) }"
+                  aria-hidden="true"
                 />
+                <span class="truncate text-body font-medium text-ink">{{ sessionName(session) }}</span>
               </span>
-            </template>
-          </ListRow>
-        </template>
-        <EmptyState
-          v-else
-          compact
-          icon="i-lucide-calendar"
-          title="Nothing else this week"
-          description="The next sessions show here."
-        />
-      </ListSection>
+              <span class="mt-px flex min-w-0 items-center gap-x-2.5 text-[12.5px] text-ink-3">
+                <span class="tabular-nums">{{ timeOf(session.starts_at) }}</span>
+                <span
+                  v-if="weekState(session).label"
+                  class="flex shrink-0 items-center gap-1.5"
+                  :class="weekState(session).alert ? 'font-medium text-alert-ink' : 'tabular-nums'"
+                >
+                  <span
+                    v-if="weekState(session).alert"
+                    class="ax-dot"
+                    data-tone="alert"
+                    aria-hidden="true"
+                  />
+                  {{ weekState(session).label }}
+                </span>
+                <span
+                  v-if="(session.pending ?? 0) > 0"
+                  class="truncate font-medium text-alert-ink"
+                >{{ session.pending }} waiting for payment</span>
+              </span>
+            </span>
+            <UIcon
+              name="i-lucide-chevron-right"
+              class="-me-1 size-4 shrink-0 text-ink-3"
+            />
+          </NuxtLink>
+        </ListSection>
 
-      <ListSection
-        :header="`${monthLabel(month)} · Studio`"
-        to="/money"
-        link-label="Money"
-      >
-        <SkeletonRows
-          v-if="loading && !summary"
-          :rows="3"
-          lined
+        <HomeMoneyLine
+          v-if="!loading"
+          :balance="balance"
         />
-        <template
-          v-for="total in flows.length ? flows : totals.slice(0, 1)"
-          v-else
-          :key="total.currency"
-        >
-          <ListRow
-            title="In"
-            :subtitle="total.refunds ? `After ${formatMoney(total.refunds, total.currency)} refunded` : 'Workshops, courses, sales, vouchers'"
-            icon="i-lucide-arrow-down-left"
-            icon-color="green"
-            to="/money"
-            :chevron="false"
-            numeric
-          >
-            <template #value>
-              <span class="font-mono font-medium text-money-in"><WbNumber :value="`+${formatNumber(total.income)}`" /></span>
-              <span class="ms-1 text-[11px] text-ink-3">{{ total.currency }}</span>
-            </template>
-          </ListRow>
-          <ListRow
-            title="Out"
-            subtitle="Rent, materials, payouts, marketing"
-            icon="i-lucide-arrow-up-right"
-            icon-color="red"
-            to="/money"
-            :chevron="false"
-            numeric
-          >
-            <template #value>
-              <span class="font-mono font-medium text-money-out"><WbNumber :value="`−${formatNumber(total.expense)}`" /></span>
-              <span class="ms-1 text-[11px] text-ink-3">{{ total.currency }}</span>
-            </template>
-          </ListRow>
-          <ListRow
-            title="Net"
-            :subtitle="total.payouts && total.net_before_payouts != null ? `${formatSigned(total.net_before_payouts)} before payouts` : 'What the month left'"
-            icon="i-lucide-equal"
-            icon-color="tint"
-            to="/money"
-            :chevron="false"
-            numeric
-          >
-            <template #value>
-              <span
-                class="font-mono font-semibold"
-                :class="total.net < 0 ? 'text-money-out' : 'text-ink'"
-              ><WbNumber :value="formatSigned(total.net)" /></span>
-              <span class="ms-1 text-[11px] text-ink-3">{{ total.currency }}</span>
-            </template>
-          </ListRow>
-        </template>
-      </ListSection>
-
-      <ListSection
-        header="Recent lines"
-        to="/money"
-        link-label="All lines"
-        class="lg:col-span-2 2xl:col-span-1"
-      >
-        <SkeletonRows
-          v-if="loading && !recent.length"
-          :rows="4"
-          avatar
-          lined
-        />
-        <template v-else-if="recent.length">
-          <ListRow
-            v-for="entry in recent"
-            :key="entry.id"
-            :title="lineTitle(entry)"
-            :subtitle="lineSubtitle(entry)"
-            :icon="ENTRY_KINDS[entry.kind].icon"
-            :icon-color="KIND_TILE[entry.kind]"
-            :to="`/money?line=${entry.id}${entry.date.startsWith(month) ? '' : `&month=${entry.date.slice(0, 7)}`}`"
-            :chevron="false"
-            numeric
-          >
-            <template #value>
-              <span
-                class="font-mono font-medium"
-                :class="ENTRY_KINDS[entry.kind].amount"
-              >{{ ENTRY_KINDS[entry.kind].sign }}{{ formatNumber(entry.amount) }}</span>
-              <span class="ms-1 text-[11px] text-ink-3">{{ entry.currency }}</span>
-            </template>
-          </ListRow>
-        </template>
-        <EmptyState
-          v-else
-          compact
-          icon="i-lucide-receipt"
-          title="No lines this month"
-          description="Payments and expenses show here as they come."
-        />
-      </ListSection>
+      </div>
     </div>
+
+    <!-- A phone: Add person in the thumb zone, above the tab bar -->
+    <div
+      v-if="canAct"
+      class="h-14 lg:hidden"
+      aria-hidden="true"
+    />
+    <Teleport to="body">
+      <button
+        v-if="canAct"
+        type="button"
+        class="s3t-thumb"
+        @click="addPerson"
+      >
+        <UIcon
+          name="i-lucide-user-round-plus"
+          class="size-5"
+        />
+        Add person
+      </button>
+    </Teleport>
+
+    <!-- The walk-in and new-profile sheets: the "+" that usually hosts them is hidden here -->
+    <QuickSheets v-if="canAct" />
   </AppPage>
 </template>
+
+<style scoped>
+/* The thumb-zone primary on a phone: the ink pill, 52px, bottom right above the tab bar.
+   From lg the bar's ink pill is the primary and this one is gone */
+@media (min-width: 1024px) {
+  .s3t-thumb { display: none !important; }
+}
+
+.s3t-thumb {
+  position: fixed;
+  right: 16px;
+  bottom: calc(54px + env(safe-area-inset-bottom) + 14px);
+  /* No z-index of its own: painted after the app (over the tab bar's
+     context) and before any sheet that opens later (those come after it
+     in the body), so a sheet always covers it */
+  z-index: auto;
+  display: inline-flex;
+  height: 52px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 22px 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ax-ink-fill);
+  box-shadow: 0 10px 28px -8px rgb(28 22 18 / 45%), 0 2px 6px rgb(28 22 18 / 18%);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ax-on-ink);
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+
+.s3t-thumb:active { transform: scale(0.97); }
+.s3t-thumb:focus-visible { outline: 2px solid var(--ax-data); outline-offset: 3px; }
+
+:global(.dark) .s3t-thumb { box-shadow: 0 10px 28px -8px rgb(0 0 0 / 80%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .s3t-thumb { transition: none; }
+  .s3t-thumb:active { transform: none; }
+}
+</style>

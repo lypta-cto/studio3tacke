@@ -4,6 +4,36 @@ Newest first. One line per piece of work that lands.
 
 ## 2026-12-15
 
+- **Running the studio** (`docs/ux-milica.md`). *Today, navigation,
+  calmer design:* Home is now **Today** (`pages/index.vue`, pieces in
+  `components/home/`, data in `useToday.ts` from existing endpoints only):
+  today's sessions first — the time large, the people by name, "Waiting for
+  payment" / "4,000 RSD to pay" / "Paid" per person, "Needs 1 more" below
+  the minimum, every row opens the session; "Nothing on today" and the next
+  session when empty. Then **Needs you** (hidden when empty): bookings
+  waiting for payment per session, people who came and didn't pay (last 30
+  days), sessions that need people in the next 7 days, next month not filled
+  from the weekly schedule (a `generate` dry run), member cards to print,
+  sessions with no date. Then the rest of the week, compact, and money as
+  one line (total, this month's + / −, "By account" opens the split) instead
+  of four tiles. Quick actions: **Add person** is the page's one primary
+  (ink pill top right on a desk, thumb-zone pill on a phone; opens the
+  walk-in sheet), then Payment in · Expense · New session · More (the rest,
+  grouped). The "+" sheet shows the same four on top and the rest as
+  grouped rows (`components/quick/List.vue`); "Walk-in" is "Add person",
+  "New person" is "New profile", Calendar left the "+". Navigation: the
+  sidebar is Today · Calendar · People · Money, then a quieter group
+  (Courses, Events, Vouchers, Sales, Invoices — grey glyphs, no area crumb);
+  **Sessions left the nav** — Calendar is lit on `/studio`, a session and a
+  booking; **Programs moved to Settings** ("Running the studio" row; its
+  crumb is Settings › Programs); the phone tabs are Today · Calendar ·
+  People · Money · More; ⌘K still finds Programs and Weekly Schedule.
+  Design: more air (AppPage 20 / 24px between blocks), `KpiTile` `lead`
+  (the one key number, larger: Money's Total) and `hide-empty` with
+  `.ax-kpis--fit` (People's tiles, a profile's Member tile, an empty money
+  account close up), "No change this month" and other empty counters gone,
+  captions a touch darker (light and dark), every small control's hit area
+  44px under a finger. Money and People: plainer empty states and footnotes.
 - **Schedule → calendar, made obvious.** Editing a slot in Settings → Weekly
   Schedule now updates its upcoming sessions (time on each one's own day,
   program, min, max, prices, team; a session changed by hand keeps its own
@@ -23,6 +53,41 @@ Newest first. One line per piece of work that lands.
   title or program; the slot's label shows as a small tag only when it says
   more than the weekday ("Subota 1", not "Sreda"). A course slot's price
   reads "9,000 / block" (slot form: "Per block").
+- **Running the studio: calendar, Add person, Mark paid**
+  (`docs/ux-milica.md`). *Calendar:* one page, `/studio/calendar`, with
+  **List** (the week as a table, what `/studio` was; `CalendarWeekList`) and
+  **Month** (the grid on a desk, weeks of rows on a phone; Agenda folded
+  in). `?view=list|month` (old `agenda` → list), else the last one used,
+  else List on a phone and Month on a desk; switching keeps the period.
+  `/studio` redirects there keeping `?week=` and `?add=`. Page buttons:
+  "Copy Free Places" and a "…" menu (print the month, new course schedule,
+  weekly schedule). Tiles: Places taken, Need people (only when there are
+  any), Not paid yet. *Add person* (`studio/WalkIn.vue`, same name and
+  props, title "Add person"): who (search the book, or a new name and an
+  optional phone), which session (asked only when not given; "Just save
+  the person"), "Comes for" on a course session — This class · Course block
+  · Make-up (a make-up only for someone with a block with classes left) —
+  how many, the price, and **Paid now?** — cash jar · card · transfer (the
+  active Money accounts, `booking/PaidHow.vue`) or Not yet; the last answer
+  is remembered (`usePaidInto`, localStorage). Someone new without a
+  payment shows as "Waiting for payment" until they pay. Calendar's
+  `?add=booking` opens it with no session. *Session page:* the name, date,
+  time and team on top, then the people; one primary **Add person** (ink
+  pill top right on a desk, thumb-zone pill on a phone, outline button in
+  the empty state "Nobody yet"); details, team and money below; Move ·
+  Done · Cancel · Delete in the "…" menu. Tiles: Coming x / max ("Needs 1
+  more" / "3 free" / "Full") and Owes (only when someone does). Each
+  unpaid row has **Mark paid** (`booking/MarkPaid.vue`): one tap pays what
+  is left into the last account used (paying in full confirms a new
+  guest's place), the arrow picks another account or "Other amount…"
+  (`PayForm`) and the row's other actions; the toast has Undo (deletes the
+  Money line and puts the place back to waiting if it was). Row words come
+  from `paymentWords()` in `useStudio.ts`: "Paid", "Waiting for payment",
+  "Paid 2,000 of 4,000". The booking page gets Mark paid in its header and
+  the same words. *Plain words:* "Below min" / "1 / min 2" is "Needs 1
+  more" (`needsMoreLabel`, also `stateOf`'s label), "Pending" is "Waiting
+  for payment", "Book" is "Add person", empty counters are hidden
+  (calendar, session page, schedule and session forms).
 
 - **v2: balance per account, people and companies, membership, schedule,
   calendar, confirmation** (`docs/v2-spec.md` §1–5; backend migration

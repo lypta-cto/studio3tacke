@@ -7,14 +7,15 @@ import type { CalendarSession } from '~/composables/useSchedule'
  *
  *   18:00 • Free theme workshop      [+]
  *   [Subota 1] Workshop
- *   4 / 6  ▬▬▬▬──   2 pending      M T
+ *   4 / 6  ▬▬▬▬──                 M T
+ *   • 2 waiting for payment
  *
  * the time, the program's dot and the session's name (its own title, else
  * the program's), the slot's label as a small tag when it says more than
  * the day ("Subota 1", not "Sreda"), filled / max with a tiny bar, the
- * state — below the minimum in the alert colour ("1 / min 2") only in the
- * next 7 days (further out "6 free"), full in amber, OK quiet — the pending
- * bookings in the data colour, and who works it. The block opens the
+ * state — "Needs 1 more" in the alert colour only in the next 7 days
+ * (further out "6 free"), full in amber, OK quiet — who works it, and the
+ * bookings still waiting for payment in the data colour. The block opens the
  * session; the "+" books someone on it (`book`).
  */
 const props = defineProps<{
@@ -47,7 +48,7 @@ const shown = computed(() => shownState(props.session))
       :to="to"
       class="block min-w-0 rounded-[8px] px-1.5 pt-1 pb-1.5 outline-none focus-visible:ring-2 focus-visible:ring-(--ax-data)"
       :class="bookable ? 'pe-6' : ''"
-      :title="`${name} · ${timeOf(session.starts_at)}–${timeOf(session.ends_at)} · ${state.title}${session.pending ? ` · ${session.pending} pending` : ''}`"
+      :title="`${name} · ${timeOf(session.starts_at)}–${timeOf(session.ends_at)} · ${state.title}${session.pending ? ` · ${session.pending} waiting for payment` : ''}`"
     >
       <span class="flex min-w-0 items-center gap-1">
         <span class="shrink-0 font-mono text-[10.5px] font-medium text-ink">{{ timeOf(session.starts_at) }}</span>
@@ -70,7 +71,7 @@ const shown = computed(() => shownState(props.session))
       </span>
       <span class="mt-1 flex items-center gap-1.5">
         <span
-          class="shrink-0 font-mono text-[10.5px] font-medium tabular-nums"
+          class="shrink-0 text-[10.5px] font-medium tabular-nums"
           :class="shown === 'below_min' ? 'text-alert-ink' : shown === 'full' ? 'text-amber' : 'text-ink-2'"
         >{{ cancelled ? 'Cancelled' : state.short }}</span>
         <span
@@ -94,21 +95,21 @@ const shown = computed(() => shownState(props.session))
       </span>
       <span
         v-if="session.pending && !cancelled"
-        class="mt-0.5 flex items-center gap-1 text-[10.5px] font-medium text-data-ink"
+        class="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] font-medium text-data-ink"
       >
         <span
-          class="ax-dot"
+          class="ax-dot shrink-0"
           data-tone="data"
           aria-hidden="true"
-        />{{ session.pending }} pending
+        /><span class="truncate">{{ session.pending }} waiting for payment</span>
       </span>
     </NuxtLink>
     <button
       v-if="bookable"
       type="button"
       class="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-(--wb-panel) hover:text-ink focus-visible:outline-2 focus-visible:outline-(--ax-data) pointer-coarse:size-8"
-      :aria-label="`Book someone on ${name}, ${timeOf(session.starts_at)}`"
-      title="Book"
+      :aria-label="`Add a person to ${name}, ${timeOf(session.starts_at)}`"
+      title="Add person"
       :disabled="busy"
       @click="emit('book', session)"
     >

@@ -296,7 +296,7 @@ const programPrice = computed(() => {
       </FieldRow>
     </ListSection>
 
-    <ListSection footer="A session below the min shows in the alert colour; max is its places.">
+    <ListSection footer="With fewer people than the min, a session says “Needs N more”. Max is its places.">
       <FieldRow
         label="Min people"
         :hint="form.min_people === null ? 'Not set' : undefined"

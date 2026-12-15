@@ -19,6 +19,8 @@ const props = withDefaults(defineProps<{
   companies?: boolean
   /** Ask for a phone and Instagram for someone new (default on) */
   contacts?: boolean
+  /** With `contacts`: the Instagram row too (default on; Add person asks only the phone) */
+  instagram?: boolean
   /** Not offered (already on the session) */
   exclude?: string[]
   header?: string
@@ -30,6 +32,7 @@ const props = withDefaults(defineProps<{
   placeholder: 'Type a name',
   companies: false,
   contacts: true,
+  instagram: true,
   exclude: () => [],
   header: undefined,
   footer: undefined,
@@ -202,7 +205,10 @@ function facts(client: Client) {
               @update:model-value="model = { ...model, phone: String($event) }"
             />
           </FieldRow>
-          <FieldRow label="Instagram">
+          <FieldRow
+            v-if="instagram"
+            label="Instagram"
+          >
             <UInput
               :model-value="model.instagram"
               variant="none"

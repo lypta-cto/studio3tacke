@@ -2,8 +2,10 @@
 import type { QuickAction, QuickGroup } from '~/composables/useQuickActions'
 
 /**
- * The quick actions as small labelled groups of tiles: People and Sell side
- * by side (two tiles each), then Studio and Money (four each). Home shows it
+ * The quick actions as small labelled groups of tiles: a group of two sits
+ * beside the next one of two, a larger group takes the row (its tiles share
+ * it evenly); a group with no label (the four daily ones on top of the "+")
+ * gets no heading. Home shows it
  * on the page (white tiles with a hairline ring that lift under the
  * pointer); the "+" shows the same grid on its platter, so both entry points
  * agree. Each tile wears its soft coloured tile; the prominent action (the
@@ -13,7 +15,7 @@ import type { QuickAction, QuickGroup } from '~/composables/useQuickActions'
  */
 withDefaults(defineProps<{
   groups: QuickGroup[]
-  /** On the "+" sheet's platter: tiles on the grouped fill, tighter */
+  /** On a sheet's platter: tiles on the grouped fill, the glyph always over the word */
   inSheet?: boolean
 }>(), {
   inSheet: false
@@ -34,19 +36,23 @@ const emit = defineEmits<{ select: [QuickAction] }>()
       :class="group.actions.length > 2 ? 'col-span-4' : 'col-span-2'"
       :aria-label="group.label"
     >
-      <h3 class="truncate px-1 pb-2 text-[10.5px] leading-4 font-medium tracking-[0.06em] text-ink-3 uppercase">
+      <h3
+        v-if="group.label"
+        class="truncate px-1 pb-2 text-[12px] leading-4 font-medium text-ink-3"
+      >
         {{ group.label }}
       </h3>
       <div
         class="grid gap-2 sm:gap-3"
-        :class="group.actions.length > 2 ? 'grid-cols-4' : 'grid-cols-2'"
+        :style="{ gridTemplateColumns: `repeat(${group.actions.length > 2 ? group.actions.length : 2}, minmax(0, 1fr))` }"
       >
         <button
           v-for="action in group.actions"
           :key="action.id"
           type="button"
-          class="group/tile flex min-h-[84px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl px-1 py-3 text-center outline-none transition-[box-shadow,background-color,transform] duration-200 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-data/40 motion-reduce:transition-none motion-reduce:active:scale-100 sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:text-start lg:min-h-14"
+          class="group/tile flex min-h-[84px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl px-1 py-3 text-center outline-none transition-[box-shadow,background-color,transform] duration-200 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-data/40 motion-reduce:transition-none motion-reduce:active:scale-100"
           :class="[
+            inSheet ? 'min-h-[76px]' : 'sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:text-start lg:min-h-14',
             action.prominent
               ? 'bg-data-soft text-data-ink shadow-[0_0_0_1px_color-mix(in_oklab,var(--ax-data)_22%,transparent)] hover:shadow-[0_0_0_1px_color-mix(in_oklab,var(--ax-data)_40%,transparent)]'
               : inSheet

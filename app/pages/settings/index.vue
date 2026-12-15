@@ -3,7 +3,8 @@ import type { ScheduleSlot } from '~/composables/useSchedule'
 
 /**
  * Settings — you (profile), the studio (name, tagline), how it runs (the
- * weekly schedule and workshop types → `/settings/schedule`; the payment
+ * weekly schedule and workshop types → `/settings/schedule`; the programs
+ * → `/studio/programs`, out of the sidebar since 2026-12-15; the payment
  * instructions copied to a new guest; accounts and categories), how it
  * looks (light / dark, the accent) and who works (the team).
  *
@@ -298,6 +299,13 @@ async function saveAll() {
             icon="i-lucide-calendar-range"
             icon-color="red"
             to="/settings/schedule"
+          />
+          <ListRow
+            title="Programs"
+            subtitle="Workshops, courses, events and services: prices, lengths, colours"
+            icon="i-lucide-shapes"
+            icon-color="orange"
+            to="/studio/programs"
           />
           <ListRow
             title="Accounts and Categories"

@@ -489,7 +489,7 @@ async function generated(_result: GenerateResult) {
         />
         <ListRow
           title="Calendar"
-          subtitle="The month: who is booked, what is below min, free seats"
+          subtitle="The month: who is coming, what needs people, free places"
           icon="i-lucide-calendar-range"
           icon-color="red"
           to="/studio/calendar"

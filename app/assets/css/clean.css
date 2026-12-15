@@ -829,3 +829,58 @@ button.ax-kpi:focus-visible { outline: 2px solid var(--ax-data); outline-offset:
 /* The currency after a KPI figure: smaller and grey, so the figure keeps its room */
 .ax-kpi__unit { margin-inline-start: 0.3em; font-size: 0.5em; font-weight: 500; letter-spacing: 0; color: var(--wb-ink-3); }
 .ax-kpi__value--out .ax-kpi__unit { color: inherit; opacity: 0.7; }
+
+/* The sidebar's quieter group (Courses, Events, Vouchers, Sales, Invoices):
+   grey glyph, grey label, until it is the current page */
+.ax-side__row--quiet { color: var(--wb-ink-2); }
+.ax-side__row--quiet .ax-i { color: var(--ax-icon); }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Calmer (2026-12-15, docs/ux-milica.md §7): more air, the one key number
+   larger, tiles that close up when one hides, 44px targets under a finger
+══════════════════════════════════════════════════════════════════════ */
+
+/* A row of tiles where some may hide (KpiTile `hide-empty`): from lg the
+   visible ones share the row evenly, whatever --ax-kpis says */
+@media (min-width: 1024px) {
+  .ax-kpis.ax-kpis--fit { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+
+/* The page's one key number (KpiTile `lead`) */
+.ax-kpi--lead .ax-kpi__value { font-size: 34px; line-height: 36px; }
+@media (max-width: 639.98px) {
+  .ax-kpi--lead .ax-kpi__value { font-size: 28px; line-height: 32px; }
+}
+
+/* A little more room in a tile's well */
+.ax-kpi__well { gap: 14px; padding: 14px 16px 16px; }
+@media (max-width: 639.98px) {
+  .ax-kpi__well { padding: 12px 12px 14px; }
+}
+
+/* Under a finger every small control reaches 44px: its hit area grows
+   past its drawn edge, so nothing in a toolbar moves */
+@media (pointer: coarse) {
+  .ax-icon-btn,
+  .ax-clear,
+  .ax-chip,
+  .ax-more,
+  .ax-btn,
+  .dt-pill {
+    position: relative;
+  }
+
+  .ax-icon-btn::after,
+  .ax-more::after,
+  .ax-chip::after,
+  .dt-pill::after,
+  .ax-clear::after,
+  .ax-btn::after {
+    position: absolute;
+    inset: -7px -2px;
+    content: '';
+  }
+
+  .ax-icon-btn::after,
+  .ax-more::after { inset: -7px; }
+}

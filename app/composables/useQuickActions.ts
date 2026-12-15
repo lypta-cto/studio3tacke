@@ -27,22 +27,31 @@ export interface QuickGroup {
 /** Sheets that open where she is, without going to another page */
 export type QuickSheet = 'walkin' | 'client'
 
+/** The four she uses daily, up front on Today and on top of the "+" (docs/ux-milica.md §6) */
+export const DAILY_ACTIONS = ['walkin', 'payment', 'expense', 'session'] as const
+
 /**
- * What the one "+" asks: *what happened?* (docs/v1-spec.md, simplicity rules),
- * in four groups that Home shows as tiles and the "+" as sections:
+ * What the one "+" asks: *what happened?* (docs/v1-spec.md, simplicity rules).
  *
- * - **People** — Walk-in (find or add someone, sign them up, take the
- *   payment: `StudioWalkIn`), New person (the profile only);
+ * **Up front, the four she uses daily** (`daily`): Add person (find or add
+ * someone, put them on a session, take the payment: `StudioWalkIn`), Payment
+ * in (asks what for first), Expense, New session. **The rest behind More**
+ * (`moreGroups`), in groups:
+ *
+ * - **People** — New profile (the profile only, no session), Join /
+ *   membership (the tablet's form);
  * - **Sell** — Voucher, Product sale;
- * - **Studio** — Session, Course block, Event, Service;
- * - **Money** — Payment in (asks what for first), Expense, Transfer, Count
- *   the jar.
+ * - **Studio** — Course block, Event, Service;
+ * - **Money** — Transfer, Count the jar.
+ *
+ * `groups` still holds every choice in its group (the four included), for
+ * anything that reads the whole set.
  *
  * A choice either opens a sheet right here (`sheet`, hosted by `QuickSheets`
- * inside the "+") or routes to the page that owns the form with `?add=<id>`;
- * that page opens its sheet and clears the query (`consumeAdd`). A screen
- * that later owns a new form adds its choice here and reads `?add=` the same
- * way.
+ * inside the "+", or on Today) or routes to the page that owns the form with
+ * `?add=<id>`; that page opens its sheet and clears the query (`consumeAdd`).
+ * A screen that later owns a new form adds its choice here and reads `?add=`
+ * the same way.
  */
 export function useQuickActions() {
   const router = useRouter()
@@ -77,8 +86,8 @@ export function useQuickActions() {
         id: 'people',
         label: 'People',
         actions: [
-          { id: 'walkin', label: 'Walk-in', icon: 'i-lucide-door-open', color: 'tint', prominent: true, run: () => show('walkin') },
-          { id: 'client', label: 'New person', icon: 'i-lucide-user-round-plus', color: 'blue', run: () => show('client') },
+          { id: 'walkin', label: 'Add person', icon: 'i-lucide-user-round-plus', color: 'tint', prominent: true, run: () => show('walkin') },
+          { id: 'client', label: 'New profile', icon: 'i-lucide-contact-round', color: 'blue', run: () => show('client') },
           // The tablet's join form for a guest (and the membership card)
           { id: 'join', label: 'Join / membership', icon: 'i-lucide-id-card', color: 'orange', run: () => router.push('/join') }
         ]
@@ -95,8 +104,7 @@ export function useQuickActions() {
         id: 'studio',
         label: 'Studio',
         actions: [
-          { id: 'session', label: 'Session', icon: 'i-lucide-calendar-plus', color: 'red', run: () => go('/studio', 'session') },
-          { id: 'calendar', label: 'Calendar', icon: 'i-lucide-calendar-range', color: 'red', run: () => router.push('/studio/calendar') },
+          { id: 'session', label: 'New session', icon: 'i-lucide-calendar-plus', color: 'red', run: () => go('/studio', 'session') },
           { id: 'enrollment', label: 'Course block', icon: 'i-lucide-layers', color: 'teal', run: () => go('/studio/courses', 'enrollment') },
           { id: 'event', label: 'Event', icon: 'i-lucide-party-popper', color: 'pink', run: () => go('/studio/events', 'event') },
           { id: 'service', label: 'Service', icon: 'i-lucide-flame', color: 'orange', run: () => go('/studio/sales', 'service') }
@@ -118,6 +126,18 @@ export function useQuickActions() {
   /** Every choice, in the groups' order */
   const actions = computed<QuickAction[]>(() => groups.value.flatMap(group => group.actions))
 
+  const isDaily = (action: QuickAction) => (DAILY_ACTIONS as readonly string[]).includes(action.id)
+
+  /** The four up front, in their order: Add person, Payment in, Expense, New session */
+  const daily = computed<QuickAction[]>(() => DAILY_ACTIONS
+    .map(id => actions.value.find(action => action.id === id))
+    .filter((action): action is QuickAction => !!action))
+
+  /** Everything else, still grouped — behind "More" */
+  const moreGroups = computed<QuickGroup[]>(() => groups.value
+    .map(group => ({ ...group, actions: group.actions.filter(action => !isDaily(action)) }))
+    .filter(group => group.actions.length))
+
   /**
    * For the page that owns a form: call with the ids it handles; returns the
    * one asked for (once) and clears `?add=` so a reload or back does not
@@ -135,5 +155,5 @@ export function useQuickActions() {
     }, { immediate: true })
   }
 
-  return { groups, actions, paymentFor, sheet, changed, consumeAdd }
+  return { groups, actions, daily, moreGroups, paymentFor, sheet, changed, consumeAdd }
 }

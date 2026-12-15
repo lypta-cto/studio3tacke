@@ -33,6 +33,8 @@ export interface PageCrumb {
  *   header (20px, with `description` under it) — content, not a page title.
  *   A list page shows `description` as one quiet line, if at all.
  * - `#header` sits above the content (a period switch, a search, chips).
+ * - **Air**: 20px between blocks on a phone, 24px on a desk (calmer since
+ *   2026-12-15); the content starts 20 / 28px under the bar.
  * - **Width**: the bar's items and the content share one column (`COLUMN`):
  *   the panel's full width, sides 16 / 24 / 32 / 40 px (phone / tablet /
  *   desk / wide), capped at 96rem only on a very large display.
@@ -247,7 +249,7 @@ function goBack() {
            half-typed form — on every change -->
       <div
         :key="$route.path"
-        class="app-page-in pt-4 pb-[calc(56px+env(safe-area-inset-bottom)+2rem)] lg:pt-5 lg:pb-12"
+        class="app-page-in pt-5 pb-[calc(56px+env(safe-area-inset-bottom)+2rem)] lg:pt-7 lg:pb-14"
         :class="COLUMN"
       >
         <!-- A record's own header: its name and one line of facts -->
@@ -274,12 +276,12 @@ function goBack() {
 
         <div
           v-if="$slots.header"
-          class="mb-4 lg:mb-5"
+          class="mb-5 lg:mb-6"
         >
           <slot name="header" />
         </div>
 
-        <div class="flex flex-col gap-4 lg:gap-5">
+        <div class="flex flex-col gap-5 lg:gap-6">
           <slot />
         </div>
       </div>

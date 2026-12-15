@@ -1,32 +1,29 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
 import type { DtTab } from '~/utils/dataTable'
-import type { ProgramKind } from '~/composables/useStudio'
+import type { ProgramKind, StudioSession } from '~/composables/useStudio'
 import type { CalendarMonth, CalendarSession } from '~/composables/useSchedule'
 
 /**
- * Calendar and occupancy (v2-spec §5) — the screen for "how do people
- * spread across the workshops": the month, every session with its time,
- * name, who works it and **filled / max**; below the minimum in the alert
- * colour ("1 / min 2") only within the next 7 days (further out it reads
- * "6 free"), full in amber, the pending bookings counted.
+ * Calendar — the one place for sessions (docs/ux-milica.md, "Fewer places"),
+ * two views of the same sessions:
  *
- * 1. The period: ‹ month ›, This month; Copy free places · Print · the
- *    sessions list · Weekly schedule.
- * 2. The month's plan as KPI tiles: sessions, seats (sessions × max —
- *    "8 × 6 = 48"), booked (pending apart), free, need people in the next
- *    7 days (a filter).
- * 3. One sheet (docs/style.md → A calendar): first a quiet banner when the
- *    weekly schedule has days in this month with no session yet ("February
- *    has 21 sessions … not added yet · Add Them": a dry run of
- *    `/studio/schedule/generate` from today on, then the real one), or "Set
- *    up your weekly schedule" when there is none. Then Month (a grid of
- *    days, today ringed) or Agenda (a row per session, days and weeks as
- *    bands; the phone's view). Kinds as pills. A block opens the session;
- *    its "+" opens the walk-in sheet with that session chosen
- *    (CalendarBookFlow).
+ * - **List** — the week, a band per day (`CalendarWeekList`; what `/studio`
+ *   was): who is coming, places in words ("Needs 1 more", "4 / 6", "Full"),
+ *   who still has to pay. `?week=` is its Monday.
+ * - **Month** — the month's grid on a desk; on a phone the same month as a
+ *   list of weeks (a 7-column grid does not read at 375 px). The weekly
+ *   schedule's missing sessions ("February has 20 sessions … · Add Them"),
+ *   "Need people" as a filter. `?month=`, `?kind=`.
  *
- * The query keeps the month, the kind and the view (`?month=2027-01&kind=
- * workshop&view=agenda`), so back and a shared link land on the same page.
+ * The view is `?view=list|month` (the old `agenda` is the list), else the
+ * last one she picked, else List on a phone and Month on a desk. Switching
+ * keeps the period: the week's month, or the month's first (or this) week.
+ * `/studio` redirects here with `view=list`, its `?week=` and `?add=` kept;
+ * `?add=session|series` opens a new session, `?add=booking` Add person.
+ *
+ * Red ("Needs 1 more") only within the next 7 days; further out a session
+ * reads "6 free".
  */
 const route = useRoute()
 const router = useRouter()
@@ -35,36 +32,96 @@ const toast = useToast()
 const { can } = useAuth()
 const phone = usePhone()
 const { changed } = useQuickActions()
+const { programs, ensure, refresh: refreshLookups } = useLookups()
 
 // --- The query --------------------------------------------------------------------
 
 type Kind = 'all' | 'workshop' | 'course'
-type View = 'month' | 'agenda'
+type View = 'list' | 'month'
+
+const VIEW_KEY = 's3t-calendar-view'
+const lastView = ref<View | null>(null)
+onMounted(() => {
+  const stored = localStorage.getItem(VIEW_KEY)
+  lastView.value = stored === 'list' || stored === 'month' ? stored : null
+})
+
+const view = computed<View>(() => {
+  const value = String(route.query.view ?? '')
+  if (value === 'month') {
+    return 'month'
+  }
+  if (value === 'list' || value === 'agenda') {
+    return 'list'
+  }
+  return lastView.value ?? (phone.value ? 'list' : 'month')
+})
+
+const today = todayIso()
+const thisWeek = weekStart(today)
 
 const month = computed(() => {
   const value = String(route.query.month ?? '')
   return /^\d{4}-\d{2}$/.test(value) ? value : thisMonth()
 })
-const kind = computed<Kind>(() => (['workshop', 'course'].includes(String(route.query.kind)) ? String(route.query.kind) as Kind : 'all'))
-const view = computed<View>(() => {
-  const value = String(route.query.view ?? '')
-  return value === 'month' || value === 'agenda' ? value : phone.value ? 'agenda' : 'month'
+const week = computed(() => {
+  const value = String(route.query.week ?? '')
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? weekStart(value) : thisWeek
 })
+const kind = computed<Kind>(() => (['workshop', 'course'].includes(String(route.query.kind)) ? String(route.query.kind) as Kind : 'all'))
 
 function go(patch: Record<string, string | undefined>) {
   router.replace({ query: { ...route.query, ...patch } })
 }
 
-function setMonth(value: string) {
-  go({ month: value === thisMonth() ? undefined : value })
+function setView(next: View) {
+  localStorage.setItem(VIEW_KEY, next)
+  lastView.value = next
+  if (next === 'month') {
+    // The week's month — its Thursday decides, as calendars do
+    const m = addDays(week.value, 3).slice(0, 7)
+    go({ view: 'month', month: m === thisMonth() ? undefined : m, week: undefined })
+  } else {
+    const w = month.value === thisMonth() ? thisWeek : weekStart(`${month.value}-01`)
+    go({ view: 'list', week: w === thisWeek ? undefined : w, month: undefined })
+  }
 }
 
-// --- Data -------------------------------------------------------------------------
+const viewItems = [
+  { label: 'List', value: 'list' as View, icon: 'i-lucide-list' },
+  { label: 'Month', value: 'month' as View, icon: 'i-lucide-calendar-days' }
+]
+
+// --- The period ---------------------------------------------------------------------
+
+const weekEnd = computed(() => addDays(week.value, 6))
+
+const periodLabel = computed(() => view.value === 'list' ? rangeLabel(week.value, weekEnd.value) : monthLabel(month.value))
+const atNow = computed(() => view.value === 'list' ? week.value === thisWeek : month.value === thisMonth())
+
+function shift(by: number) {
+  if (view.value === 'list') {
+    const w = addDays(week.value, 7 * by)
+    go({ week: w === thisWeek ? undefined : w })
+  } else {
+    const m = shiftMonth(month.value, by)
+    go({ month: m === thisMonth() ? undefined : m })
+  }
+}
+
+function backToNow() {
+  go(view.value === 'list' ? { week: undefined } : { month: undefined })
+}
+
+// --- The month ----------------------------------------------------------------------
 
 const data = ref<CalendarMonth | null>(null)
 const loading = ref(true)
 
 async function load() {
+  if (view.value !== 'month') {
+    return
+  }
   loading.value = true
   try {
     data.value = await api.calendar({ month: month.value, ...(kind.value === 'all' ? {} : { kind: kind.value as ProgramKind }) })
@@ -75,15 +132,27 @@ async function load() {
   }
 }
 
-onMounted(load)
-watch([month, kind], load)
-// A walk-in booked from the "+" moves the numbers
-watch(changed, load)
+onMounted(() => {
+  load()
+  ensure('programs')
+})
+watch([month, kind, view], load)
 
-const belowOnly = ref(false)
+const weekList = useTemplateRef<{ reload: () => Promise<void> }>('weekList')
+const listCount = ref<number | null>(null)
+
+function reloadAll() {
+  load()
+  weekList.value?.reload()
+}
+
+// Someone added from the "+" moves the numbers
+watch(changed, reloadAll)
+
+const needOnly = ref(false)
 
 const sessions = computed(() => (data.value?.sessions ?? [])
-  .filter(s => !belowOnly.value || needsPeople(s))
+  .filter(s => !needOnly.value || needsPeople(s))
   .sort((a, b) => a.starts_at.localeCompare(b.starts_at)))
 
 const summary = computed(() => data.value?.summary ?? null)
@@ -97,41 +166,18 @@ const byDay = computed(() => {
   return map
 })
 
-// --- The tiles ----------------------------------------------------------------------
-
-/** "8 × 6 = 48" when every session has the same max; else "Σ max of 11" */
-const seatsFoot = computed(() => {
-  const counted = (data.value?.sessions ?? []).filter(s => s.state !== 'cancelled' && s.max_people)
-  if (!counted.length) {
-    return 'no session has a max'
-  }
-  const maxes = new Set(counted.map(s => s.max_people))
-  return maxes.size === 1
-    ? `${counted.length} × ${counted[0]!.max_people} = ${summary.value?.seats ?? 0}`
-    : `Σ max of ${counted.length} sessions`
-})
-
 const fullPct = computed(() => summary.value?.seats ? Math.round((summary.value.booked / summary.value.seats) * 100) : null)
-
-const pendingCount = computed(() => (data.value?.sessions ?? []).reduce((sum, s) => sum + (s.state === 'cancelled' ? 0 : s.pending), 0))
-
+const waitingCount = computed(() => (data.value?.sessions ?? []).reduce((sum, s) => sum + (s.state === 'cancelled' ? 0 : s.pending), 0))
 /** Below their minimum in the next 7 days — the only ones worth the alert colour */
 const needPeople = computed(() => (data.value?.sessions ?? []).filter(needsPeople).length)
 
-// --- The sheet ------------------------------------------------------------------------
-
-const viewTabs = computed<DtTab[]>(() => [
-  { key: 'month', label: 'Month' },
-  { key: 'agenda', label: 'Agenda', n: sessions.value.length }
-])
-
-const kinds = computed(() => {
+const kindTabs = computed<DtTab[]>(() => {
   const by = summary.value?.by_kind ?? []
   const n = (k: ProgramKind) => by.find(b => b.kind === k)?.sessions
   return [
-    { value: 'all' as Kind, label: 'All', icon: 'i-lucide-calendar' },
-    { value: 'workshop' as Kind, label: 'Workshops', dot: 'var(--s3t-sys-orange)', n: kind.value === 'all' || kind.value === 'workshop' ? n('workshop') : undefined },
-    { value: 'course' as Kind, label: 'Courses', dot: 'var(--s3t-sys-teal)', n: kind.value === 'all' || kind.value === 'course' ? n('course') : undefined }
+    { key: 'all', label: 'All', n: kind.value === 'all' ? summary.value?.sessions : undefined },
+    { key: 'workshop', label: 'Workshops', dot: 'var(--s3t-sys-orange)', n: kind.value === 'all' || kind.value === 'workshop' ? n('workshop') : undefined },
+    { key: 'course', label: 'Courses', dot: 'var(--s3t-sys-teal)', n: kind.value === 'all' || kind.value === 'course' ? n('course') : undefined }
   ]
 })
 
@@ -147,19 +193,18 @@ const weeks = computed(() => {
   return out
 })
 
-/** The agenda: the month's weeks that have sessions, then their days */
-const agendaWeeks = computed(() => weeks.value
+/** A phone's month: the weeks that have sessions, then their days */
+const monthWeeks = computed(() => weeks.value
   .map(days => ({
     monday: days[0]!,
     days: days.filter(d => d.slice(0, 7) === month.value && byDay.value.get(d)?.length)
   }))
   .filter(w => w.days.length))
 
-/** On a phone in this month, the weeks before this one fold away */
-const today = todayIso()
+/** In this month, the weeks gone by fold away */
 const pastOpen = ref(false)
-const pastWeeks = computed(() => month.value === thisMonth() ? agendaWeeks.value.filter(w => addDays(w.monday, 6) < today) : [])
-const currentWeeks = computed(() => agendaWeeks.value.filter(w => !pastWeeks.value.includes(w)))
+const pastWeeks = computed(() => month.value === thisMonth() ? monthWeeks.value.filter(w => addDays(w.monday, 6) < today) : [])
+const currentWeeks = computed(() => monthWeeks.value.filter(w => !pastWeeks.value.includes(w)))
 
 /** "21 – 27 Dec" — the month is on screen, the year too */
 function weekLabel(monday: string) {
@@ -174,20 +219,20 @@ function weekFigures(monday: string) {
   return { count: list.length, seats, taken, low }
 }
 
-// --- Booking from a block -------------------------------------------------------------
+// --- Add person from a session ----------------------------------------------------------
 
 const bookFlow = useTemplateRef<{ start: (id: string) => Promise<void>, busy: string | null }>('bookFlow')
 const writable = computed(() => can('member'))
 
 function bookable(s: CalendarSession) {
-  return writable.value && s.state !== 'cancelled' && s.status !== 'done' && dayOfIso(s.starts_at) >= today
+  return writable.value && s.state !== 'cancelled' && s.status !== 'done' && s.kind !== 'event' && dayOfIso(s.starts_at) >= today
 }
 
-function book(s: CalendarSession) {
-  bookFlow.value?.start(s.id)
+function book(id: string) {
+  bookFlow.value?.start(id)
 }
 
-// --- Sessions from the weekly schedule not added yet ---------------------------------
+// --- Sessions from the weekly schedule not added yet ----------------------------------
 
 /** Active slots (null: not known yet) */
 const slotCount = ref<number | null>(null)
@@ -205,7 +250,7 @@ let asked = 0
 async function loadMissing() {
   const ask = ++asked
   const range = fillRange.value
-  if (!writable.value || !range || !slotCount.value) {
+  if (view.value !== 'month' || !writable.value || !range || !slotCount.value) {
     missing.value = 0
     return
   }
@@ -234,7 +279,7 @@ onMounted(async () => {
   await loadSlots()
   await loadMissing()
 })
-watch(month, loadMissing)
+watch([month, view], loadMissing)
 watch(changed, loadMissing)
 
 /** "February", or "February 2028" when it isn't this year */
@@ -261,74 +306,130 @@ async function addMissing() {
 
 const noSchedule = computed(() => slotCount.value === 0)
 
-// --- Sheets and print -----------------------------------------------------------------
+// --- New sessions ------------------------------------------------------------------------
+
+const formOpen = ref(false)
+const series = ref(false)
+const newDay = ref<string | undefined>(undefined)
+
+function newSession(asSeries: boolean, day?: string) {
+  series.value = asSeries
+  // A day in the past is not where a new session usually goes
+  const start = view.value === 'list' ? week.value : first.value
+  const end = view.value === 'list' ? weekEnd.value : last.value
+  newDay.value = day ?? (today >= start && today <= end ? today : start)
+  formOpen.value = true
+}
+
+async function created(made: StudioSession[]) {
+  const one = made[0]
+  if (!one) {
+    return
+  }
+  const day = dayOfIso(one.starts_at)
+  toast.add({
+    title: made.length === 1 ? 'Session added' : `${made.length} sessions added`,
+    description: made.length === 1
+      ? `${sessionName(one)}, ${weekdayOf(day)} ${shortDate(day)} at ${timeOf(one.starts_at)}`
+      : `From ${shortDate(day)} to ${shortDate(dayOfIso(made.at(-1)!.starts_at))}`,
+    color: 'success',
+    icon: 'i-lucide-calendar-check'
+  })
+  // Show where it landed
+  if (view.value === 'list' && weekStart(day) !== week.value) {
+    go({ week: weekStart(day) === thisWeek ? undefined : weekStart(day) })
+  } else if (view.value === 'month' && day.slice(0, 7) !== month.value) {
+    go({ month: day.slice(0, 7) === thisMonth() ? undefined : day.slice(0, 7) })
+  } else {
+    reloadAll()
+  }
+  await refreshLookups('programs')
+}
+
+// --- Add person with no session chosen (the "+" → Payment in → Workshop booking) ------------
+
+const addOpen = ref(false)
+
+// The one "+" lands here (via /studio) as ?add=session | series | booking
+useQuickActions().consumeAdd(['session', 'series', 'booking'] as const, (what) => {
+  if (what === 'booking') {
+    addOpen.value = true
+  } else {
+    newSession(what === 'series')
+  }
+})
+
+// --- The quiet actions ------------------------------------------------------------------------
 
 const freeOpen = ref(false)
 
-function print() {
-  window.print()
-}
-
 const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kind.value === 'course' ? 'Courses' : 'All sessions')
+
+const menu = computed<DropdownMenuItem[][]>(() => [
+  [
+    { label: 'Copy Free Places', icon: 'i-lucide-message-square-text', onSelect: () => { freeOpen.value = true } },
+    ...(view.value === 'month' ? [{ label: 'Print the Month', icon: 'i-lucide-printer', onSelect: () => { window.print() } }] : [])
+  ],
+  ...(writable.value
+    ? [[
+        { label: 'New Course Schedule', icon: 'i-lucide-calendar-range', onSelect: () => newSession(true) },
+        { label: 'Weekly Schedule', icon: 'i-lucide-repeat', to: '/settings/schedule' }
+      ]]
+    : [])
+])
 </script>
 
 <template>
   <AppPage
     title="Calendar"
-    :count="data ? data.summary.sessions : null"
+    :count="view === 'list' ? listCount : (data ? data.summary.sessions : null)"
   >
     <template #actions>
       <UButton
-        icon="i-lucide-list"
+        icon="i-lucide-message-square-text"
+        label="Copy Free Places"
         color="neutral"
         variant="ghost"
-        :to="`/studio?week=${weekStart(month === thisMonth() ? today : first)}`"
-        aria-label="Sessions as a list"
-        title="Sessions as a list"
         class="max-sm:hidden"
+        @click="freeOpen = true"
       />
-      <UButton
-        icon="i-lucide-printer"
-        color="neutral"
-        variant="ghost"
-        aria-label="Print the month"
-        title="Print the month"
-        class="max-sm:hidden"
-        @click="print"
-      />
-      <UButton
-        to="/settings/schedule"
-        icon="i-lucide-calendar-range"
-        label="Weekly schedule"
-        color="neutral"
-        variant="ghost"
-        title="The weekly schedule the calendar fills from"
-      />
+      <UDropdownMenu
+        :items="menu"
+        :content="{ align: 'end', sideOffset: 8 }"
+      >
+        <UButton
+          icon="i-lucide-ellipsis"
+          color="neutral"
+          variant="ghost"
+          square
+          aria-label="More for the calendar"
+        />
+      </UDropdownMenu>
     </template>
 
-    <!-- The period · the message -->
+    <!-- The view · the period -->
     <template #header>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-3">
         <div class="flex min-w-0 items-center gap-0.5">
           <button
             type="button"
             class="ax-icon-btn pointer-coarse:size-11"
-            aria-label="Previous month"
-            @click="setMonth(shiftMonth(month, -1))"
+            :aria-label="view === 'list' ? 'Previous week' : 'Previous month'"
+            @click="shift(-1)"
           >
             <UIcon
               name="i-lucide-chevron-left"
               class="ax-i"
             />
           </button>
-          <span class="min-w-32 text-center text-[15px] font-semibold tracking-[-0.01em] tabular-nums text-ink">
-            {{ monthLabel(month) }}
+          <span class="min-w-36 text-center text-[15px] font-semibold tracking-[-0.01em] tabular-nums text-ink">
+            {{ periodLabel }}
           </span>
           <button
             type="button"
             class="ax-icon-btn pointer-coarse:size-11"
-            aria-label="Next month"
-            @click="setMonth(shiftMonth(month, 1))"
+            :aria-label="view === 'list' ? 'Next week' : 'Next month'"
+            @click="shift(1)"
           >
             <UIcon
               name="i-lucide-chevron-right"
@@ -336,348 +437,316 @@ const filterLabel = computed(() => kind.value === 'workshop' ? 'Workshops' : kin
             />
           </button>
           <UButton
-            v-if="month !== thisMonth()"
-            label="This month"
+            v-if="!atNow"
+            :label="view === 'list' ? 'This week' : 'This month'"
             color="primary"
             variant="soft"
             size="sm"
             class="ms-1 rounded-full"
-            @click="setMonth(thisMonth())"
+            @click="backToNow"
           />
         </div>
-        <div class="flex w-full items-center gap-2 sm:ms-auto sm:w-auto">
-          <UButton
-            label="Copy Free Places"
-            icon="i-lucide-message-square-text"
-            color="neutral"
-            variant="outline"
-            class="flex-1 justify-center sm:flex-none"
-            @click="freeOpen = true"
+        <div class="ms-auto w-44 max-sm:w-full">
+          <SegmentedControl
+            :model-value="view"
+            label="View"
+            size="sm"
+            :items="viewItems"
+            @update:model-value="setView"
           />
         </div>
       </div>
     </template>
 
-    <!-- The month's plan -->
-    <div
-      class="ax-kpis ax-stagger"
-      style="--ax-kpis: 5"
-    >
-      <!-- On a phone the count is in the title; 4 tiles fill two rows -->
-      <KpiTile
-        class="max-lg:hidden"
-        label="Sessions"
-        icon="i-lucide-calendar-days"
-        color="red"
-        :value="summary?.sessions"
-        :foot="summary ? summary.by_kind.filter(b => b.sessions).map(b => `${b.sessions} ${programKindLabel(b.kind).toLowerCase()}${b.sessions === 1 ? '' : 's'}`).join(' · ') || 'none yet' : ' '"
-      />
-      <KpiTile
-        label="Seats"
-        icon="i-lucide-armchair"
-        :value="summary?.seats"
-        :foot="summary ? seatsFoot : ' '"
-      />
-      <KpiTile
-        label="Booked"
-        icon="i-lucide-users"
-        color="tint"
-        :value="summary?.booked"
-        :foot="summary ? [fullPct !== null ? `${fullPct}% full` : null, summary.pending_seats ? `${summary.pending_seats} ${summary.pending_seats === 1 ? 'seat' : 'seats'} pending` : null].filter(Boolean).join(' · ') || 'nobody yet' : ' '"
-      />
-      <KpiTile
-        label="Free"
-        icon="i-lucide-circle-dashed"
-        :value="summary?.free"
-        :foot="summary ? (summary.full ? `${summary.full} full` : 'none full') : ' '"
-      />
-      <KpiTile
-        label="Need people"
-        icon="i-lucide-triangle-alert"
-        :value="summary ? needPeople : null"
-        :alert="needPeople ? 'below min' : null"
-        :foot="belowOnly ? 'next 7 days · showing only these' : 'next 7 days'"
-        :active="belowOnly"
-        @click="belowOnly = !belowOnly"
-      />
-    </div>
+    <!-- List: the week -->
+    <CalendarWeekList
+      v-if="view === 'list'"
+      ref="weekList"
+      :week="week"
+      :busy="bookFlow?.busy"
+      @book="book"
+      @new-session="day => newSession(false, day)"
+      @loaded="n => (listCount = n)"
+    />
 
-    <ListSheet
-      :tab="view"
-      :tabs="viewTabs"
-      tabs-label="View"
-      class="ax-rise"
-      style="--ax-i: 2"
-      @update:tab="(value?: string) => go({ view: value })"
-    >
-      <template #tools>
-        <button
-          v-for="k in kinds"
-          :key="k.value"
-          type="button"
-          class="dt-pill"
-          :class="kind === k.value && 'dt-pill--on'"
-          :aria-pressed="kind === k.value"
-          @click="go({ kind: k.value === 'all' ? undefined : k.value })"
-        >
-          <span
-            v-if="k.dot"
-            class="ax-dot"
-            :style="{ '--tone': k.dot }"
-            aria-hidden="true"
-          />
-          <UIcon
-            v-else-if="k.icon"
-            :name="k.icon"
-            class="dt-ic"
-          />
-          {{ k.label }}
-          <span
-            v-if="k.n"
-            class="dt-pill__n"
-          >{{ k.n }}</span>
-        </button>
-        <span
-          v-if="pendingCount"
-          class="ms-auto flex items-center gap-1.5 text-[12px] text-ink-2"
-        >
-          <span
-            class="ax-dot"
-            data-tone="data"
-            aria-hidden="true"
-          />{{ pendingCount }} {{ pendingCount === 1 ? 'booking' : 'bookings' }} waiting for payment
-        </span>
-      </template>
-
-      <!-- The weekly schedule's sessions not added yet, or none set up -->
+    <!-- Month -->
+    <template v-else>
       <div
-        v-if="missing > 0 && !belowOnly"
-        class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-subtle px-4 py-2.5 text-[13px]"
-        role="status"
+        class="ax-kpis ax-stagger"
+        style="--ax-kpis: 3"
       >
-        <UIcon
-          name="i-lucide-calendar-plus"
-          class="size-4 shrink-0 text-data-ink"
+        <KpiTile
+          label="Places taken"
+          icon="i-lucide-users"
+          color="tint"
+          :value="summary ? (summary.seats ? `${summary.booked} / ${summary.seats}` : summary.booked) : null"
+          :foot="summary ? [fullPct !== null ? `${fullPct}% full` : null, summary.seats ? `${summary.free} free` : null].filter(Boolean).join(' · ') || 'Nothing planned yet' : ' '"
         />
-        <span class="min-w-0 flex-1 text-ink-2">
-          <span class="font-medium text-ink">{{ monthName }}</span> has {{ missing }} {{ missing === 1 ? 'session' : 'sessions' }} from your weekly schedule not added yet
-        </span>
-        <UButton
-          label="Add Them"
-          color="primary"
-          variant="soft"
-          size="sm"
-          class="rounded-full max-sm:ms-6"
-          :loading="adding"
-          @click="addMissing"
+        <KpiTile
+          v-if="needPeople || needOnly"
+          label="Need people"
+          icon="i-lucide-triangle-alert"
+          :value="needPeople"
+          :alert="needPeople ? 'next 7 days' : null"
+          :foot="needOnly ? 'showing only these' : (needPeople ? null : 'next 7 days')"
+          :active="needOnly"
+          @click="needOnly = !needOnly"
         />
-      </div>
-      <div
-        v-else-if="noSchedule && !loading && !data?.sessions.length"
-        class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-subtle px-4 py-2.5 text-[13px]"
-      >
-        <UIcon
-          name="i-lucide-calendar-range"
-          class="size-4 shrink-0 text-ink-3"
-        />
-        <span class="min-w-0 flex-1 text-ink-2">
-          <span class="font-medium text-ink">Set up your weekly schedule</span> — the calendar fills from it
-        </span>
-        <UButton
-          to="/settings/schedule"
-          label="Weekly Schedule"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          class="rounded-full max-sm:ms-6"
+        <KpiTile
+          v-if="waitingCount"
+          label="Not paid yet"
+          icon="i-lucide-hand-coins"
+          :value="waitingCount"
+          :foot="waitingCount === 1 ? 'new guest waiting for payment' : 'new guests waiting for payment'"
         />
       </div>
 
-      <!-- Month: the grid of days -->
-      <div
-        v-if="view === 'month'"
-        class="overflow-x-auto"
+      <ListSheet
+        :tab="kind"
+        :tabs="kindTabs"
+        tabs-label="Kind of session"
+        class="ax-rise"
+        style="--ax-i: 2"
+        @update:tab="(value?: string) => go({ kind: value === 'all' ? undefined : value })"
       >
-        <div class="min-w-[44rem]">
-          <div class="grid grid-cols-7 border-b border-line">
-            <div
-              v-for="d in WEEKDAYS"
-              :key="d.value"
-              class="px-2 py-1.5 text-[11px] font-medium tracking-wide text-ink-3 uppercase"
-            >
-              {{ d.short }}
-            </div>
-          </div>
-          <div
-            v-for="week in weeks"
-            :key="week[0]"
-            class="grid grid-cols-7 not-last:border-b not-last:border-line"
-          >
-            <div
-              v-for="day in week"
-              :key="day"
-              class="flex min-h-28 min-w-0 flex-col gap-1 p-1.5 not-last:border-e not-last:border-line"
-              :class="day.slice(0, 7) !== month ? 'bg-subtle' : ''"
-            >
-              <span class="flex items-center justify-between px-0.5">
-                <span
-                  class="flex size-6 items-center justify-center rounded-full text-[12px] tabular-nums"
-                  :class="day === today
-                    ? 'font-semibold text-data-ink shadow-[inset_0_0_0_1.5px_var(--ax-data)]'
-                    : day.slice(0, 7) !== month ? 'text-ink-3' : day < today ? 'text-ink-3' : 'font-medium text-ink'"
-                  :aria-label="day === today ? 'Today' : undefined"
-                >{{ dayOf(day) }}</span>
-              </span>
-              <template v-if="day.slice(0, 7) === month">
-                <CalendarSessionBlock
-                  v-for="s in byDay.get(day) ?? []"
-                  :key="s.id"
-                  :session="s"
-                  :bookable="bookable(s)"
-                  :busy="bookFlow?.busy === s.id"
-                  @book="book"
-                />
-              </template>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Agenda: a band per week, a row per session -->
-      <div v-else>
+        <!-- The weekly schedule's sessions not added yet, or none set up -->
         <div
-          v-if="loading && !data"
-          class="p-4"
+          v-if="missing > 0 && !needOnly"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-subtle px-4 py-2.5 text-[13px]"
+          role="status"
         >
-          <SkeletonRows :rows="5" />
-        </div>
-        <EmptyState
-          v-else-if="!agendaWeeks.length"
-          compact
-          icon="i-lucide-calendar-x"
-          :title="belowOnly ? 'Nobody needed in the next 7 days' : noSchedule ? 'Set up your weekly schedule' : `No sessions in ${monthLabel(month)}`"
-          :description="belowOnly ? 'Every session this week can run.' : noSchedule ? 'Add the week’s slots once; the calendar fills each month from them.' : missing ? 'Add them with the button above.' : 'Nothing planned this month.'"
-        >
+          <UIcon
+            name="i-lucide-calendar-plus"
+            class="size-4 shrink-0 text-data-ink"
+          />
+          <span class="min-w-0 flex-1 text-ink-2">
+            <span class="font-medium text-ink">{{ monthName }}</span> has {{ missing }} {{ missing === 1 ? 'session' : 'sessions' }} from your weekly schedule not added yet
+          </span>
           <UButton
-            v-if="!belowOnly && writable && (noSchedule || !missing)"
+            label="Add Them"
+            color="primary"
+            variant="soft"
+            size="sm"
+            class="rounded-full max-sm:ms-6"
+            :loading="adding"
+            @click="addMissing"
+          />
+        </div>
+        <div
+          v-else-if="noSchedule && !loading && !data?.sessions.length"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-subtle px-4 py-2.5 text-[13px]"
+        >
+          <UIcon
+            name="i-lucide-calendar-range"
+            class="size-4 shrink-0 text-ink-3"
+          />
+          <span class="min-w-0 flex-1 text-ink-2">
+            <span class="font-medium text-ink">Set up your weekly schedule</span> — the calendar fills from it
+          </span>
+          <UButton
             to="/settings/schedule"
             label="Weekly Schedule"
-            icon="i-lucide-calendar-range"
             color="neutral"
             variant="outline"
+            size="sm"
+            class="rounded-full max-sm:ms-6"
           />
-        </EmptyState>
-        <template v-else>
-          <FoldRow
-            v-if="pastWeeks.length"
-            v-model:open="pastOpen"
-            title="Earlier this month"
-            :count="pastWeeks.reduce((sum, w) => sum + weekFigures(w.monday).count, 0)"
+        </div>
+
+        <!-- A desk: the grid of days -->
+        <div
+          v-if="!phone"
+          class="overflow-x-auto"
+        >
+          <div class="min-w-[44rem]">
+            <div class="grid grid-cols-7 border-b border-line">
+              <div
+                v-for="d in WEEKDAYS"
+                :key="d.value"
+                class="px-2 py-1.5 text-[12px] font-medium text-ink-3"
+              >
+                {{ d.short }}
+              </div>
+            </div>
+            <div
+              v-for="days in weeks"
+              :key="days[0]"
+              class="grid grid-cols-7 not-last:border-b not-last:border-line"
+            >
+              <div
+                v-for="day in days"
+                :key="day"
+                class="flex min-h-28 min-w-0 flex-col gap-1 p-1.5 not-last:border-e not-last:border-line"
+                :class="day.slice(0, 7) !== month ? 'bg-subtle' : ''"
+              >
+                <span class="flex items-center justify-between px-0.5">
+                  <span
+                    class="flex size-6 items-center justify-center rounded-full text-[12px] tabular-nums"
+                    :class="day === today
+                      ? 'font-semibold text-data-ink shadow-[inset_0_0_0_1.5px_var(--ax-data)]'
+                      : day.slice(0, 7) !== month ? 'text-ink-3' : day < today ? 'text-ink-3' : 'font-medium text-ink'"
+                    :aria-label="day === today ? 'Today' : undefined"
+                  >{{ dayOf(day) }}</span>
+                </span>
+                <template v-if="day.slice(0, 7) === month">
+                  <CalendarSessionBlock
+                    v-for="s in byDay.get(day) ?? []"
+                    :key="s.id"
+                    :session="s"
+                    :bookable="bookable(s)"
+                    :busy="bookFlow?.busy === s.id"
+                    @book="book(s.id)"
+                  />
+                </template>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- A phone: the month as weeks of rows -->
+        <div v-else>
+          <div
+            v-if="loading && !data"
+            class="p-4"
           >
+            <SkeletonRows :rows="5" />
+          </div>
+          <EmptyState
+            v-else-if="!monthWeeks.length"
+            compact
+            icon="i-lucide-calendar-x"
+            :title="needOnly ? 'Nobody needed in the next 7 days' : noSchedule ? 'Set up your weekly schedule' : `No sessions in ${monthLabel(month)}`"
+            :description="needOnly ? 'Every session this week can run.' : noSchedule ? 'Add the week’s slots once; the calendar fills each month from them.' : missing ? 'Add them with the button above.' : 'Nothing planned this month.'"
+          >
+            <UButton
+              v-if="!needOnly && writable && (noSchedule || !missing)"
+              to="/settings/schedule"
+              label="Weekly Schedule"
+              icon="i-lucide-calendar-range"
+              color="neutral"
+              variant="outline"
+            />
+          </EmptyState>
+          <template v-else>
+            <FoldRow
+              v-if="pastWeeks.length"
+              v-model:open="pastOpen"
+              title="Earlier this month"
+              :count="pastWeeks.reduce((sum, w) => sum + weekFigures(w.monday).count, 0)"
+            >
+              <template
+                v-for="w in pastWeeks"
+                :key="w.monday"
+              >
+                <template
+                  v-for="day in w.days"
+                  :key="day"
+                >
+                  <div class="dt-band">
+                    <div class="dt-band__in">
+                      <span class="dt-band__title">{{ weekdayLong(day) }} {{ shortDate(day) }}</span>
+                      <span class="dt-band__n">{{ byDay.get(day)?.length }}</span>
+                    </div>
+                  </div>
+                  <CalendarAgendaRow
+                    v-for="s in byDay.get(day) ?? []"
+                    :key="s.id"
+                    :session="s"
+                  />
+                </template>
+              </template>
+            </FoldRow>
             <template
-              v-for="w in pastWeeks"
+              v-for="w in currentWeeks"
               :key="w.monday"
             >
+              <div class="flex items-center gap-2 border-b border-line bg-subtle px-4 py-2 text-[12px]">
+                <span class="shrink-0 font-semibold whitespace-nowrap text-ink">{{ weekLabel(w.monday) }}</span>
+                <span class="min-w-0 truncate text-ink-3 tabular-nums">{{ weekFigures(w.monday).taken }} of {{ weekFigures(w.monday).seats }} places</span>
+                <span
+                  v-if="weekFigures(w.monday).low"
+                  class="ms-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-alert-ink"
+                >
+                  <span
+                    class="ax-dot"
+                    data-tone="alert"
+                    aria-hidden="true"
+                  />{{ weekFigures(w.monday).low }} need people
+                </span>
+              </div>
               <template
                 v-for="day in w.days"
                 :key="day"
               >
-                <div class="dt-band">
-                  <div class="dt-band__in">
-                    <span class="dt-band__title">{{ weekdayLong(day) }} {{ shortDate(day) }}</span>
-                    <span class="dt-band__n">{{ byDay.get(day)?.length }}</span>
-                  </div>
+                <div class="px-4 pt-2.5 pb-1 text-[12px] font-medium text-ink-2">
+                  <span :class="day === today && 'text-data-ink'">{{ weekdayLong(day) }} {{ shortDate(day) }}</span>
+                  <span
+                    v-if="relativeDay(day)"
+                    class="text-ink-3"
+                  > · {{ relativeDay(day) }}</span>
                 </div>
                 <CalendarAgendaRow
                   v-for="s in byDay.get(day) ?? []"
                   :key="s.id"
                   :session="s"
+                  :bookable="bookable(s)"
+                  :busy="bookFlow?.busy === s.id"
+                  @book="book(s.id)"
                 />
               </template>
             </template>
-          </FoldRow>
-          <template
-            v-for="w in currentWeeks"
-            :key="w.monday"
-          >
-            <div class="flex items-center gap-2 border-b border-line bg-subtle px-4 py-2 text-[12px]">
-              <span class="shrink-0 font-semibold whitespace-nowrap text-ink">{{ weekLabel(w.monday) }}</span>
-              <span class="min-w-0 truncate text-ink-3 tabular-nums"><span class="max-sm:hidden">{{ weekFigures(w.monday).count }} sessions · </span>{{ weekFigures(w.monday).taken }} / {{ weekFigures(w.monday).seats }} seats</span>
-              <span
-                v-if="weekFigures(w.monday).low"
-                class="ms-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-alert-ink"
-              >
-                <span
-                  class="ax-dot"
-                  data-tone="alert"
-                  aria-hidden="true"
-                />{{ weekFigures(w.monday).low }} need people
-              </span>
-            </div>
-            <template
-              v-for="day in w.days"
-              :key="day"
-            >
-              <div class="px-4 pt-2.5 pb-1 text-[12px] font-medium text-ink-2">
-                <span :class="day === today && 'text-data-ink'">{{ weekdayLong(day) }} {{ shortDate(day) }}</span>
-                <span
-                  v-if="relativeDay(day)"
-                  class="text-ink-3"
-                > · {{ relativeDay(day) }}</span>
-              </div>
-              <CalendarAgendaRow
-                v-for="s in byDay.get(day) ?? []"
-                :key="s.id"
-                :session="s"
-                :bookable="bookable(s)"
-                :busy="bookFlow?.busy === s.id"
-                @book="book"
-              />
-            </template>
           </template>
-        </template>
-      </div>
+        </div>
 
-      <template #foot>
-        <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <StatusDot
-            tone="alert"
-            label="Below min, next 7 days"
-            bare
-          />
-          <StatusDot
-            tone="progress"
-            label="Full"
-            bare
-          />
-          <StatusDot
-            tone="quiet"
-            label="Places left"
-            bare
-          />
-          <StatusDot
-            tone="data"
-            label="Pending — booked, waiting for payment (counts as taken)"
-            bare
-          />
-        </span>
-      </template>
-    </ListSheet>
+        <template #foot>
+          <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <StatusDot
+              tone="alert"
+              label="Needs people, next 7 days"
+              bare
+            />
+            <StatusDot
+              tone="progress"
+              label="Full"
+              bare
+            />
+            <StatusDot
+              tone="data"
+              label="Waiting for payment (the place is held)"
+              bare
+            />
+          </span>
+        </template>
+      </ListSheet>
+
+      <CalendarPrintMonth
+        :month="month"
+        :sessions="sessions"
+        :summary="summary"
+        :filter="filterLabel"
+      />
+    </template>
 
     <CalendarBookFlow
       ref="bookFlow"
-      @booked="load"
+      @booked="reloadAll"
     />
     <CalendarFreeSlotsSheet
       v-model:open="freeOpen"
       :month="month"
       :kind="kind === 'all' ? null : kind"
     />
-    <CalendarPrintMonth
-      :month="month"
-      :sessions="sessions"
-      :summary="summary"
-      :filter="filterLabel"
+    <StudioSessionForm
+      v-model:open="formOpen"
+      :session="null"
+      :series="series"
+      :day="newDay"
+      :programs="programs"
+      @created="created"
+    />
+    <StudioWalkIn
+      v-model:open="addOpen"
+      @saved="reloadAll"
     />
   </AppPage>
 </template>
