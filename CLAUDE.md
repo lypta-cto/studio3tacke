@@ -83,16 +83,18 @@ running app in the browser.
   (the one "+" and `?add=`), `usePhone`, `useThemeSettings` (only light/dark
   is applied now), `useWorkspace`, `useConfirm`, `useCommandPalette`,
   `useNotifications` (empty stub feed)
-- `app/components/` — the design system (`docs/style.md`): `AppPage`,
-  `AppSidebar` + `AppSidebarLink` (Mac), `TabBar` (phone), `AddButton`,
-  `ListSection`, `ListRow`, `IconTile`, `FieldRow`, `SegmentedControl`,
-  `AppSheet`, `FormSlideover`, `ActionSheet`, `ConfirmDialog` (iOS alert),
-  `StatePill`, `EmptyState`, `SheetCard` (dense tables only), `AvatarUpload`,
-  `UserMenu`. Tokens in `assets/css/main.css`, Nuxt UI theme in `app.config.ts`;
-  `utils/colors.ts` maps names to system-colour classes
-- **The mark** — `AppLogoMark.vue` is an inline SVG of three dots painted
-  with `currentColor`, so `text-primary` / `text-white` tint it. A real logo
-  from the studio replaces that file and `public/favicon.svg`.
+- `app/components/` — the design system (`docs/style.md`): `AppPage`
+  (breadcrumb top bar), `AppSidebar` + `AppSidebarLink` (desk), `TabBar`
+  (phone), `AddButton` + `InkButton`, `KpiTile` + `WbNumber`, `DataTable`
+  (`utils/dataTable.ts`), `ListSheet`, `SearchWell`, `PageChips`, `FoldRow`,
+  `StatusDot`, `StatePill`, `ListSection`, `ListRow`, `IconTile`, `FieldRow`,
+  `SegmentedControl`, `AppSheet`, `FormSlideover`, `ActionSheet`,
+  `ConfirmDialog`, `EmptyState`, `SkeletonRows`, `SheetCard` (legacy),
+  `AvatarUpload`, `UserMenu`. Tokens in `assets/css/tokens.css` (the kit's
+  classes in `clean.css` / `table.css`, Tailwind theme in `main.css`), Nuxt
+  UI theme in `app.config.ts`; `utils/colors.ts` maps area colours to tiles
+  and `toneVar()`
+- **The mark** — `AppLogoMark.vue` shows the studio's logo (`public/logo.png`).
 - **Her documents** — the raw material for every module is in
   `~/Documents/Projekti/Milica Savovic/Studio 3 tacke/Radna dokumentacija/`.
 
@@ -105,11 +107,14 @@ running app in the browser.
 - Adding a section: page under `app/pages/`, one line in `useNavigation.ts`
   (`sections`: in its group, Studio or Economy; `tabs` only if it earns one of
   the phone's five tabs — otherwise it shows in More).
-- The UI follows `docs/style.md` — **Apple's Human Interface Guidelines**:
-  `AppPage` + inset grouped `ListSection`s of `ListRow`s, forms in sheets
-  (`FormSlideover`), tokens instead of raw colours, the one "+" (a new
-  form registers in `useQuickActions` and reads `?add=`). Check every screen
-  at 375 px and on a wide screen, light and dark.
+- The UI follows `docs/style.md` — **the Lypta Clean look with the studio's
+  colour**: a warm grey page, white sheets, a breadcrumb instead of big
+  titles, KPI tiles above lists, one `DataTable` sheet per list, the accent
+  (`--s3t-tint`) as the one data colour, area colours as small tiles and
+  dots, forms in sheets (`FormSlideover`), tokens instead of raw colours, the
+  one "+" (a new form registers in `useQuickActions` and reads `?add=`).
+  Check every screen at 375 px and on a wide screen, light and dark, and
+  with a non-terracotta accent.
 - Never fire `/auth/refresh` twice in parallel: refresh tokens rotate and the
   second call logs the user out.
 - When a piece of work lands, add a line to `docs/changelog.md`.
@@ -119,7 +124,7 @@ running app in the browser.
 `docs/vision.md` (what this is becoming, and the questions still open),
 `domain.md` (the modules' model, the decisions and the questions for Milica),
 `architecture.md` (the two-repo shape), `style.md` (the design guide:
-Apple's HIG, tokens, components), `deploy.md` (the runbook: Vercel ×2 + Azure), `changelog.md`.
+the Clean look, tokens and colour jobs, components, page recipes), `deploy.md` (the runbook: Vercel ×2 + Azure), `changelog.md`.
 
 ## Deploy
 

@@ -2,6 +2,31 @@
 
 Newest first. One line per piece of work that lands.
 
+## 2026-12-15
+
+- **The Clean look, with the studio's colour** — the front end moves from
+  Apple's HIG to the Lypta Clean kit's look (`docs/style.md` rewritten):
+  warm grey page, white sheets with hairline rings, Geist + Geist Mono,
+  the kit's motion (rise, stagger, count-up) and icons (Lucide 1.75 in
+  content, Phosphor fill glyphs in the area colours for the sidebar, tab
+  bar and crumbs). The accent picker still drives the one data colour
+  (`--s3t-tint`); alert crimson, money green/red and the area colours each
+  have a job. New tokens (`tokens.css`), the kit's classes (`clean.css`,
+  `table.css`), Nuxt UI themed (ink-pill primary button, soft inputs).
+  Shell: a Clean sidebar (logo, folding sections, user at the foot), a 44px
+  top bar with a breadcrumb and the page's count instead of large titles,
+  the "+ New" ink pill. New pieces: `KpiTile` + `WbNumber`, `DataTable`
+  (port of the kit's sheet, `s3t-table-v1:` storage), `ListSheet`,
+  `StatusDot`, `PageChips`, `SearchWell`, `FoldRow`, `InkButton`,
+  `SkeletonRows`; ListSection/ListRow/FieldRow/SegmentedControl/AppSheet/
+  ActionSheet/QuickGrid/EmptyState/StatePill/ConfirmDialog restyled with the
+  same props. Home: date line, greeting, the balance as KPI tiles per
+  account + total with the month's + / −, quick actions, This week / This
+  month / Recent lines panels. Money: KPI tiles (a tile filters to its
+  account) and the ledger as one sheet — kinds as tabs, accounts and
+  category as tools, search well, day bands with their + / −, two-line rows
+  on a phone. Other pages keep working through remapped legacy names.
+
 ## 2026-12-03
 
 - **Quick actions, walk-in, events v2, People** — Home and the "+" share

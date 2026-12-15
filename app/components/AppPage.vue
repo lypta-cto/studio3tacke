@@ -1,61 +1,90 @@
 <script setup lang="ts">
 import type { BreadcrumbItem } from '@nuxt/ui'
+import type { IconTileColor } from '~/utils/colors'
+
+/** One crumb in the top bar */
+export interface PageCrumb {
+  label: string
+  to?: string
+  /** A Phosphor-fill glyph (the page's sidebar glyph) */
+  icon?: string
+  /** The glyph's area colour */
+  color?: IconTileColor
+  /** A quiet count after the label */
+  count?: number | null
+}
 
 /**
- * Every signed-in screen (docs/style.md → AppPage): an iOS navigation bar
- * over a Large Title, the content on the grouped background below it.
+ * Every signed-in screen (docs/style.md → AppPage), in the Clean look: a
+ * 44px top bar on the page grey, then the content. **No page titles** — the
+ * breadcrumb names the page.
  *
- * - The bar is see-through until the large title scrolls under it; then it
- *   turns into translucent material with a hairline and the title shrinks
- *   into its centre — UINavigationBar's large-title behaviour.
- * - `back` puts "‹ Previous" on the left (the previous screen's title, from
- *   `back` as a string, else the breadcrumb's last link, else "Back").
- * - The trailing side holds the page's `actions`, the one "+" (AddButton;
- *   `:add="false"` hides it) and, on a Mac, the user's face — always in
- *   that order, the face on the far right.
- * - The bar's material spans the whole panel; its items and the content
- *   share one column (`COLUMN`): the panel's full width with 16 / 24 / 32 /
- *   40 px sides (phone / tablet / Mac / wide Mac), capped at 96rem (1536 px)
- *   only on a very large display. A page that would be a lone list of rows
- *   at that width lays its sections out in a grid itself (Home, Settings).
- *   It clears the phone's tab bar.
+ * - **Crumbs** come from `useNavigation().current`: on a list page the area
+ *   (Studio, Economy) › the page, with its sidebar glyph and `count`; on a
+ *   record or sub page (`back` set) the list page as a link › `title`. A
+ *   `back` label that names a different screen than the sidebar entry
+ *   (a booking's "Session") becomes a crumb of its own, linking `backTo`.
+ *   `crumbs` replaces all of it. On a phone only the current crumb shows,
+ *   after a back chevron when `back` is set.
+ * - **The bar's end**: the page's `#actions` (grey icon buttons, page
+ *   buttons), the one ink pill "+ New" (AddButton; `:add="false"` hides it),
+ *   and on a desk the person's face.
+ * - **A record page** (`back` set) shows its `title` as the record's own
+ *   header (20px, with `description` under it) — content, not a page title.
+ *   A list page shows `description` as one quiet line, if at all.
+ * - `#header` sits above the content (a period switch, a search, chips).
+ * - **Width**: the bar's items and the content share one column (`COLUMN`):
+ *   the panel's full width, sides 16 / 24 / 32 / 40 px (phone / tablet /
+ *   desk / wide), capped at 96rem only on a very large display.
  *
- *   <AppPage title="Programs" back="Studio" back-to="/studio">
- *     <template #actions><UButton … /></template>
- *     <ListSection>…</ListSection>
+ *   <AppPage title="People" :count="clients.length">
+ *     <template #actions><UButton icon="i-lucide-download" color="neutral" variant="ghost" /></template>
+ *     <KpiTiles …/> <DataTable …/>
  *   </AppPage>
  */
 const props = withDefaults(defineProps<{
+  /** The page's name: the current crumb, the document title, a record's header */
   title: string
-  /** One quiet line under the large title */
+  /** One quiet line (a list page) or the line under a record's name */
   description?: string
-  /** Read for the back button's label (its last item with a `to`) */
+  /** Read for the back button's target (its last item with a `to`) */
   breadcrumb?: BreadcrumbItem[]
-  /** Show the back button; a string is its label (the previous screen) */
+  /** A record or sub page: the back chevron on a phone; a string names the previous screen */
   back?: boolean | string
   /** Where back goes when there is no history to go back through */
   backTo?: string
-  /** The "+" in the bar (on by default) */
+  /** The ink pill "+ New" in the bar (on by default) */
   add?: boolean
+  /** The count after the current crumb (the list's size) */
+  count?: number | null
+  /** The current crumb's glyph, when it is not the sidebar's */
+  icon?: string
+  /** Replaces the crumbs worked out from the route */
+  crumbs?: PageCrumb[]
+  /** Show `title` as the record's header (default: when `back` is set) */
+  heading?: boolean
 }>(), {
   description: undefined,
   breadcrumb: undefined,
   back: false,
   backTo: undefined,
-  add: true
+  add: true,
+  count: undefined,
+  icon: undefined,
+  crumbs: undefined,
+  heading: undefined
 })
 
 /**
- * The one column the bar's items and the content share, so the back button,
- * the large title and the sections start on the same line and the avatar
- * ends where the sections end. Change it here only (docs/style.md → AppPage).
+ * The one column the bar's items and the content share, so the crumbs, the
+ * tiles and the sheets start on one line. Change it here only.
  */
 const COLUMN = 'mx-auto w-full max-w-[96rem] px-4 sm:px-6 lg:px-8 xl:px-10'
 
 defineSlots<{
-  /** Buttons in the navigation bar, before the "+" */
+  /** In the bar, before the "+": grey icon buttons, a menu, page buttons */
   actions?: () => unknown
-  /** Under the large title, above the content (a segmented control, a search field) */
+  /** Above the content: a period switch, a search, page chips */
   header?: () => unknown
   /** Page body */
   default?: () => unknown
@@ -64,14 +93,43 @@ defineSlots<{
 useHead({ title: () => props.title })
 
 const router = useRouter()
+const route = useRoute()
+const { current } = useNavigation()
 
 const backLink = computed(() => [...(props.breadcrumb ?? [])].reverse().find(item => item.to && item.to !== '/' && item.label))
 
-const backLabel = computed(() => {
-  if (typeof props.back === 'string') {
-    return props.back
+const isRecord = computed(() => !!props.back)
+const showHeading = computed(() => props.heading ?? isRecord.value)
+
+const trail = computed<PageCrumb[]>(() => {
+  if (props.crumbs) {
+    return props.crumbs
   }
-  return backLink.value?.label ?? 'Back'
+  const here = current.value
+  const link = here?.link
+  const list: PageCrumb[] = []
+
+  if (!link) {
+    return [{ label: props.title, icon: props.icon, count: props.count }]
+  }
+
+  // A list page: the area › the page
+  if (!isRecord.value && route.path === link.to) {
+    if (here.section?.label) {
+      list.push({ label: here.section.label })
+    }
+    list.push({ label: props.title, icon: props.icon ?? link.glyph, color: link.color, count: props.count })
+    return list
+  }
+
+  // A record or sub page: the list page › (the screen before) › this
+  list.push({ label: link.label, to: link.to, icon: link.glyph, color: link.color })
+  const backTarget = props.backTo ?? (backLink.value?.to as string | undefined)
+  if (typeof props.back === 'string' && props.back !== link.label && backTarget && backTarget !== link.to) {
+    list.push({ label: props.back, to: backTarget })
+  }
+  list.push({ label: props.title, icon: props.icon, count: props.count })
+  return list
 })
 
 function goBack() {
@@ -80,29 +138,9 @@ function goBack() {
     router.back()
     return
   }
-  const to = props.backTo ?? (backLink.value?.to as string | undefined) ?? '/'
+  const to = props.backTo ?? (backLink.value?.to as string | undefined) ?? trail.value.at(-2)?.to ?? '/'
   router.push(to)
 }
-
-// --- The large title collapsing into the bar ------------------------------------
-
-const titleEl = useTemplateRef<HTMLElement>('titleEl')
-const collapsed = ref(false)
-let observer: IntersectionObserver | null = null
-
-onMounted(() => {
-  if (!titleEl.value || !('IntersectionObserver' in window)) {
-    return
-  }
-  // The bar is 44px (52 on a Mac) under the safe area: the title counts as
-  // gone once it has slid under it
-  observer = new IntersectionObserver(([entry]) => {
-    collapsed.value = !!entry && !entry.isIntersecting
-  }, { rootMargin: '-60px 0px 0px 0px', threshold: 0 })
-  observer.observe(titleEl.value)
-})
-
-onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
@@ -110,48 +148,86 @@ onBeforeUnmount(() => observer?.disconnect())
        instead of pushing the panel past the viewport -->
   <UDashboardPanel
     :ui="{
-      root: 'min-h-0 bg-grouped',
+      root: 'min-h-0 bg-page',
       body: 's3t-scroll min-h-0 gap-0 p-0 sm:gap-0 sm:p-0'
     }"
   >
     <template #body>
-      <!-- Navigation bar -->
-      <header
-        class="sticky top-0 z-30 shrink-0 pt-[env(safe-area-inset-top)] transition-[background-color,box-shadow] duration-200"
-        :class="collapsed ? 's3t-bar s3t-hairline-b' : 'bg-grouped'"
-      >
+      <!-- The top bar: the crumbs name the page; the actions and the ink pill on the right -->
+      <header class="sticky top-0 z-30 shrink-0 border-b border-line bg-page/92 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div
-          class="grid h-11 grid-cols-[1fr_auto_1fr] items-center gap-2 lg:h-13"
+          class="flex h-11 items-center justify-between gap-2"
           :class="COLUMN"
         >
-          <div class="flex min-w-0 items-center">
-            <!-- Pulled out so the chevron's glyph, not its box, sits on the
-                 column's edge (on a phone a little outside it, as in iOS) -->
+          <div class="flex min-w-0 items-center gap-1">
+            <!-- Back, on a phone only: on a desk the crumbs are the way back -->
             <button
               v-if="back"
               type="button"
-              class="-ms-3 flex min-h-11 min-w-0 items-center gap-0.5 rounded-lg pe-2 text-[17px] text-primary outline-none transition-opacity active:opacity-50 focus-visible:ring-2 focus-visible:ring-primary/40 lg:-ms-2 lg:text-[15px]"
+              class="ax-icon-btn -ms-2 shrink-0 sm:hidden pointer-coarse:size-11"
+              aria-label="Back"
               @click="goBack"
             >
               <UIcon
                 name="i-lucide-chevron-left"
-                class="size-7 shrink-0 lg:size-6 rtl:rotate-180"
+                class="size-5 rtl:rotate-180"
               />
-              <span class="truncate">{{ backLabel }}</span>
             </button>
+
+            <nav
+              class="ax-crumbs"
+              aria-label="Breadcrumb"
+            >
+              <template
+                v-for="(crumb, index) in trail"
+                :key="`${index}-${crumb.label}`"
+              >
+                <UIcon
+                  v-if="index > 0"
+                  name="i-lucide-chevron-right"
+                  class="ax-crumbs__sep"
+                  aria-hidden="true"
+                />
+                <span
+                  v-if="index === trail.length - 1"
+                  class="ax-crumb ax-crumb--current"
+                  aria-current="page"
+                >
+                  <UIcon
+                    v-if="crumb.icon"
+                    :name="crumb.icon"
+                    class="ax-i"
+                    :style="crumb.color ? { color: toneVar(crumb.color) } : undefined"
+                  />
+                  <span class="truncate">{{ crumb.label }}</span>
+                  <span
+                    v-if="crumb.count !== undefined && crumb.count !== null"
+                    class="ax-count"
+                  >{{ crumb.count }}</span>
+                </span>
+                <NuxtLink
+                  v-else-if="crumb.to"
+                  :to="crumb.to"
+                  class="ax-crumb"
+                >
+                  <UIcon
+                    v-if="crumb.icon"
+                    :name="crumb.icon"
+                    class="ax-i"
+                    :style="crumb.color ? { color: toneVar(crumb.color) } : undefined"
+                  />
+                  <span class="truncate">{{ crumb.label }}</span>
+                </NuxtLink>
+                <span
+                  v-else
+                  class="ax-crumb text-ink-2!"
+                >{{ crumb.label }}</span>
+              </template>
+            </nav>
           </div>
 
-          <p
-            class="max-w-[50vw] truncate text-center text-headline text-highlighted transition-opacity duration-200 sm:max-w-md"
-            :class="collapsed ? 'opacity-100' : 'opacity-0'"
-            :aria-hidden="!collapsed"
-          >
-            {{ title }}
-          </p>
-
-          <!-- Page actions · "+" · the face on the far right (Mac only; on a
-               phone the account lives in More) -->
-          <div class="flex min-w-0 items-center justify-end gap-3">
+          <!-- Page actions · the ink pill · the face (desk) -->
+          <div class="flex shrink-0 items-center gap-1.5">
             <div
               v-if="$slots.actions"
               class="flex min-w-0 items-center justify-end gap-1"
@@ -159,7 +235,7 @@ onBeforeUnmount(() => observer?.disconnect())
               <slot name="actions" />
             </div>
             <AddButton v-if="add" />
-            <div class="hidden shrink-0 lg:flex">
+            <div class="ms-1 hidden shrink-0 lg:flex">
               <UserMenu />
             </div>
           </div>
@@ -171,32 +247,39 @@ onBeforeUnmount(() => observer?.disconnect())
            half-typed form — on every change -->
       <div
         :key="$route.path"
-        class="app-page-in pb-[calc(50px+env(safe-area-inset-bottom)+2.5rem)] lg:pb-12"
+        class="app-page-in pt-4 pb-[calc(56px+env(safe-area-inset-bottom)+2rem)] lg:pt-5 lg:pb-12"
         :class="COLUMN"
       >
+        <!-- A record's own header: its name and one line of facts -->
         <div
-          ref="titleEl"
-          class="pt-0.5 pb-5"
+          v-if="showHeading"
+          class="mb-4 min-w-0 lg:mb-5"
         >
-          <h1 class="text-large-title text-pretty text-highlighted">
+          <h1 class="text-title-2 font-semibold text-pretty text-ink">
             {{ title }}
           </h1>
           <p
             v-if="description"
-            class="mt-1 text-subhead text-muted"
+            class="mt-0.5 text-subhead text-ink-2"
           >
             {{ description }}
           </p>
         </div>
+        <p
+          v-else-if="description"
+          class="mb-3 text-subhead text-ink-3"
+        >
+          {{ description }}
+        </p>
 
         <div
           v-if="$slots.header"
-          class="mb-6"
+          class="mb-4 lg:mb-5"
         >
           <slot name="header" />
         </div>
 
-        <div class="flex flex-col gap-7 lg:gap-8">
+        <div class="flex flex-col gap-4 lg:gap-5">
           <slot />
         </div>
       </div>

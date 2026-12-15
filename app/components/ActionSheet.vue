@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { IconTileColor } from '~/utils/colors'
-import { ICON_TILE_TEXT } from '~/utils/colors'
 
 /** One choice in an action sheet */
 export interface SheetAction {
@@ -17,8 +16,9 @@ export interface SheetAction {
 }
 
 /**
- * An action sheet (iOS): choices on a rounded platter at the bottom of the
- * screen, Cancel on its own platter below; centred on a wider screen. For
+ * An action sheet: choices on a white floating platter (each a 48px row with
+ * a soft coloured tile), at the bottom of the screen on a phone with Cancel
+ * on its own platter below, centred on a wider screen. For
  * "what do you want to do?" and for confirming a destructive choice (the
  * destructive action in red, never the default).
  *
@@ -71,61 +71,65 @@ function select(action: SheetAction) {
         'bg-transparent shadow-none ring-0 rounded-none max-w-none overflow-visible',
         'max-sm:top-auto max-sm:left-2 max-sm:right-2 max-sm:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:w-auto max-sm:translate-x-0 max-sm:translate-y-0',
         'max-sm:data-[state=open]:animate-[s3t-sheet-up_320ms_var(--ease-spring)] max-sm:data-[state=closed]:animate-[s3t-sheet-down_200ms_ease-in]',
-        wide ? 'sm:w-[28rem]' : 'sm:w-80',
+        wide ? 'sm:w-[30rem]' : 'sm:w-80',
         'sm:data-[state=open]:animate-[s3t-fade-in_150ms_ease-out] sm:data-[state=closed]:animate-[s3t-fade-out_120ms_ease-in]'
       ]
     }"
   >
     <template #content>
       <div class="flex flex-col gap-2">
-        <div class="s3t-elevated overflow-hidden rounded-[14px] bg-(--s3t-elevated)/92 backdrop-blur-2xl">
+        <div class="overflow-hidden rounded-2xl bg-(--wb-raised) shadow-float">
           <div
             v-if="title || message"
-            class="px-4 py-3 text-center shadow-[inset_0_-0.5px_0_var(--ui-border)]"
+            class="border-b border-line px-4 py-3"
           >
             <p
               v-if="title"
-              class="text-footnote font-semibold text-muted"
+              class="text-[13px] font-semibold text-ink"
             >
               {{ title }}
             </p>
             <p
               v-if="message"
-              class="mt-0.5 text-footnote text-muted"
+              class="mt-0.5 text-[12px] text-ink-3"
             >
               {{ message }}
             </p>
           </div>
           <slot />
-          <button
-            v-for="(action, index) in $slots.default ? [] : actions"
-            :key="index"
-            type="button"
-            class="s3t-pressable flex min-h-14 w-full items-center justify-center gap-2.5 px-4 text-[20px] outline-none not-last:shadow-[inset_0_-0.5px_0_var(--ui-border)] focus-visible:bg-elevated sm:min-h-12 sm:text-[17px]"
-            :class="[
-              action.destructive ? 'text-error' : 'text-primary',
-              action.disabled ? 'pointer-events-none opacity-40' : ''
-            ]"
-            :aria-disabled="action.disabled || undefined"
-            @click="select(action)"
+          <div
+            v-if="!$slots.default"
+            class="p-1.5"
           >
-            <UIcon
-              v-if="action.icon"
-              :name="action.icon"
-              class="size-5 shrink-0"
-              :class="action.color && !action.destructive ? ICON_TILE_TEXT[action.color] : ''"
-            />
-            <span>{{ action.label }}</span>
-            <span
-              v-if="action.hint"
-              class="text-footnote text-muted"
-            >{{ action.hint }}</span>
-          </button>
+            <button
+              v-for="(action, index) in actions"
+              :key="index"
+              type="button"
+              class="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-start text-[14px] font-medium outline-none transition-colors duration-150 hover:bg-subtle focus-visible:bg-subtle active:bg-(--wb-fill-strong) sm:min-h-11 sm:text-[13px]"
+              :class="[
+                action.destructive ? 'text-alert-ink' : 'text-ink',
+                action.disabled ? 'pointer-events-none opacity-40' : ''
+              ]"
+              :aria-disabled="action.disabled || undefined"
+              @click="select(action)"
+            >
+              <IconTile
+                v-if="action.icon"
+                :icon="action.icon"
+                :color="action.destructive ? 'red' : (action.color ?? 'gray')"
+              />
+              <span class="min-w-0 flex-1 truncate">{{ action.label }}</span>
+              <span
+                v-if="action.hint"
+                class="text-[12px] font-normal text-ink-3"
+              >{{ action.hint }}</span>
+            </button>
+          </div>
         </div>
 
         <button
           type="button"
-          class="s3t-elevated s3t-pressable min-h-14 w-full rounded-[14px] bg-(--s3t-elevated) text-[20px] font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:min-h-12 sm:text-[17px]"
+          class="min-h-12 w-full rounded-2xl bg-(--wb-raised) text-[14px] font-semibold text-ink shadow-float outline-none transition-colors hover:bg-subtle focus-visible:ring-2 focus-visible:ring-data/40 sm:hidden"
           @click="open = false"
         >
           {{ cancelLabel }}

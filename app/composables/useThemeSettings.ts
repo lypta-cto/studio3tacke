@@ -81,7 +81,7 @@ export function useApplyTheme() {
   useHead({
     style: [{ id: 's3t-accent', innerHTML: css, tagPriority: 'critical' }],
     meta: [
-      { name: 'theme-color', content: computed(() => (colorMode.value === 'dark' ? '#000000' : '#f2f2f7')) }
+      { name: 'theme-color', content: computed(() => (colorMode.value === 'dark' ? '#141210' : '#f5f3f0')) }
     ]
   })
 }

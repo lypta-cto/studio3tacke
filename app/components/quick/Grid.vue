@@ -2,11 +2,12 @@
 import type { QuickAction, QuickGroup } from '~/composables/useQuickActions'
 
 /**
- * The quick actions as small labelled groups of tiles, like iOS Control
- * Center: People and Sell side by side (two tiles each), then Studio and
- * Money (four each). Home shows it on the page; the "+" shows the same grid
- * on its action sheet, so both entry points agree. A prominent action (the
- * walk-in) is drawn in the tint.
+ * The quick actions as small labelled groups of tiles: People and Sell side
+ * by side (two tiles each), then Studio and Money (four each). Home shows it
+ * on the page (white tiles with a hairline ring that lift under the
+ * pointer); the "+" shows the same grid on its platter, so both entry points
+ * agree. Each tile wears its soft coloured tile; the prominent action (the
+ * walk-in) sits on the accent's wash with a solid tile.
  *
  *   <QuickGrid :groups="groups" @select="run" />
  */
@@ -23,7 +24,7 @@ const emit = defineEmits<{ select: [QuickAction] }>()
 
 <template>
   <div
-    class="grid grid-cols-4 gap-x-2.5"
+    class="grid grid-cols-4 gap-x-3"
     :class="inSheet ? 'gap-y-3' : 'gap-y-4'"
   >
     <section
@@ -33,44 +34,37 @@ const emit = defineEmits<{ select: [QuickAction] }>()
       :class="group.actions.length > 2 ? 'col-span-4' : 'col-span-2'"
       :aria-label="group.label"
     >
-      <h3 class="truncate px-1 pb-1.5 text-footnote uppercase text-muted">
+      <h3 class="truncate px-1 pb-2 text-[10.5px] leading-4 font-medium tracking-[0.06em] text-ink-3 uppercase">
         {{ group.label }}
       </h3>
       <div
-        class="grid gap-2.5"
+        class="grid gap-2 sm:gap-3"
         :class="group.actions.length > 2 ? 'grid-cols-4' : 'grid-cols-2'"
       >
         <button
           v-for="action in group.actions"
           :key="action.id"
           type="button"
-          class="flex min-h-[78px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-section px-1 py-2.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:min-h-16"
+          class="group/tile flex min-h-[84px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl px-1 py-3 text-center outline-none transition-[box-shadow,background-color,transform] duration-200 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-data/40 motion-reduce:transition-none motion-reduce:active:scale-100 sm:flex-row sm:justify-start sm:gap-2.5 sm:px-3 sm:text-start lg:min-h-14"
           :class="[
             action.prominent
-              ? 'bg-primary text-white transition-[filter,transform] duration-150 ease-apple active:scale-[0.97] active:brightness-90 motion-reduce:active:scale-100'
-              : 's3t-pressable bg-default text-highlighted',
+              ? 'bg-data-soft text-data-ink shadow-[0_0_0_1px_color-mix(in_oklab,var(--ax-data)_22%,transparent)] hover:shadow-[0_0_0_1px_color-mix(in_oklab,var(--ax-data)_40%,transparent)]'
+              : inSheet
+                ? 'bg-subtle text-ink shadow-[0_0_0_1px_var(--wb-line)] hover:bg-(--wb-fill)'
+                : 'bg-panel text-ink shadow-card hover:shadow-lift',
             action.comingSoon ? 'pointer-events-none opacity-40' : ''
           ]"
           :aria-disabled="action.comingSoon || undefined"
           @click="emit('select', action)"
         >
-          <span
-            v-if="action.prominent"
-            class="inline-flex size-[29px] shrink-0 items-center justify-center rounded-[7px] bg-white/22 lg:size-6 lg:rounded-[6px]"
-            aria-hidden="true"
-          >
-            <UIcon
-              :name="action.icon"
-              class="size-[18px] lg:size-[15px]"
-            />
-          </span>
           <IconTile
-            v-else
             :icon="action.icon"
-            :color="action.color"
+            :color="action.prominent ? 'tint' : action.color"
+            :variant="action.prominent ? 'solid' : 'soft'"
+            class="size-8! rounded-[9px]! [&>span]:size-[18px]! transition-transform duration-200 group-hover/tile:-translate-y-px motion-reduce:transition-none"
           />
           <span
-            class="line-clamp-2 text-footnote leading-tight"
+            class="line-clamp-2 min-w-0 text-[12.5px] leading-tight sm:text-[13px]"
             :class="action.prominent ? 'font-semibold' : 'font-medium'"
           >{{ action.label }}</span>
         </button>

@@ -1,0 +1,510 @@
+/* The sheet (dt-*), copied from the Lypta Clean kit's css/table.css (15 Dec 2026).
+   Needs tokens.css. Markup: components/DataTable.vue (docs/style.md → The sheet). */
+
+/* ══════════════════════════════════════════════════════════════════════
+   The main table (`dt-*`) — components/DataTable.vue
+   ----------------------------------------------------------------------
+   KPG's Tasks table, the one every TS Legal list is built on (Zoran's
+   table-ui.css, 10.12.2026), drawn in the clean look: the sheet is one
+   white card on the grey page; tabs, tools, a sticky caption row, hairline
+   rows, bands and pages inside it. Change the table here and every list
+   that uses it follows.
+
+     .dt-top      search / fields left, buttons right (on the page)
+     .dt-card     the sheet
+     .dt-tabs     underline tabs with counts
+     .dt-tools    segmented switch, filter pills · totals · Group by ·
+                  Columns · Export
+     .dt-bulk     the bar for picked rows
+     .dt-scroll   › .dt-sheet › sticky .dt-head + .dt-body (rows, bands)
+     .dt-pag      "1–25 of 61", rows per page, pages
+
+   Colours come from the look's tokens (--wb-*) and its one colour
+   (--ax-data), so both themes, every Accent and both sidebars follow.
+══════════════════════════════════════════════════════════════════════ */
+
+.dt {
+  --dt-line: var(--wb-line);
+  --dt-line-strong: var(--wb-line-strong);
+  --dt-head: var(--wb-subtle);
+  --dt-hover: var(--wb-fill);
+  --dt-press: var(--wb-fill-strong);
+  --dt-card: var(--wb-panel);
+  --dt-ink: var(--wb-ink);
+  --dt-fill: var(--ax-ink-fill, var(--wb-ink));
+  --dt-ink-2: var(--wb-ink-2);
+  --dt-ink-3: var(--wb-ink-3);
+  --dt-accent: var(--ax-data, var(--wb-accent));
+  --dt-accent-ink: var(--ax-data-ink, var(--wb-accent-ink));
+  --dt-accent-soft: var(--ax-data-soft, var(--wb-tint-blue));
+  --dt-on-accent: var(--ax-on-data, #fff);
+  --dt-radius: 7px;
+  --dt-row-h: 46px;
+  /* The sheet scrolls inside, under a caption row that stays put */
+  --dt-max: calc(100dvh - 19rem);
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--dt-ink);
+}
+
+.dt-ic { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* ── The top row, on the page ── */
+.dt-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dt-top__search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 240px; flex-wrap: wrap; }
+.dt-top__search:has(> :only-child) { flex-wrap: nowrap; min-width: 0; }
+.dt-top__actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+
+/* ── The sheet ── */
+.dt-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--wb-radius-card, 14px);
+  background: var(--dt-card);
+  box-shadow: var(--wb-card-shadow, none);
+  overflow: hidden;
+}
+
+/* ── Underline tabs (KPG: Pending · All · Prepared · Billed | …) ── */
+.dt-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--dt-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dt-tabs::-webkit-scrollbar { display: none; }
+.dt-tabs__list { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.dt-tabs__list::-webkit-scrollbar { display: none; }
+.dt-tabs__end { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 0 2px 3px 12px; }
+.dt-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 42px;
+  padding: 0 10px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dt-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+.dt-tab:hover { color: var(--dt-ink); }
+.dt-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dt-accent); border-radius: 6px; }
+.dt-tab--active,
+.dt-tab--active:hover { color: var(--dt-ink); border-bottom-color: var(--dt-ink); font-weight: 600; }
+.dt-tab__n {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--dt-hover);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--dt-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.dt-tab--active .dt-tab__n { background: var(--dt-fill); color: var(--wb-panel); }
+.dt-tab-sep { flex-shrink: 0; width: 1px; height: 16px; margin: 0 6px; background: var(--dt-line-strong); }
+
+/* ── Tools ── */
+.dt-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--dt-line); }
+.dt-tools__spacer { flex: 1; }
+.dt-sep { flex-shrink: 0; width: 1px; height: 16px; margin: 0 4px; background: var(--dt-line-strong); }
+
+/* A pill: a filter, Group by, Columns, Export (KPG t-pill) */
+.dt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--dt-line-strong);
+  border-radius: 999px;
+  background: var(--wb-raised, var(--dt-card));
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dt-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.dt-pill:hover { background: var(--dt-hover); color: var(--dt-ink); }
+.dt-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--dt-accent) 30%, transparent); }
+.dt-pill:disabled { opacity: 0.45; cursor: default; }
+.dt-pill--icon { width: 30px; padding: 0; justify-content: center; }
+.dt-pill--on,
+.dt-pill--on:hover { background: var(--dt-accent-soft); border-color: color-mix(in srgb, var(--dt-accent) 28%, transparent); color: var(--dt-accent-ink); }
+.dt-pill__n { font-variant-numeric: tabular-nums; color: var(--dt-ink-3); }
+.dt-pill--on .dt-pill__n { color: var(--dt-accent-ink); opacity: 0.75; }
+.dt-pill__x { margin-right: -4px; opacity: 0.6; }
+.dt-pill__x:hover { opacity: 1; }
+
+/* Segmented switch (KPG All · Tasks · NBA) */
+.dt-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--dt-hover); }
+.dt-seg__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dt-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.dt-seg__btn:hover { color: var(--dt-ink); }
+.dt-seg__btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--dt-accent) 30%, transparent); }
+.dt-seg__btn--on,
+.dt-seg__btn--on:hover { background: var(--wb-raised, #fff); color: var(--dt-ink); box-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 0 0 0.5px rgb(0 0 0 / 6%); }
+.dt-seg__n { font-variant-numeric: tabular-nums; color: var(--dt-ink-3); }
+.dt-seg__n--alert { color: var(--ax-alert, var(--wb-red)); font-weight: 600; }
+
+/* Totals (KPG "1829,57 h"): follow the filters */
+.dt-totals {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 3px;
+  border-radius: 9px;
+  background: var(--dt-hover);
+}
+.dt-totals__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dt-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dt-totals__item .dt-ic { width: 13px; height: 13px; color: var(--dt-ink-3); }
+.dt-totals__item--strong { background: var(--wb-raised, #fff); color: var(--dt-ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 6%); }
+
+/* ── The bar for picked rows ── */
+.dt-bulk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px 7px 16px;
+  border-bottom: 1px solid var(--dt-line);
+  background: var(--dt-accent-soft);
+  animation: dt-rise 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.dt-bulk__n { margin-right: 4px; font-size: 12px; font-weight: 600; color: var(--dt-accent-ink); }
+.dt-bulk__spacer { flex: 1; }
+.dt-bulk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--dt-line-strong);
+  border-radius: 8px;
+  background: var(--wb-raised, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dt-ink);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.dt-bulk-btn:hover { background: var(--dt-hover); }
+.dt-bulk-btn--quiet { border-color: transparent; background: transparent; color: var(--dt-accent-ink); }
+
+/* ── The table ── */
+.dt-scroll {
+  position: relative;
+  max-height: max(22rem, var(--dt-max));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dt-line-strong) transparent;
+}
+.dt-sheet { width: max(100%, var(--dt-w)); }
+.dt-sheet--resizing,
+.dt-sheet--resizing * { cursor: col-resize !important; user-select: none; }
+
+/* The caption row: stays on top */
+.dt-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: var(--dt-cols);
+  height: 36px;
+  background: var(--dt-head);
+  border-bottom: 1px solid var(--dt-line);
+}
+.dt-h {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 10px;
+  background: var(--dt-head);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dt-ink-2);
+  white-space: nowrap;
+  user-select: none;
+  transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+.dt-h:first-child,
+.dt-c:first-child { padding-left: 16px; }
+.dt-h--check + .dt-h,
+.dt-c--check + .dt-c { padding-left: 4px; }
+.dt-h__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dt-h--num { justify-content: flex-end; text-align: right; }
+.dt-h--sort { cursor: pointer; }
+.dt-h--sort:hover,
+.dt-h--sorted { color: var(--dt-ink); }
+.dt-h:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dt-accent); }
+.dt-h__sort { width: 12px; height: 12px; flex-shrink: 0; color: var(--dt-ink); }
+.dt-h__sort--idle { display: none; color: var(--dt-ink-3); }
+.dt-h:hover .dt-h__sort--idle { display: inline-block; }
+.dt-h--movable { cursor: grab; }
+.dt-h--movable:hover { background: color-mix(in srgb, var(--dt-head) 40%, var(--dt-press)); color: var(--dt-ink); }
+.dt-h__grip {
+  flex-shrink: 0;
+  width: 0;
+  height: 12px;
+  margin-right: -5px;
+  overflow: hidden;
+  color: var(--dt-ink-3);
+  opacity: 0;
+  transition: width 0.14s ease, margin 0.14s ease, opacity 0.14s ease;
+}
+.dt-h--movable:hover .dt-h__grip { width: 12px; margin-right: 0; opacity: 1; }
+.dt-h--dragging { opacity: 0.45; background: var(--dt-accent-soft); }
+.dt-h--drop-before { box-shadow: inset 2px 0 0 var(--dt-accent); background: var(--dt-accent-soft); }
+.dt-h--drop-after { box-shadow: inset -2px 0 0 var(--dt-accent); background: var(--dt-accent-soft); }
+
+/* The edge you drag to resize */
+.dt-h__resize { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; width: 8px; cursor: col-resize; touch-action: none; }
+.dt-h__resize::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  right: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--dt-line-strong);
+  opacity: 0;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+.dt-h:hover .dt-h__resize::after { opacity: 1; }
+.dt-h__resize:hover::after,
+.dt-h__resize--on::after { background: var(--dt-accent); opacity: 1; }
+
+/* Rows */
+.dt-body { display: flex; flex-direction: column; }
+.dt-row {
+  display: grid;
+  grid-template-columns: var(--dt-cols);
+  min-height: var(--dt-row-h);
+  border-bottom: 1px solid var(--dt-line);
+  background: var(--dt-card);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.dt-body > .dt-row:last-child { border-bottom: 0; }
+.dt-row:hover { background: var(--dt-head); }
+.dt-row:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--dt-accent); background: var(--dt-head); }
+.dt-row--selected,
+.dt-row--selected:hover { background: color-mix(in srgb, var(--dt-accent-soft) 70%, var(--dt-card)); }
+.dt-row--animate { animation: dt-row-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dt-row--skeleton { pointer-events: none; }
+.dt-c {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--dt-ink-2);
+}
+.dt-c--num { justify-content: flex-end; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dt-c__text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-c__none { color: var(--dt-ink-3); }
+.dt-h--check,
+.dt-c--check { justify-content: center; padding: 0 0 0 6px !important; }
+
+/* The checkbox column and the name stay on the left, the buttons on the right */
+.dt-h--freeze,
+.dt-c--freeze { position: sticky; z-index: 1; }
+.dt-h--freeze { z-index: 4; }
+.dt-c--freeze,
+.dt-c--end { background: inherit; }
+.dt-h--end,
+.dt-c--end { position: sticky; right: 0; z-index: 1; justify-content: flex-end; }
+.dt-h--end { z-index: 4; }
+.dt-scroll--x .dt-h--freeze-edge,
+.dt-scroll--x .dt-c--freeze-edge { box-shadow: 1px 0 0 var(--dt-line), 8px 0 10px -10px rgb(0 0 0 / 30%); }
+
+/* Checkbox (KPG t-check) */
+.dt-check {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--dt-line-strong);
+  border-radius: 5px;
+  background: var(--wb-raised, #fff);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.dt-check:hover { border-color: var(--dt-ink-3); }
+.dt-check:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--dt-accent) 30%, transparent); }
+.dt-check:checked,
+.dt-check:indeterminate { background: var(--dt-accent); border-color: var(--dt-accent); }
+.dt-check:checked::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--dt-on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.dt-check:indeterminate::after { content: ""; position: absolute; top: 6px; left: 3px; width: 8px; height: 2px; border-radius: 1px; background: var(--dt-on-accent); }
+/* A row's box shows on hover or once something is picked, like Attio's */
+.dt-row .dt-check:not(:checked) { opacity: 0; }
+.dt-row:hover .dt-check,
+.dt-row:focus-within .dt-check,
+.dt-sheet:has(.dt-row--selected) .dt-row .dt-check { opacity: 1; }
+
+/* Group band (KPG Group by Matter) */
+.dt-band {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 1px solid var(--dt-line);
+  background: var(--dt-card);
+}
+.dt-body > .dt-band:not(:first-child) { border-top: 1px solid var(--dt-line); margin-top: 10px; }
+.dt-band__in { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; max-width: 100vw; }
+.dt-band__title { font-size: 13px; font-weight: 600; color: var(--dt-ink); white-space: nowrap; }
+.dt-band__hint { font-size: 12px; color: var(--dt-ink-3); white-space: nowrap; }
+.dt-band__n {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--dt-hover);
+  color: var(--dt-ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dt-row--grouped > .dt-c:first-child { box-shadow: none; }
+
+/* Loading */
+.dt-sk {
+  height: 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--dt-hover) 25%, var(--dt-press) 50%, var(--dt-hover) 75%);
+  background-size: 200% 100%;
+  animation: dt-shimmer 1.5s ease-in-out infinite;
+}
+
+/* Nothing to show */
+.dt-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 220px; padding: 32px 16px; text-align: center; }
+.dt-empty__title { font-size: 14px; font-weight: 600; color: var(--dt-ink); }
+.dt-empty__text { max-width: 32rem; font-size: 13px; color: var(--dt-ink-2); }
+
+/* ── Pages ── */
+.dt-pag { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--dt-line); }
+.dt-pag__range { margin-right: 6px; font-size: 12px; color: var(--dt-ink-2); font-variant-numeric: tabular-nums; }
+.dt-pag__size { position: relative; display: inline-flex; align-items: center; }
+.dt-pag__select {
+  appearance: none;
+  height: 28px;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--dt-line-strong);
+  border-radius: 8px;
+  background: var(--wb-raised, #fff);
+  font-size: 12px;
+  color: var(--dt-ink-2);
+  cursor: pointer;
+}
+.dt-pag__select:hover { color: var(--dt-ink); }
+.dt-pag__chev { position: absolute; right: 8px; width: 12px; height: 12px; color: var(--dt-ink-3); pointer-events: none; }
+.dt-pag__btn,
+.dt-pag__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.dt-pag__btn { border: 1px solid var(--dt-line-strong); color: var(--dt-ink); }
+.dt-pag__btn:hover:not(:disabled) { background: var(--dt-hover); }
+.dt-pag__btn:disabled { opacity: 0.35; cursor: default; }
+.dt-pag__num { color: var(--dt-ink-2); font-weight: 500; }
+.dt-pag__num:hover { background: var(--dt-hover); color: var(--dt-ink); }
+.dt-pag__num--on,
+.dt-pag__num--on:hover { background: var(--dt-fill); color: var(--wb-panel); font-weight: 600; }
+.dt-pag__gap { min-width: 18px; text-align: center; color: var(--dt-ink-3); }
+
+/* ── Motion ── */
+@keyframes dt-row-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dt-rise {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dt-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-row--animate,
+  .dt-bulk,
+  .dt-sk { animation: none; }
+}
+
+/* ── Narrow: nothing pinned, the tools wrap ── */
+@media (max-width: 720px) {
+  .dt-top__search { flex-basis: 100%; }
+  .dt-top__actions { margin-left: 0; }
+  .dt-h--freeze,
+  .dt-c--freeze,
+  .dt-h--end,
+  .dt-c--end { position: static; }
+  .dt-tools__spacer { display: none; }
+}

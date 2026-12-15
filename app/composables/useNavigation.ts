@@ -4,10 +4,15 @@ import type { IconTileColor } from '~/utils/colors'
 /** One entry in the sidebar (and the More tab) */
 export interface NavLink {
   label: string
+  /** Lucide outline: the search palette */
   icon: string
+  /** Phosphor fill: where the page is named — the sidebar, the crumbs, the More tab */
+  glyph: string
   to: string
-  /** The icon tile's colour on the More tab (an IconTile colour) */
+  /** The area colour: the sidebar glyph, the More tab's tile, the tab bar when current */
   color?: IconTileColor
+  /** A quiet count after the label (sidebar) */
+  count?: number | null
 }
 
 /** A run of entries under one small grey heading, as in a macOS source list */
@@ -25,8 +30,10 @@ export interface NavSection {
 export interface NavTab {
   label: string
   icon: string
-  /** Filled variant shown while the tab is selected, as SF Symbols do */
+  /** Filled variant shown while the tab is selected (Phosphor fill) */
   activeIcon?: string
+  /** The area colour of the filled glyph while selected */
+  color?: IconTileColor
   to: string
   /** Lit for these path prefixes (the tab's own pages) */
   match: string[]
@@ -63,7 +70,7 @@ export function useNavigation() {
     {
       id: 'top',
       items: [
-        { label: 'Home', icon: 'i-lucide-house', to: '/', color: 'tint' }
+        { label: 'Home', icon: 'i-lucide-house', glyph: 'i-ph-house-fill', to: '/', color: 'tint' }
       ]
     },
     {
@@ -71,13 +78,13 @@ export function useNavigation() {
       label: 'Studio',
       icon: 'i-lucide-amphora',
       items: [
-        { label: 'Sessions', icon: 'i-lucide-calendar-days', to: '/studio', color: 'red' },
-        { label: 'Courses', icon: 'i-lucide-graduation-cap', to: '/studio/courses', color: 'teal' },
-        { label: 'Events', icon: 'i-lucide-party-popper', to: '/studio/events', color: 'pink' },
-        { label: 'Vouchers', icon: 'i-lucide-gift', to: '/studio/vouchers', color: 'purple' },
-        { label: 'Sales', icon: 'i-lucide-shopping-bag', to: '/studio/sales', color: 'indigo' },
-        { label: 'People', icon: 'i-lucide-users', to: '/studio/clients', color: 'blue' },
-        { label: 'Programs', icon: 'i-lucide-shapes', to: '/studio/programs', color: 'orange' }
+        { label: 'Sessions', icon: 'i-lucide-calendar-days', glyph: 'i-ph-calendar-dots-fill', to: '/studio', color: 'red' },
+        { label: 'Courses', icon: 'i-lucide-graduation-cap', glyph: 'i-ph-graduation-cap-fill', to: '/studio/courses', color: 'teal' },
+        { label: 'Events', icon: 'i-lucide-party-popper', glyph: 'i-ph-confetti-fill', to: '/studio/events', color: 'pink' },
+        { label: 'Vouchers', icon: 'i-lucide-gift', glyph: 'i-ph-gift-fill', to: '/studio/vouchers', color: 'purple' },
+        { label: 'Sales', icon: 'i-lucide-shopping-bag', glyph: 'i-ph-shopping-bag-fill', to: '/studio/sales', color: 'indigo' },
+        { label: 'People', icon: 'i-lucide-users', glyph: 'i-ph-users-three-fill', to: '/studio/clients', color: 'blue' },
+        { label: 'Programs', icon: 'i-lucide-shapes', glyph: 'i-ph-shapes-fill', to: '/studio/programs', color: 'orange' }
       ]
     },
     {
@@ -85,23 +92,23 @@ export function useNavigation() {
       label: 'Economy',
       icon: 'i-lucide-banknote',
       items: [
-        { label: 'Money', icon: 'i-lucide-banknote', to: '/money', color: 'green' },
-        { label: 'Invoices', icon: 'i-lucide-receipt-text', to: '/invoices', color: 'cyan' }
+        { label: 'Money', icon: 'i-lucide-banknote', glyph: 'i-ph-wallet-fill', to: '/money', color: 'green' },
+        { label: 'Invoices', icon: 'i-lucide-receipt-text', glyph: 'i-ph-receipt-fill', to: '/invoices', color: 'cyan' }
       ]
     }
   ])
 
-  const settingsLink: NavLink = { label: 'Settings', icon: 'i-lucide-settings', to: '/settings', color: 'gray' }
+  const settingsLink: NavLink = { label: 'Settings', icon: 'i-lucide-settings', glyph: 'i-ph-gear-six-fill', to: '/settings', color: 'gray' }
 
   /** Every page the sidebar offers, flat — the search palette and the More tab read it */
   const links = computed<NavLink[]>(() => [...sections.value.flatMap(section => section.items), settingsLink])
 
   const tabs: NavTab[] = [
-    { label: 'Home', icon: 'i-lucide-house', to: '/', match: ['/'] },
-    { label: 'Sessions', icon: 'i-lucide-calendar-days', to: '/studio', match: ['/studio'], except: ['/studio/clients', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales'] },
-    { label: 'People', icon: 'i-lucide-users', to: '/studio/clients', match: ['/studio/clients'] },
-    { label: 'Money', icon: 'i-lucide-banknote', to: '/money', match: ['/money'] },
-    { label: 'More', icon: 'i-lucide-ellipsis', to: '/more', match: ['/more', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales', '/invoices', '/settings'] }
+    { label: 'Home', icon: 'i-lucide-house', activeIcon: 'i-ph-house-fill', color: 'tint', to: '/', match: ['/'] },
+    { label: 'Sessions', icon: 'i-lucide-calendar-days', activeIcon: 'i-ph-calendar-dots-fill', color: 'red', to: '/studio', match: ['/studio'], except: ['/studio/clients', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales'] },
+    { label: 'People', icon: 'i-lucide-users', activeIcon: 'i-ph-users-three-fill', color: 'blue', to: '/studio/clients', match: ['/studio/clients'] },
+    { label: 'Money', icon: 'i-lucide-wallet', activeIcon: 'i-ph-wallet-fill', color: 'green', to: '/money', match: ['/money'] },
+    { label: 'More', icon: 'i-lucide-circle-ellipsis', activeIcon: 'i-ph-dots-three-circle-fill', color: 'gray', to: '/more', match: ['/more', '/studio/programs', '/studio/courses', '/studio/events', '/studio/vouchers', '/studio/sales', '/invoices', '/settings'] }
   ]
 
   function isTabActive(tab: NavTab): boolean {
@@ -110,6 +117,17 @@ export function useNavigation() {
       : route.path === prefix || route.path.startsWith(`${prefix}/`)
     return tab.match.some(under) && !(tab.except ?? []).some(under)
   }
+
+  /**
+   * Where the current page sits: its sidebar entry (the most specific one
+   * that is active) and the section holding it — AppPage's breadcrumb
+   */
+  const current = computed(() => {
+    const all = [...sections.value.flatMap(section => section.items.map(link => ({ link, section }))), { link: settingsLink, section: undefined }]
+    const hits = all.filter(({ link }) => isActive(link.to))
+    const best = hits.sort((a, b) => b.link.to.length - a.link.to.length)[0]
+    return best ? { link: best.link, section: best.section?.label ? best.section : undefined } : null
+  })
 
   // --- The old NavigationMenu shape ------------------------------------------------
 
@@ -133,5 +151,5 @@ export function useNavigation() {
     maxAge: 60 * 60 * 24 * 365
   })
 
-  return { sections, links, tabs, mainNav, footerNav, settingsLink, foldedGroups, isActive, isTabActive }
+  return { sections, links, tabs, mainNav, footerNav, settingsLink, foldedGroups, current, isActive, isTabActive }
 }

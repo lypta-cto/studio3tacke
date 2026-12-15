@@ -1,0 +1,244 @@
+/* ══════════════════════════════════════════════════════════════════════
+   Studio 3 tačke — tokens (docs/style.md → Tokens)
+   ----------------------------------------------------------------------
+   The Lypta Clean kit's tokens (kit/css/tokens.css, 15 Dec 2026), made
+   the studio's own:
+
+   - the page grey is warm (clay, not steel), and so are the hairlines and
+     the three inks;
+   - the data colour is the studio's accent, `--s3t-tint` (terracotta by
+     default; Settings → Appearance swaps it, useApplyTheme), so
+     `--ax-data`, its soft wash and its ink all follow the picker;
+   - colour has more jobs than Clean gives it: areas and program types
+     (`--s3t-sys-*`, soft tiles and dots) and money direction
+     (`--s3t-money-in` / `--s3t-money-out`). It still never shouts.
+
+   Light on :root, dark on .dark. Names stay the kit's (`--wb-*`, `--ax-*`),
+   so markup copied from the kit works; the app's older `--s3t-*` names are
+   kept as aliases where components still read them.
+══════════════════════════════════════════════════════════════════════ */
+
+:root,
+.light {
+  color-scheme: light;
+
+  /* Type */
+  --ax-font: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --ax-font-display: var(--ax-font);
+  --ax-font-mono: 'Geist Mono', ui-monospace, 'SF Mono', monospace;
+  --font-wb: var(--ax-font);
+
+  /* Surfaces: a warm grey page, white cards, a warm hairline */
+  --wb-page: #f5f3f0;          /* the workspace behind everything */
+  --wb-canvas: #fff;           /* the sidebar */
+  --wb-panel: #fff;            /* cards, the sheet, pills, tiles */
+  --wb-raised: #fff;           /* menus, the segmented thumb */
+  --wb-subtle: #faf9f7;        /* caption bands, a row under the pointer */
+  --wb-line: #ebe7e2;          /* hairlines */
+  --wb-line-strong: #dcd7d0;   /* a pill's or a button's edge */
+  --wb-fill: rgb(40 28 20 / 4.5%);        /* a quiet well, hover */
+  --wb-fill-strong: rgb(40 28 20 / 8%);   /* pressed, the well under the pointer */
+  --ax-pill: #f2efeb;          /* the current sidebar row, the current crumb, counts */
+  --ax-seg: #ebe7e2;           /* a segmented control's track */
+  --ax-well: #f6f4f1;          /* the KPI tile's well */
+
+  /* Ink: three warm greys for words, one soft dark for every solid "black" */
+  --wb-ink: #1c1917;
+  --wb-ink-2: #67615b;
+  --wb-ink-3: #a39b93;
+  --ax-icon: #8f877f;
+  --ax-night: #24201d;
+  --ax-night-hover: #38322d;
+  --ax-ink-fill: var(--ax-night);
+  --ax-on-ink: #fff;
+  --wb-accent: var(--ax-night);
+  --wb-accent-ink: #1c1917;
+  --wb-accent-hover: var(--ax-night-hover);
+
+  /* The studio's accent. Overridden by Settings → Appearance (useApplyTheme) */
+  --s3t-tint: #b05437;
+
+  /* The data colour = the accent: today, now, new, progress, a focused field */
+  --ax-data: var(--s3t-tint);
+  --ax-data-soft: color-mix(in oklab, var(--s3t-tint) 11%, #fff);
+  --ax-data-ink: color-mix(in oklab, var(--s3t-tint) 88%, #000);
+  --ax-on-data: #fff;
+
+  /* The alert colour: late, overdue, below min, sent back. A crimson, so it
+     never reads as the terracotta */
+  --ax-alert: #d92d3a;
+  --ax-alert-soft: #fdecec;
+  --ax-alert-ink: #c0212f;
+
+  /* Money: in green, out red (the same red as the alert) */
+  --s3t-money-in: #1f7f4f;
+  --s3t-money-out: #c62b37;
+  --ax-up: var(--s3t-money-in);
+  --wb-solid-green: #30a46c;   /* done, complete */
+  --ax-amber: #d99100;         /* in progress, attention */
+  --wb-red: var(--ax-alert);
+  --s3t-warning: #b45f06;      /* warning words (text) */
+
+  /* Areas and program types: the extra palette. Used as soft tiles
+     (`bg-sys-x/14` under a `text-sys-x` glyph), 7–8px dots, Phosphor glyphs
+     in the sidebar and soft tints on the calendar — never as slabs. Slightly
+     deeper and warmer than Apple's system colours, so a glyph on white reads */
+  --s3t-sys-red: #e0483e;
+  --s3t-sys-orange: #e57a1f;
+  --s3t-sys-yellow: #d9a400;
+  --s3t-sys-green: #2f9e57;
+  --s3t-sys-mint: #1fa89a;
+  --s3t-sys-teal: #2a97b0;
+  --s3t-sys-cyan: #2f9fd6;
+  --s3t-sys-blue: #2f6fe0;
+  --s3t-sys-indigo: #5a55d0;
+  --s3t-sys-purple: #9b4fd0;
+  --s3t-sys-pink: #df3f73;
+  --s3t-sys-brown: #9c7a52;
+  --s3t-sys-gray: #8c857e;
+
+  /* Shape and depth */
+  --wb-radius-card: 16px;
+  --wb-radius-tile: 8px;
+  --wb-card-shadow: 0 0 0 1px var(--wb-line), 0 1px 2px rgb(40 28 20 / 4%);
+  --wb-lift-shadow: 0 0 0 1px #e2ddd6, 0 10px 28px -10px rgb(40 28 20 / 16%);
+  --wb-float-shadow: 0 0 0 1px var(--wb-line), 0 12px 32px -12px rgb(40 28 20 / 20%), 0 2px 6px rgb(40 28 20 / 5%);
+
+  /* Motion */
+  --ax-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ax-ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Older names, still read by a few components */
+  --s3t-bg: var(--wb-page);
+  --s3t-surface: var(--wb-panel);
+  --s3t-elevated: var(--wb-raised);
+  --s3t-label: var(--wb-ink);
+  --s3t-label-2: var(--wb-ink-2);
+  --s3t-label-3: var(--wb-ink-3);
+  --s3t-separator: var(--wb-line);
+  --s3t-fill: var(--wb-fill-strong);
+  --s3t-green: var(--s3t-money-in);
+  --s3t-red: var(--s3t-money-out);
+  --s3t-orange: var(--s3t-warning);
+  --s3t-bar: color-mix(in srgb, var(--wb-panel) 86%, transparent);
+  --s3t-sheet-shadow: var(--wb-float-shadow);
+  --s3t-overlay: rgb(28 22 18 / 28%);
+
+  /* The type scale: Clean's 13px on a desk, a little larger under a finger
+     (see the @media below). Names kept from the Apple era */
+  --s3t-large-title: 1.5rem;     /* 24 — Home's greeting, a record's name */
+  --s3t-title-1: 1.5rem;         /* 24 */
+  --s3t-title-2: 1.25rem;        /* 20 */
+  --s3t-title-3: 1.0625rem;      /* 17 */
+  --s3t-body: 0.9375rem;         /* 15 */
+  --s3t-callout: 0.875rem;       /* 14 */
+  --s3t-subhead: 0.8125rem;      /* 13 */
+  --s3t-footnote: 0.75rem;       /* 12 */
+  --s3t-caption-1: 0.75rem;      /* 12 */
+  --s3t-caption-2: 0.6875rem;    /* 11 */
+  --s3t-radius-section: 16px;
+
+  /* Nuxt UI, mapped onto the above */
+  /* Nuxt UI scales its radii from this: lg 10px (buttons), xl 15px, 2xl 20px */
+  --ui-radius: 0.3125rem;
+  --ui-font-family: var(--ax-font);
+  --ui-primary: var(--s3t-tint);
+  --ui-success: var(--s3t-money-in);
+  --ui-error: var(--ax-alert);
+  --ui-warning: var(--s3t-warning);
+  --ui-info: var(--s3t-sys-blue);
+  --ui-bg: var(--wb-panel);
+  --ui-bg-muted: var(--wb-subtle);
+  --ui-bg-elevated: var(--wb-fill);
+  --ui-bg-accented: var(--wb-fill-strong);
+  --ui-bg-inverted: var(--ax-ink-fill);
+  --ui-text-highlighted: var(--wb-ink);
+  --ui-text: var(--wb-ink);
+  --ui-text-toned: var(--wb-ink-2);
+  --ui-text-muted: var(--wb-ink-2);
+  --ui-text-dimmed: var(--wb-ink-3);
+  --ui-text-inverted: var(--ax-on-ink);
+  --ui-border: var(--wb-line);
+  --ui-border-muted: var(--wb-line);
+  --ui-border-accented: var(--wb-line-strong);
+  --ui-border-inverted: var(--ax-ink-fill);
+}
+
+/* On a desk: Clean's density */
+@media (min-width: 1024px) {
+  :root {
+    --s3t-title-3: 1rem;          /* 16 */
+    --s3t-body: 0.8125rem;        /* 13 */
+    --s3t-callout: 0.8125rem;     /* 13 */
+    --s3t-subhead: 0.75rem;       /* 12 */
+    --s3t-footnote: 0.75rem;      /* 12 */
+    --s3t-caption-1: 0.6875rem;   /* 11 */
+    --s3t-caption-2: 0.65625rem;  /* 10.5 */
+  }
+}
+
+.dark {
+  color-scheme: dark;
+
+  --wb-page: #141210;
+  --wb-canvas: #1a1816;
+  --wb-panel: #1d1b19;
+  --wb-raised: #24211f;
+  --wb-subtle: #232120;
+  --wb-line: #2e2a27;
+  --wb-line-strong: #3e3934;
+  --wb-fill: rgb(255 245 235 / 5%);
+  --wb-fill-strong: rgb(255 245 235 / 9%);
+  --ax-pill: #2a2724;
+  --ax-seg: #2a2724;
+  --ax-well: #232120;
+
+  --wb-ink: #f5f2ee;
+  --wb-ink-2: #aaa39b;
+  --wb-ink-3: #7a736c;
+  --ax-icon: #8f877f;
+  --ax-ink-fill: #f5f2ee;
+  --ax-on-ink: #1c1917;
+  --wb-accent: #f5f2ee;
+  --wb-accent-ink: #f5f2ee;
+  --wb-accent-hover: #d9d3cc;
+
+  --s3t-tint: #d4693f;
+  --ax-data-soft: color-mix(in oklab, var(--s3t-tint) 20%, #1d1b19);
+  --ax-data-ink: color-mix(in oklab, var(--s3t-tint) 75%, #fff);
+  --ax-on-data: #fff;
+
+  --ax-alert: #f0575f;
+  --ax-alert-soft: #3a1719;
+  --ax-alert-ink: #ff8f93;
+
+  --s3t-money-in: #3dcf80;
+  --s3t-money-out: #ff6b72;
+  --wb-solid-green: #30a46c;
+  --ax-amber: #f1b42f;
+  --s3t-warning: #f0a040;
+
+  --s3t-sys-red: #ff6259;
+  --s3t-sys-orange: #ff9f45;
+  --s3t-sys-yellow: #f5c84a;
+  --s3t-sys-green: #43c972;
+  --s3t-sys-mint: #4fd6c6;
+  --s3t-sys-teal: #4fc0d8;
+  --s3t-sys-cyan: #5ec6f5;
+  --s3t-sys-blue: #5b95ff;
+  --s3t-sys-indigo: #8a86ff;
+  --s3t-sys-purple: #c47cf5;
+  --s3t-sys-pink: #ff6b98;
+  --s3t-sys-brown: #c4a27a;
+  --s3t-sys-gray: #9a938c;
+
+  --wb-card-shadow: 0 0 0 1px var(--wb-line);
+  --wb-lift-shadow: 0 0 0 1px #3a3531, 0 10px 28px -10px rgb(0 0 0 / 70%);
+  --wb-float-shadow: 0 0 0 1px var(--wb-line), 0 16px 40px -12px rgb(0 0 0 / 70%);
+
+  --s3t-overlay: rgb(0 0 0 / 55%);
+
+  --ui-bg-inverted: var(--ax-ink-fill);
+  --ui-text-inverted: var(--ax-on-ink);
+  --ui-border-inverted: var(--ax-ink-fill);
+}

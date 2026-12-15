@@ -56,3 +56,30 @@ export function tileColorOf(name: string | null | undefined): IconTileColor {
   }
   return map[name ?? ''] ?? 'gray'
 }
+
+/**
+ * The soft tile (docs/style.md → Colour): the colour at 14 % under a glyph in
+ * the colour itself, 22 % at night. Clean's "colour never shouts", the
+ * studio's "colour where it means something". IconTile, QuickGrid, KpiTile.
+ */
+export const ICON_TILE_SOFT: Record<IconTileColor, string> = {
+  red: 'bg-sys-red/14 text-sys-red dark:bg-sys-red/22',
+  orange: 'bg-sys-orange/14 text-sys-orange dark:bg-sys-orange/22',
+  yellow: 'bg-sys-yellow/18 text-[color-mix(in_oklab,var(--s3t-sys-yellow)_80%,#000)] dark:bg-sys-yellow/22 dark:text-sys-yellow',
+  green: 'bg-sys-green/14 text-sys-green dark:bg-sys-green/22',
+  mint: 'bg-sys-mint/14 text-sys-mint dark:bg-sys-mint/22',
+  teal: 'bg-sys-teal/14 text-sys-teal dark:bg-sys-teal/22',
+  cyan: 'bg-sys-cyan/14 text-sys-cyan dark:bg-sys-cyan/22',
+  blue: 'bg-sys-blue/14 text-sys-blue dark:bg-sys-blue/22',
+  indigo: 'bg-sys-indigo/14 text-sys-indigo dark:bg-sys-indigo/22',
+  purple: 'bg-sys-purple/14 text-sys-purple dark:bg-sys-purple/22',
+  pink: 'bg-sys-pink/14 text-sys-pink dark:bg-sys-pink/22',
+  brown: 'bg-sys-brown/16 text-sys-brown dark:bg-sys-brown/24',
+  gray: 'bg-sys-gray/14 text-sys-gray dark:bg-sys-gray/22',
+  tint: 'bg-data-soft text-data-ink'
+}
+
+/** The colour as a CSS value, for a dot or a `--tone` (`<span class="ax-dot" :style="{ '--tone': toneVar('red') }">`) */
+export function toneVar(color: IconTileColor | null | undefined): string {
+  return color === 'tint' ? 'var(--s3t-tint)' : `var(--s3t-sys-${color ?? 'gray'})`
+}

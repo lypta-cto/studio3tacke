@@ -2,15 +2,14 @@
 import type { NavLink } from '~/composables/useNavigation'
 
 /**
- * One row of the Mac sidebar's source list (AppSidebar), from the CTO app's
- * sidebar made more macOS: a tinted glyph, the 13px label, the current page
- * on a rounded accent pill with white glyph and label. 28px tall on a desk,
- * 44px under a finger. `rail` is the collapsed sidebar's icon-only button.
+ * One row of the sidebar (`.ax-side__row`, docs/style.md → Shell): 32px
+ * (44px under a finger), the page's Phosphor-fill glyph in its area colour,
+ * the 13px label and a quiet count. The current page is ink on the grey
+ * pill; the glyph keeps its colour.
  */
 defineProps<{
   item: NavLink
   active: boolean
-  rail?: boolean
 }>()
 </script>
 
@@ -18,29 +17,17 @@ defineProps<{
   <NuxtLink
     :to="item.to"
     :aria-current="active ? 'page' : undefined"
-    :aria-label="rail ? item.label : undefined"
-    class="relative flex items-center rounded-md outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/50 motion-reduce:transition-none"
-    :class="[
-      rail
-        ? 'mx-auto h-8 w-10 justify-center pointer-coarse:size-11'
-        : 'min-h-7 gap-2 px-2 py-1 text-[13px] leading-[18px] pointer-coarse:min-h-11',
-      active
-        ? 'bg-primary text-white'
-        : 'text-highlighted hover:bg-black/5 active:bg-black/10 dark:hover:bg-white/8 dark:active:bg-white/12'
-    ]"
+    class="ax-side__row pointer-coarse:min-h-11"
   >
-    <span class="flex size-5 shrink-0 items-center justify-center">
-      <UIcon
-        :name="item.icon"
-        class="size-[17px]"
-        :class="active ? 'text-white' : 'text-primary'"
-      />
-    </span>
-
+    <UIcon
+      :name="item.glyph"
+      class="ax-i"
+      :style="{ color: toneVar(item.color) }"
+    />
+    <span class="ax-side__label">{{ item.label }}</span>
     <span
-      v-if="!rail"
-      class="min-w-0 flex-1 truncate"
-      :class="active ? 'font-medium' : ''"
-    >{{ item.label }}</span>
+      v-if="item.count"
+      class="ax-count"
+    >{{ item.count }}</span>
   </NuxtLink>
 </template>

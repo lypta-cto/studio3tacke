@@ -1,307 +1,374 @@
-# Style — Apple
+# Style guide — Studio 3 tačke
 
-Since 2026-12-03 the whole app follows **Apple's Human Interface
-Guidelines**; HIG is the complete guideline, this file is how it is done
-here. It replaces "the ledger sheet". Luka's brief: *"cleaner and more
-Apple-like"* and *"as simple as possible to use, yet intuitive, with all
-the options."* Milica uses it mostly **on her iPhone**, sometimes on a Mac —
-design at 375 px first, then let it breathe on a wide screen.
+The back office looks like the **Lypta Clean kit** (a grey page, white sheets
+with hairline rings, KPI tiles above lists, quiet type, the kit's motion and
+icons) **with the studio's colour kept**: the accent she picks (terracotta by
+default) is the one data colour, and the areas of the studio keep their own
+colours as small tiles, dots and filled glyphs. Warm greys, never cold ones.
+Colour carries meaning; it never shouts — soft tints, dots, small tiles, no
+big slabs.
 
-## Principles
+It is used on her phone at the wheel, on the studio's tablet at the door and
+on a Mac at the desk: every screen is checked at 375 px and at 1440 px, light
+and dark, and with an accent that isn't terracotta.
 
-1. **Clarity.** Inset grouped sections on a grey background — one column
-   on a phone; on a Mac the page uses the window's width (see AppPage).
-   Text is legible, icons are precise, nothing decorative competes with
-   content. Big, bold page titles; everything else quiet.
-2. **Deference.** The chrome (bars, sidebar, sheets) is translucent and
-   steps back; the content is the interface. No hero banners, gradients,
-   shadows on cards or borders around sections.
-3. **Depth.** Hierarchy comes from layers: grouped background → white
-   sections → sheets that slide over → alerts on top. Forms open in a
-   sheet; choices in an action sheet; confirmations in an alert.
-4. **One tint.** Terracotta by default (`text-primary` / `bg-primary`) marks
-   what can be tapped and what is selected. The owner can swap it for another
-   accent colour in Settings → Appearance (`useThemeSettings`, overrides
-   `--s3t-tint`); never hard-code the terracotta hex in a component. Green and red only for money in / out
-   (and destructive actions). Every other colour is a system colour on a
-   small icon tile, chosen by meaning.
-5. **Touch first.** 44 pt targets, no hover-only affordances, safe areas
-   respected, fields at 16 px so iOS never zooms.
+## Rules
 
-## Tokens (`app/assets/css/main.css`)
+1. **One accent, for data.** `--s3t-tint` (the accent picker in Settings →
+   Appearance, ten colours) marks today and now, what is new or selected, the
+   focus ring, the one row that acts ("Add Cost"), the walk-in tile. It is
+   never a page background, never a button fill (the main button is an *ink*
+   pill).
+2. **Colour has a job** (table below). Everything else is warm grey.
+3. **Grey page, white surfaces.** A card is white with a 1px hairline ring
+   (`shadow-card`), 16px corners. Never a border plus a shadow, never a
+   gradient, never a coloured card.
+4. **No big titles.** The top bar's breadcrumb names the page
+   (`Studio › Sessions 12`). Only Home has a heading (the greeting). A record
+   page shows its name once, as `text-title-2`.
+5. **Figures are tabular.** Amounts and ids in Geist Mono (`font-mono`), other
+   numbers `tabular-nums`. Money: `+` green in, `−` red out, the currency
+   after in a smaller grey.
+6. **Status is a dot and a word** (`StatusDot`), not a coloured badge.
+7. **Dense, calm.** Rows 44px on a desk (48 on a phone), 13px body on a desk,
+   15px on a phone, 12px captions. Hairlines between rows, not gaps.
+8. **Motion is small.** Things rise 6px and fade in 0.42s, 40ms apart; KPI
+   figures count up; hovers take 0.15s. Everything honours
+   `prefers-reduced-motion`.
+9. **Phone first-class.** The bottom TabBar, sheets that come up from the
+   bottom, 16px inputs (iOS doesn't zoom), 44px targets, nothing hover-only.
 
-Three layers: Tailwind tokens (`@theme`) → raw Apple values (`--s3t-*`,
-light in `:root`, dark in `.dark`) → Nuxt UI's variables (`--ui-*`)
-mapped onto them. Use the utilities, never raw hex.
+## Tokens
 
-| What | Utility | Light / Dark |
-|---|---|---|
-| Page background (systemGroupedBackground) | `bg-grouped` | `#f2f2f7` / `#000` |
-| Section / cell surface | `bg-default` (= `bg-cell`) | `#fff` / `#1c1c1e` (`#2c2c2e` inside a sheet) |
-| Primary label | `text-highlighted` (= `text-default`) | black / white |
-| Secondary label | `text-muted` | 60 % grey |
-| Tertiary label (dashes, placeholders, chevrons) | `text-dimmed` | ~40 % grey |
-| Hairline separator | `border-default`, `shadow-[inset_0_-0.5px_0_var(--ui-border)]`, `.s3t-hairline-t/-b` | 29 % grey |
-| Fills (segmented track, soft fields, badges) | `bg-elevated`, `bg-accented` | translucent grey |
-| Tint | `text-primary`, `bg-primary` | `#b05437` / `#d4693f` |
-| Money in / out | `text-money-in`, `text-money-out` (`bg-money-in/14`) | `#248a3d` `#d70015` / `#30d158` `#ff453a` |
-| Warning | `text-warning` | `#c93400` / `#ff9f0a` |
-| System colours (icon tiles) | `bg-sys-{red,orange,yellow,green,mint,teal,cyan,blue,indigo,purple,pink,brown,gray,tint}` | Apple's light / dark values |
-| Materials | `.s3t-bar` (nav bar, tab bar), `.s3t-sidebar` (Mac sidebar) | translucent + blur |
+Three files under `app/assets/css/`:
 
-**Type scale** (the system font: SF Pro on Apple devices). iOS sizes on a
-phone; from `lg` the same names shrink to macOS sizes, so never add
-`lg:text-*` overrides for these:
+- `tokens.css` — every value, light (`:root`) and dark (`.dark`). Change a
+  colour here, nowhere else.
+- `clean.css` + `table.css` — the kit's classes (`ax-*`, `dt-*`), copied from
+  the kit with the studio's additions at the end of `clean.css`. Imported
+  into the `components` layer, so a Tailwind utility on the same element wins.
+- `main.css` — Tailwind v4 `@theme`: exposes the tokens as utilities
+  (`bg-panel`, `text-ink-2`, `shadow-card`, `rounded-card`, `text-body`…),
+  base styles and a few helpers (`s3t-money`, `app-card`, `s3t-bar`,
+  `s3t-hairline-b`, `app-page-in`).
 
-| Utility | Phone | Mac | Use |
-|---|---|---|---|
-| `text-large-title` | 34 bold | 28 bold | the page title (AppPage does it) |
-| `text-title-1` / `-2` / `-3` | 28 / 22 / 20 | 24 / 20 / 18 | a big number (balance), a profile name |
-| `text-headline` | 17 semibold | 15 semibold | a row's emphasis, sheet titles |
-| `text-body` | 17 | 15 | row titles, values |
-| `text-callout` | 16 | 14 | |
-| `text-subhead` | 15 | 13 | row subtitles |
-| `text-footnote` | 13 | 12 | section headers / footers, hints |
-| `text-caption-1` / `-2` | 12 / 11 | 11 / 10 | column headings, badges |
+`app/app.config.ts` themes Nuxt UI on top (buttons, inputs, menus, sheets,
+switches) and sets Lucide's stroke to 1.75. `--ui-radius` (0.3125rem) scales
+Nuxt UI's radii: `rounded-lg` 10px, `-xl` 15px, `-2xl` 20px.
 
-Money and times are always `tabular-nums`. **Radii**: `rounded-section`
-(12 px phone / 10 px Mac), `rounded-control` (10 px fields), `rounded-sheet`
-(14 px), buttons and pills `rounded-full`. **Motion**: `ease-apple`,
-150–250 ms, ease-out; everything stops under `prefers-reduced-motion`.
+### Surfaces and ink
 
-Nuxt UI is themed in `app/app.config.ts` so its components look iOS-like
-by default: pill buttons (solid tint with white label; `neutral` +
-`outline`/`soft` is a grey fill), borderless filled fields (`variant`
-defaults to `soft`), green switches, floating menus and toasts. Don't
-restyle a Nuxt UI component on a page; fix it in `app.config.ts`.
+| Utility | Light | Dark | For |
+| --- | --- | --- | --- |
+| `bg-page` | `#f5f3f0` warm grey | `#141210` | the page, sheets' backgrounds |
+| `bg-panel` | white | `#1d1b19` | cards, the sidebar, the sheet |
+| `bg-subtle` | `#faf9f7` | `#232120` | a caption band, a hovered row |
+| `bg-well` | `#f6f4f1` | | the KPI well, the search well |
+| `bg-pill` | `#f2efeb` | | the current crumb, the active sidebar row |
+| `border-line` / `border-line-strong` | `#ebe7e2` / `#dcd7d0` | | hairlines / control rings |
+| `text-ink` / `-ink-2` / `-ink-3` | `#1c1917` / `#67615b` / `#a39b93` | | text, secondary, captions |
+| `bg-ink-fill` + `text-on-ink` | near-black / white | inverted | the ink pill (primary button) |
+
+### Colour jobs
+
+| Job | Token / utility | Where |
+| --- | --- | --- |
+| **Data** (the accent) | `--s3t-tint`, `--ax-data`, `text-data`, `bg-data-soft`, `text-data-ink` | today, now, new, selected, focus, an action row, the walk-in tile, the Total KPI's icon |
+| **Alert** | `text-alert`, `bg-alert-soft`, `text-alert-ink` (crimson, distinct from terracotta) | late, below the minimum, destructive rows and buttons |
+| **Money** | `text-money-in` (green), `text-money-out` (red); `.s3t-in` / `.s3t-out` | amounts in and out, a negative balance; nowhere else |
+| **Areas** | `--s3t-sys-{red,orange,yellow,green,mint,teal,cyan,blue,indigo,purple,pink,brown,gray}`, `bg-sys-*`, `text-sys-*` | the sidebar's Phosphor glyphs, the TabBar's active glyph, icon tiles (quick actions, KPI icons, rows), program and type dots, soft tints on the calendar |
+| **Warning** | `--s3t-warning` (amber ink), `text-amber` | "needs an invoice", "full" |
+
+The area colour of a section lives in `useNavigation.ts` (`color` on each
+link): Home tint, Sessions red, Courses teal, Events pink, Vouchers purple,
+Sales indigo, People blue, Programs orange, Money green, Invoices cyan,
+Settings grey. A program's colour comes from the program (`tileColorOf`).
+
+`utils/colors.ts`:
+
+- `ICON_TILE_SOFT[color]` — the soft tile (14% wash, the colour's ink), used
+  by `IconTile` by default; `ICON_TILE_BG[color]` the solid one.
+- `toneVar(color)` — `var(--s3t-sys-…)` or `var(--s3t-tint)` for inline
+  `--tone` / `color` styles (dots, glyphs).
+
+The accent: `useApplyTheme` writes `--s3t-tint` for light and dark; every
+derived colour (`--ax-data-soft`, `--ax-data-ink`, Nuxt UI's `primary`) is a
+`color-mix` of it, so all ten accents follow without more code.
+
+### Type
+
+Geist for everything, Geist Mono for amounts and ids (both via
+`@nuxt/fonts`, self-hosted). The scale keeps the old names, re-sized:
+`text-large-title` (24, Home's greeting only), `text-title-2` (20, a record's
+name), `text-title-3`, `text-headline`, `text-body` (15 → 13 on a desk),
+`text-callout`, `text-subhead`, `text-footnote`, `text-caption-1/2`. The
+kit's own sizes (`text-[13px]`, `text-[12px]`) are fine inside a piece.
+
+### Shape and depth
+
+`rounded-card` 16px (cards, sheets), `rounded-[10px]` buttons,
+`rounded-full` pills, chips and the ink button, 7–9px icon tiles.
+`shadow-card` (the hairline ring + a hint), `shadow-lift` (a hovered tile),
+`shadow-float` (menus, sheets, dialogs).
+
+### Motion
+
+`ax-rise` (6px up + fade, 0.42s), `ax-stagger` on a parent (its children
+rise 40ms apart), `style="--ax-i: 3"` to delay one piece; `app-page-in` on
+every page body; `ease-clean` for hovers and folds. All off under
+`prefers-reduced-motion`.
+
+### Icons
+
+- **Lucide outline** (`i-lucide-*`), stroke 1.75, in content: rows, buttons,
+  tiles, tools.
+- **Phosphor fill** (`i-ph-*-fill`, `@iconify-json/ph`) for identity: the
+  sidebar's glyphs, the TabBar's active tab, the crumb of the current area.
+  Always in the area's colour.
 
 ## Shell
 
-- **Mac / iPad landscape (`lg` and up)** — `AppSidebar`: the CTO app's
-  source list made macOS: translucent vibrancy surface, the studio's name
-  on top (wraps to two lines rather than cutting off), Home, then
-  **Studio** and **Economy** under quiet headings with an always-visible
-  disclosure chevron (Finder): open by default, a fold is remembered in the
-  cookie `s3t-nav-folded`, and a folded section opens by itself when you
-  land on one of its pages. Tinted glyphs, the current page on a rounded
-  **accent pill**, Settings and Sign out in the footer, collapsible to an
-  icon rail (`id="main"`, so its size is remembered as
-  `s3t-dashboard-sidebar-main`). Content fills the panel next to it.
-- **Phone / iPad portrait (below `lg`)** — `TabBar`: Home · Sessions ·
-  People · Money · More. Everything else (Programs, Invoices, Settings,
-  Privacy, Terms, Sign out) is in **More** (`pages/more.vue`).
-- Both come from `useNavigation()` (`sections`, `tabs`, `links`): adding a
-  page is one line there.
-- Home Screen: `viewport-fit=cover`, safe-area padding in the bars and
-  sheets, `apple-touch-icon.png`, `manifest.webmanifest` (standalone),
-  `theme-color` per light / dark.
+- **Sidebar** (`AppSidebar`, from `lg`): the logo and studio name; Home; the
+  sections (Studio, Economy) as folding headings (`s3t-nav-folded` cookie;
+  the current route's section unfolds itself); 32px rows with the Phosphor
+  glyph in the area colour, a quiet count; Settings; the user at the foot.
+- **Top bar** (inside `AppPage`, 44px, sticky, frosted page grey): the
+  breadcrumb (area › page with its count; a record adds itself), the page's
+  actions, the one ink "+ New" pill, the user's face (desk). On a phone a
+  back chevron comes first when there is somewhere to go back to.
+- **TabBar** (phone): five tabs, the active one a Phosphor glyph in its
+  colour.
+- The page column: `max-w-[96rem]`, sides 16 / 24 / 32 / 40 px.
 
-## Components (`app/components/`)
+## Pieces (`app/components/`)
 
 ### `AppPage` — every signed-in screen
 
-Navigation bar + Large Title + content. The bar is see-through until
-the title scrolls under it, then it turns into material with a hairline and
-the title appears small in its centre. **The bar is the same on every
-screen** — no page builds its own header or sticky toolbar:
-
-- 44 px tall on a phone, 52 px on a Mac; the material spans the whole panel.
-- Leading: "‹ Back" when `back` is set (the chevron's glyph sits on the
-  content's edge on a Mac, a little outside it on a phone, as in iOS).
-  Middle: the collapsed title. Trailing, in this order: the page's
-  `#actions` (ghost tint buttons; an icon-only one is `square class="p-1.5"`),
-  the "+", and on a Mac the avatar on the far right. Below `lg` the avatar
-  is hidden (the account is in More).
-- **Width** — the bar's items and the content share one column (`COLUMN`
-  in `AppPage.vue`, the only place it is set): the panel's full width, sides
-  16 px phone · 24 px `sm` · 32 px `lg` · 40 px `xl`, capped at 96rem
-  (1536 px) only on a very large display, centred there. So the back
-  button, the large title and the sections start on one line and the avatar
-  ends where the sections end. There is no narrow or `wide` mode any more.
-- A page that would be a lone list of rows stretched across a Mac lays its
-  sections out in a grid itself, one column below `xl`:
-  `<div class="grid gap-7 xl:grid-cols-2 xl:items-start xl:gap-8">` with a
-  column wrapper per side. When the phone's order differs from the
-  columns', make the wrappers `contents xl:flex xl:flex-col xl:gap-8` and
-  put `order-N xl:order-none` on each section (Home, Settings).
-- Controls in `#header` keep their natural width on a Mac (a search field
-  `lg:max-w-sm`, a SegmentedControl `lg:w-80`), never a 1400 px slider.
-
 ```vue
-<AppPage title="Programs" back="Studio" back-to="/studio" :add="false">
-  <template #actions><UButton icon="i-lucide-search" color="neutral" variant="ghost" /></template>
-  <template #header><SegmentedControl v-model="tab" :items="tabs" /></template>
-  <ListSection>…</ListSection>
+<AppPage title="Sessions" :count="sessions.length">
+  <template #actions><UButton icon="i-lucide-calendar" color="neutral" variant="ghost" /></template>
+  <template #header><!-- period nav, segmented, search: above the content --></template>
+  …content…
 </AppPage>
 ```
 
-`back` (true or the previous screen's title) shows "‹ Studio"; `add`
-(default on) shows the one "+"; `description` is one quiet line under the
-title. Sections in the default slot are spaced for you (`gap-7`, `gap-8`
-on a Mac).
+Props: `title` (the current crumb and the tab title), `count`, `icon`,
+`description` (a quiet line, or under the record's name), `back` /
+`backTo` (a record or sub page: adds the crumb, shows the phone's back
+chevron, shows the name as `text-title-2` — turn off with
+`:heading="false"`), `crumbs` (replace the computed trail), `add` (false hides
+"+ New"). Slots: `actions`, `header`, default (a `gap-4 lg:gap-5` column).
+The trail comes from `useNavigation().current`.
 
-### `ListSection` + `ListRow` — the building block
+### `KpiTile` + `WbNumber`
 
 ```vue
-<ListSection header="Accounts" footer="Archived accounts keep their lines.">
-  <ListRow title="Cash jar" icon="i-lucide-coins" icon-color="green" value="74,000 RSD" numeric to="/money?account=1" />
-  <ListRow title="Bank account" subtitle="Opened 1 Jul 2025" icon="i-lucide-landmark" icon-color="blue" to="…" />
-  <ListRow title="Add Account" icon="i-lucide-plus" tint @click="add" />
-</ListSection>
-<ListSection>
-  <ListRow title="Delete Program" destructive @click="remove" />
+<div class="ax-kpis ax-stagger" :style="{ '--ax-kpis': 4 }">
+  <KpiTile label="Cash jar" icon="i-lucide-coins" color="green" :value="formatMoney(74000, 'RSD')" to="/money?account=…">
+    <template #foot><span class="s3t-in font-mono">+8,000</span> · <span class="s3t-out font-mono">−2,000</span> this month</template>
+  </KpiTile>
+  <KpiTile label="Below min" icon="i-lucide-users" value="3" alert="2 this week" />
+</div>
+```
+
+`.ax-kpis` is 2 across on a phone, `--ax-kpis` across from `lg`. Props:
+`label`, `icon`, `color` (the icon tile's area colour), `value` (a trailing
+`RSD` / `EUR` is drawn smaller), `foot`, `alert`, `trend` (%), `negative`,
+`count` (count up; default on), `to` (a link) or `@click` + `active` (a
+filter tile). `WbNumber :value="'12,400'"` counts any figure up on its own.
+
+### `DataTable` — the sheet with columns
+
+One white sheet: underline tabs with counts → tools (pills, selects, the
+totals chip, group, columns, export) → the table (sticky head, resizable and
+hideable columns kept in `localStorage` under `s3t-table-v1:<storageKey>`,
+sort, select, caption bands per group, pages) → `#foot`.
+
+```vue
+<DataTable
+  v-model:tab="kind" :tabs="[{ key: 'all', label: 'All', n: 16 }, …]"
+  :rows="lines" :columns="columns" :row-key="l => l.id"
+  :groups="[{ key: 'day', label: 'Day', icon: 'i-lucide-calendar', by: l => l.date }]" default-group="day"
+  :totals="[{ value: '16 lines', strong: true }]" storage-key="money-ledger" export-name="money-lines"
+  @open="openLine"
+>
+  <template #tabs-end><SearchWell v-model="q" /></template>
+  <template #tools><button class="dt-pill" :class="on && 'dt-pill--on'">Cash jar</button></template>
+  <template #band="{ group, band }"><span class="dt-band__title">{{ band.key }}</span><span class="dt-band__n">{{ band.rows.length }}</span></template>
+  <template #cell-amount="{ row }"><span class="font-mono s3t-in">+{{ formatNumber(row.amount) }}</span></template>
+  <template #phone-row="{ row }"><!-- two lines; on a phone the table becomes these rows --></template>
+</DataTable>
+```
+
+Columns (`utils/dataTable.ts`, `DtColumn`): `key`, `label`, `width`, `min`,
+`flex`, `align`, `locked`, `freeze` (sticky first column), `off` (hidden by
+default), `end`, `sort` (a value), `first` ('desc'), `text` (search + CSV),
+`csv`. A tab may carry a `dot` (a CSS colour). With a `#phone-row` slot a
+phone gets plain two-line rows (no head, no column menu). Other slots:
+`search`, `actions`, `above`, `tabs-end`, `tools`, `bulk`, `band`,
+`cell-<key>`, `empty`, `foot`; `v-model:selected` with `selectable`.
+
+### `ListSheet` — the sheet without a table
+
+The same tabs, `#tabs-end` and `#tools`, then anything: a calendar, fold
+rows, list rows. `<ListSheet v-model:tab="view" :tabs="…">…</ListSheet>`.
+
+### `ListSection` + `ListRow` + `FieldRow` — records and panels
+
+```vue
+<ListSection header="This week" :count="3" to="/studio" link-label="Sessions">
+  <ListRow title="Ceramics course" subtitle="Today · 18:00" :to="…">
+    <template #leading><IconTile icon="i-lucide-graduation-cap" color="teal" /></template>
+  </ListRow>
+  <ListRow title="Add Cost" icon="i-lucide-plus" tint @click="…" />
 </ListSection>
 ```
 
-- `ListRow` renders a NuxtLink (`to`), `<a>` (`href`), `<button>` (a click
-  listener) or a plain row. The chevron appears for `to` (force with
-  `:chevron`). `tint` = an action row, `destructive` = red, `selected` = a
-  checkmark (a choice list), `disabled` greys it out.
-- Slots: `leading` (an avatar, a custom tile), default (a custom title
-  block), `subtitle`, `value`, `trailing` (a switch, a StatePill, a
-  stepper).
-- `IconTile` is the coloured rounded square (`color`: a system colour name;
-  `size="lg"` for a 56 pt tile heading a screen). Colours by meaning: money
-  green, bank blue, sessions red, programs orange, people blue, invoices
-  indigo, settings grey, gifts purple. `tileColorOf(name)` maps a program's
-  / category's Tailwind colour to the nearest system colour.
-- A row that is not a ListRow (a grid, a chart, a total line) goes in a
-  `ListSection divided` (hairlines between children) or `padded`.
-- Section header/footer text is short: "Accounts", "This Week"; a "See All"
-  link goes in the `#actions` slot (`ULink class="text-footnote text-primary"`).
+`ListSection`: a white card, head inside (`header`, `count`, `#actions`, or
+`to` + `linkLabel` for "View all →"), `footer` (inside, grey), `plain` (no
+card). `ListRow`: `title`, `subtitle`, `icon` + `iconColor` (a soft tile) or
+`#leading`, `value` / `#value`, `numeric` (tabular figures; add `font-mono`
+yourself for amounts), `tint` (the action colour), `destructive`,
+`selected`, `chevron`, `to` / `@click`. `FieldRow`: a label and a control on
+one row inside a section.
 
-### Forms: `AppAppSheet`, `FormSlideover`, `FieldRow`
-
-Every form opens in a **sheet**: a bottom sheet with a grabber on a phone
-(swipe down to dismiss), centred on a Mac. Header: **Cancel** · title ·
-**Done/Save/Add** (bold). No footer button rows.
+### `StatusDot`, `StatePill`
 
 ```vue
-<FormSlideover v-model:open="open" title="Edit Line" submit-label="Save"
-               :loading="saving" :disabled="!!problem"
-               delete-label="Delete Line" @delete="remove" @submit="save">
-  <ListSection>
-    <FieldRow label="Amount">
-      <UInput v-model="amount" variant="none" inputmode="decimal" class="w-full" :ui="{ base: 'px-0 text-end tabular-nums' }" />
-    </FieldRow>
-    <FieldRow label="Paid"><USwitch v-model="paid" /></FieldRow>
-  </ListSection>
-  <ListSection header="Note">
-    <FieldRow label="Note" stacked><UTextarea v-model="note" variant="none" autoresize :ui="{ base: 'px-0' }" /></FieldRow>
-  </ListSection>
-</FormSlideover>
+<StatusDot tone="in" label="In" bare />
+<StatusDot color="teal" label="Course" />
+<StatePill icon="i-lucide-users" label="5/8" tone="attention" />
 ```
 
-- `FormSlideover` = `AppSheet` + a `<form>` (Enter submits) + an optional red
-  "Delete …" row at the bottom (`delete-label`, `@delete`). Its API is the
-  old one plus `delete-label` / `@delete`; the old footer slot still renders
-  under the fields but must not hold Cancel/Save buttons any more.
-- `AppSheet` is the bare sheet for anything that is not a single form
-  (`done-label`, `@done`, `:done-label="null"` to hide it, `size="lg"`).
-- Fields: short values as `FieldRow`s (label left, control right,
-  `variant="none"`, text right-aligned); long text `stacked`; a choice of 2–4
-  peers as `SegmentedControl`; on/off as `USwitch`; a count (seats) as
-  `UInputNumber`; a list choice as `USelect`/`USelectMenu` with
-  `variant="none"`. A `UFormField` stack inside `ListSection padded` is fine
-  for a long form with descriptions.
-- Defaults everywhere (today, Cash jar, last used category). Essentials
-  first; the rest under a "More" section or row.
+`StatusDot` tones: `data`, `progress`, `alert`, `quiet`, `done`, `in`, `out`,
+`empty` (a ring); or `color` (an area colour). `bare` drops the pill.
+`StatePill` is a white capsule with a coloured dot or icon (the fill of a
+session: `fillTone`, `fillLabel`).
 
-### Choices: `SegmentedControl`, `ActionSheet`, `useConfirm()`
+### `PageChips`, `SearchWell`, `FoldRow`
 
-- `SegmentedControl` — 2–5 peer choices that switch a view or set a value (In / Out
-  / Transfer, Month / Year, All / Regulars). `item.class` colours the chosen
-  label (In `text-money-in`).
-- `ActionSheet` — "what do you want to do?" from a button: choices on a
-  platter, Cancel below; destructive in red; a not-yet-built choice
-  `disabled` with `hint: 'Coming soon'`.
-- `useConfirm().confirm({ title, description, confirmLabel, color: 'error' })`
-  — an iOS alert (Cancel · action). Use it before deleting anything.
+```vue
+<PageChips v-model="who" :items="[{ value: 'm', label: 'Milica', avatar: { text: 'M' } }]" clearable />
+<SearchWell v-model="q" placeholder="Search people" />
+<FoldRow v-model:open="open" title="December" :count="12" dot="var(--s3t-sys-teal)">
+  <template #end><span class="font-mono">+84,000</span></template>
+  …rows…
+</FoldRow>
+```
 
-### The one "+": `AddButton` + `useQuickActions`
+Chips filter a page by a person, a program, a team (`PageChip`: `value`,
+`label`, `count`, `icon`, `color`, `avatar`); the search well sits at the
+end of a sheet's tabs ("/" focuses it, Esc clears); fold rows group months,
+stages or weeks inside one card.
 
-The tint circle in every page's navigation bar opens *What happened?*: the
-same grouped tiles as Home (`QuickGrid`, groups from `useQuickActions().groups`):
-**People** (Walk-in, New person) · **Sell** (Voucher, Product sale) ·
-**Studio** (Session, Course block, Event, Service) · **Money** (Payment in,
-Expense, Transfer, Count the jar). A choice either opens its sheet in place
-(`QuickSheets`, mounted once in AddButton: the walk-in and New person) or
-routes to its page with `?add=<id>`, where the page opens its sheet via
-`useQuickActions().consumeAdd(['income', …], open)`. Payment in first asks
-*what for*. A new form adds its action to a group in `useQuickActions.ts`
-and reads `?add=` the same way — never a second "+" on a page.
+### `InkButton`, `AddButton`
 
-**Walk-in** (`studio/WalkIn`) is the fast path for someone at the door: find
-or create the person → a session today/upcoming, a course block or just the
-profile → seats and total → paid now (cash / bank), voucher, or not yet →
-Book. The session page's "Add Person" opens it with the session chosen.
+`InkButton` is the primary action: a near-black pill (`label`, `icon`,
+`to`, `type`, `form`, `loading`, `compact` → round on a phone). `AddButton`
+is the one "+ New" in the bar; it opens *What happened?* — never a second
+"+" on a page. A `UButton color="primary"` (solid) is the same ink pill;
+`color="neutral" variant="outline"` the white page button; `variant="soft"`
+on `primary` the data-soft chip.
+
+### `EmptyState`, `SkeletonRows`
+
+```vue
+<EmptyState compact icon="i-lucide-receipt" title="No lines this month" description="Payments show here as they come.">
+  <UButton label="Add line" color="neutral" variant="outline" />
+</EmptyState>
+<SkeletonRows :rows="3" avatar lined />
+```
+
+### `IconTile`, `QuickGrid`
+
+`IconTile` (`icon`, `color`, `size` sm/md/lg, `variant` soft/solid): the
+area colour as a small soft tile. `QuickGrid` draws the "+" groups (People ·
+Sell · Studio · Money) as white tiles with coloured icons, the walk-in in the
+data colour; Home and the "+" sheet share it. A new form adds its action to
+a group in `useQuickActions.ts` and reads `?add=` via `consumeAdd`.
+
+### Sheets and choices
+
+- `AppSheet` — a form sheet: Cancel (ghost) · title · Done (ink) in the head,
+  the form on the page grey. A bottom sheet on a phone, a centred one on a
+  desk. `FormSlideover` wraps a `UForm` in it.
+- `ActionSheet` — a white platter of choices with icon tiles (destructive in
+  red), Cancel apart on a phone.
+- `useConfirm()` / `ConfirmDialog` — a small white card, Cancel + the action
+  (ink, or red when destructive).
+- `SegmentedControl` — a grey track with a white thumb (`sm` in bars).
 
 ### Domain pieces (forms share them, never copy them)
 
-The lists every form picks from (accounts, categories, programs, team,
-clients, products, sales points) come from `useLookups()` — read once,
-shared; `ensure(…)` on open, `refresh(…)` after adding one.
+The lists every form picks from come from `useLookups()`. `money/AccountPicker`,
+`money/PaymentFields`, `money/EntryRows`, `money/LineForm`, `money/CountForm`,
+`money/QuickAdd`, `money/Groups`, `money/Breakdown`, `money/Balances`,
+`studio/ClientPicker`, `studio/TeamChips`, `studio/Attendance`, `studio/WalkIn`.
+A server `warning` is the toast's description; it never blocks the save.
 
-- `money/AccountPicker` — Cash · Bank (· Wallet) as a SegmentedControl, a
-  select past four accounts; the cash jar is the default.
-- `money/PaymentFields` — the "Paid now" block of any sale form: switch,
-  amount (empty = everything due), account, date. Its value is a `PaymentIn`
-  draft (`utils/payment-draft.ts`).
-- `money/EntryRows` — the money lines of a booking, block, voucher, sale or
-  client as rows (+ green / − red), each opening the line.
-- `money/LineForm` — one income / expense / transfer line in a sheet
-  (category by group, "Charged as" for a foreign card charge under More).
-- `money/Balance`, `money/CountForm`, `money/Groups` — the balance block
-  (cash / bank / total per currency, then accounts, then Count the Jar), the
-  jar count (the book says · counted · difference), expenses by group with
-  Marketing always on its own row.
-- `studio/ClientPicker` — type a name: pick someone in the book or make a
-  new profile (person or company). Its value is a `ClientRef` draft
-  (`utils/client-draft.ts`).
-- `studio/TeamChips` — who ran it, as toggle chips.
-- `studio/Attendance` — came? as a small segmented control of glyphs
-  (booked · came · no-show · cancelled), for a booking or one person.
+## Page recipes
 
-A server `warning` (over capacity, more paid than due…) is shown as the
-toast's description; it never blocks the save.
+### A list page (Money, Sessions as a list, People)
 
-### Small pieces
+1. `AppPage title count` — the crumb says where and how many.
+2. `#header`: the period (`‹ December 2026 ›` as two `ax-icon-btn`s around a
+   15px semibold label, a "This month" soft chip when away from now), a
+   `SegmentedControl`, page buttons on the right.
+3. KPI tiles (`.ax-kpis`): 3–5 figures that matter; a tile can filter.
+4. One `DataTable` (or `ListSheet`): kinds or states as tabs, filters as
+   tools, the search well at the end of the tabs, bands per day / week /
+   state, a `#phone-row` for the phone.
+5. Detail panels below, in a `grid gap-4 lg:grid-cols-2`.
 
-- `StatePill` — a capsule for a state (`tone`: done green, attention
-  orange, overdue red, neutral/quiet grey, empty ring) or a status list's
-  own colours (`color`). Icon + short label ("5/8", "Came").
-- `EmptyState` — glyph + one sentence + one action, centred, no card
-  (`compact` inside a section).
-- `SheetCard` — **only** for a dense table on a wide screen (the Money
-  ledger, the year): section header above, column headings in caption
-  grey, rows on one grid template, hairlines between. On a phone its rows
-  must collapse to ListRow-like two-line rows.
-- `UserMenu`, `AppLogo`, `AppLogoMark` (the three dots, `currentColor`).
+### A record page (a session, an event, a person)
 
-## Patterns
+`AppPage :title="name" back="Events"` → the name (`text-title-2`) and one
+line of facts → a fact strip (a white card of 3–4 label/figure cells) → two
+columns from `lg` of `ListSection`s: facts as value rows, related things as
+rows, actions as tint rows; the destructive action last, alone.
 
-- **A list screen**: Large Title → (Segmented / search in `#header`) →
-  sections of rows → each row opens a detail screen (`back` set) or a sheet.
-- **A detail screen**: a header block (IconTile `lg` or avatar, title-2
-  name, one line of facts), then sections: facts as `value` rows, related
-  items as rows, actions as tint rows, delete as a destructive row last.
-- **Numbers**: right-aligned `tabular-nums`, `formatMoney` (currency after),
-  `+` green / `−` red only for money; a total sits on its own row in
-  `text-headline`.
-- **Navigation between periods** (month, week): `‹ December 2026 ›` as two
-  ghost icon buttons around a `text-headline` label, plus a "Today" /
-  "This Month" pill when away from now.
-- **Words**: English, short, Title Case for buttons and rows that act
-  ("Add Participant", "Delete Line"), sentence case for everything else.
-  Counts before nouns, singular/plural right.
+### A dashboard (Home)
+
+The date small (`text-[12px] text-ink-3`) → the greeting (`text-large-title`,
+the app's only heading) → a line of facts → KPI tiles → the quick actions
+(`QuickGrid`) → panels (`ListSection` with `to` / `linkLabel`) in a
+`grid lg:grid-cols-2 2xl:grid-cols-3`, `ax-stagger` on the grid.
+
+### A form sheet
+
+`FormSlideover` / `AppSheet` → `ListSection`s of `FieldRow`s or stacked
+`UFormField`s (12px labels) → Done in the head. Inputs are soft (grey wells
+that turn white with the accent ring on focus), 16px on a touch screen.
+
+### A calendar
+
+A `ListSheet` with Month / Week tabs, the period in the tools; days as
+cells, today ringed in the data colour; a session as a soft tint of its
+program's colour with a dot (`StatusDot color`), the fill as a `StatePill`;
+below the minimum in the alert colour, full in amber, OK quiet.
+
+## Words
+
+English, short. Title Case for buttons and rows that act ("Add Cost"),
+sentence case for everything else. Counts before nouns, singular/plural
+right. Money as `formatMoney` (`12,000 RSD`), signs `+` / `−`.
 
 ## Don't
 
-- No cards with borders or shadows; no gradients or hero blocks on screens.
-- No second accent colour; no colour without meaning; no green/red outside
-  money and destructive actions.
-- No hover-only affordances; no target under 44 pt on a phone.
-- No footer button rows in sheets (Cancel / Done live in the header).
-- No new "+" buttons; no `lg:text-[…]` overrides of the type scale.
-- No raw hex or Tailwind palette colours (`emerald-500`) for UI; use the
-  tokens above.
+- No big page titles, no hero blocks, no gradients, no coloured cards or
+  slabs; no border plus shadow on one card.
+- No second accent; no colour without a job; no green/red outside money (and
+  the alert crimson outside late/destructive).
+- No raw hex or Tailwind palette colours (`emerald-500`) in a page; use the
+  tokens.
+- No hover-only affordances; no target under 44px on a phone; no input under
+  16px on a touch screen.
+- No second "+" on a page; no footer button rows in sheets.
+
+### Legacy names
+
+Older pages still use the Apple-era names; they are remapped to the Clean
+tokens and keep working: `bg-grouped`, `bg-cell`, `text-label*`,
+`border-separator`, `bg-fill*`, `text-tint`, `rounded-section`,
+`s3t-pressable`, `bg-sys-*`, `SheetCard`. Prefer the new names when you
+touch a page.

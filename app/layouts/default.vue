@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * The signed-in shell: the Mac sidebar (lg and up) and the page, the phone's
- * tab bar (below lg), the ⌘K search palette and the one confirm alert.
+ * The signed-in shell (docs/style.md → Shell): the sidebar (lg and up) and
+ * the page on the warm grey, the phone's tab bar (below lg), the ⌘K search
+ * palette and the one confirm alert.
  */
 const { links } = useNavigation()
 const { groups: appGroups } = useCommandPalette()
@@ -23,11 +24,10 @@ const searchGroups = computed(() => [
 </script>
 
 <template>
-  <!-- The window's canvas: a faint warm wash the sidebar's vibrancy picks up -->
   <UDashboardGroup
     unit="rem"
     storage-key="s3t-dashboard"
-    class="bg-grouped bg-[radial-gradient(60rem_40rem_at_0%_0%,color-mix(in_oklab,var(--s3t-tint)_14%,transparent),transparent_70%)]"
+    class="bg-page"
   >
     <AppSidebar />
 

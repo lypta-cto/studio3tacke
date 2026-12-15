@@ -70,5 +70,14 @@ export default defineNuxtConfig({
         braceStyle: '1tbs'
       }
     }
+  },
+
+  // Geist for everything, Geist Mono for amounts and ids (docs/style.md).
+  // @nuxt/fonts comes with Nuxt UI; it self-hosts the files at build time
+  fonts: {
+    families: [
+      { name: 'Geist', provider: 'google', weights: [400, 500, 600], global: true },
+      { name: 'Geist Mono', provider: 'google', weights: [400, 500], global: true }
+    ]
   }
 })

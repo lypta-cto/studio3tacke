@@ -4,23 +4,20 @@ import type { Overview } from '~/composables/useStudio'
 import type { QuickAction } from '~/composables/useQuickActions'
 
 /**
- * Home — the studio at a glance, the way she opens it in the morning:
+ * Home — the Clean dashboard recipe (docs/style.md → A dashboard), the way
+ * she opens it in the morning, on her phone or the studio's tablet:
  *
- * 1. the balance now: cash (jar and wallets) · bank · total, then each
- *    account (v1-spec: "the balance is the first thing she wants");
- * 2. what happened? — the "+" choices as grouped tiles (People · Sell ·
- *    Studio · Money; the walk-in first, in the tint; Payment in asks what for);
- * 3. this month: in, out, net (the studio book);
- * 4. this week's sessions still to come, how full they are;
- * 5. the latest money lines.
+ * 1. the date small, the greeting (the only heading in the app) and two
+ *    facts under it;
+ * 2. the **balance** as KPI tiles: one per account, then the total, each
+ *    with the month's + / − (v2-spec §1: "how much is on my card");
+ * 3. *what happened?* — the "+" choices as grouped tiles in colour (Walk-in
+ *    first; Payment in asks what for). The studio's tablet lives here;
+ * 4. three panels: this week's sessions still to come, this month (In /
+ *    Out / Net, the studio book), the latest money lines.
  *
- * Every number goes somewhere: a row opens the account's lines, the session,
- * the month, the line itself.
- *
- * On a phone it is one column in that order. From xl it is two: the balance,
- * the "+" choices and the latest lines on the left, this month and this week
- * on the right. Each column is `contents` below xl, so its sections join the
- * one column and `order-*` keeps the phone's order.
+ * Every number goes somewhere: a tile opens the account's lines, a row the
+ * session or the line itself.
  */
 const { user } = useAuth()
 const money = useMoney()
@@ -29,6 +26,21 @@ const { groups, actions, changed } = useQuickActions()
 
 const firstName = computed(() => user.value?.full_name?.split(' ')[0] ?? null)
 const todayLabel = computed(() => new Date(`${todayIso()}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))
+
+/** ISO week number of today, for the date line */
+const weekNumber = computed(() => {
+  const day = new Date(`${todayIso()}T00:00:00Z`)
+  const thursday = new Date(day)
+  thursday.setUTCDate(day.getUTCDate() + 3 - ((day.getUTCDay() + 6) % 7))
+  const firstThursday = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 4))
+  return 1 + Math.round(((thursday.getTime() - firstThursday.getTime()) / 86_400_000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7)
+})
+
+const greeting = computed(() => {
+  const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Belgrade' }))
+  const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  return firstName.value ? `${part}, ${firstName.value}` : part
+})
 
 const summary = ref<MonthSummary | null>(null)
 const balance = ref<Balance | null>(null)
@@ -75,13 +87,45 @@ async function load() {
   loading.value = false
 }
 
-/** Cash · bank · total per currency; a currency with nothing in it drops out */
+/** The total per currency; a currency with nothing in it drops out */
 const balanceTotals = computed(() => {
   const all = balance.value?.totals ?? []
-  const some = all.filter(t => t.total || t.cash || t.bank)
+  const some = all.filter(t => t.total || t.cash || t.bank || t.other)
   return some.length ? some : all.slice(0, 1)
 })
+/** One tile per account, in the accounts' order (the API's) */
 const balanceRows = computed(() => (balance.value?.accounts ?? []).filter(a => !a.archived || a.balance))
+
+/** The month's money in and out of one account (every book: other_books counts) */
+function accountFlow(accountId: string, currency: string) {
+  const row = summary.value?.accounts.find(a => a.account_id === accountId && a.currency === currency)
+  if (!row) {
+    return null
+  }
+  const other = row.other_books + (row.adjustments ?? 0)
+  return {
+    in: row.income + row.transfers_in + Math.max(other, 0),
+    out: row.expense + row.transfers_out + Math.max(-other, 0)
+  }
+}
+
+/** The month's money in and out of all the accounts in one currency (transfers cancel out) */
+function totalFlow(currency: string) {
+  const rows = (summary.value?.accounts ?? []).filter(a => a.currency === currency)
+  if (!rows.length) {
+    return null
+  }
+  return rows.reduce((sum, row) => {
+    const other = row.other_books + (row.adjustments ?? 0)
+    return { in: sum.in + row.income + Math.max(other, 0), out: sum.out + row.expense + Math.max(-other, 0) }
+  }, { in: 0, out: 0 })
+}
+
+/** Tiles across on a desk: all of them up to five, then even rows (6 → 3 + 3, 7–8 → 4 + 4) */
+const tileCount = computed(() => {
+  const n = balanceRows.value.length + balanceTotals.value.length
+  return n <= 5 ? Math.max(2, n) : n === 6 ? 3 : 4
+})
 
 /** The month's money per currency; a currency that only sat still shows its balance */
 const totals = computed(() => summary.value?.totals ?? [])
@@ -127,105 +171,262 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
 </script>
 
 <template>
-  <AppPage
-    :title="firstName ? `Hi, ${firstName}` : 'Home'"
-    :description="todayLabel"
-  >
-    <div class="grid gap-7 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:items-start xl:gap-8">
-      <!-- Left: the balance, what happened, the latest lines -->
-      <div class="contents xl:flex xl:flex-col xl:gap-8">
-        <!-- 1. The balance, now -->
-        <ListSection
-          class="order-1 xl:order-none"
-          header="Balance"
-          divided
-          footer="What there is now, every book. Tap an account to see its lines."
-        >
-          <div
-            v-if="loading && !balance"
-            class="space-y-3 p-4"
-          >
-            <USkeleton class="h-8 w-1/2" />
-            <USkeleton class="h-4 w-1/3" />
-          </div>
-          <template v-else-if="balance">
-            <NuxtLink
-              v-for="t in balanceTotals"
-              :key="t.currency"
-              to="/money"
-              class="s3t-pressable grid grid-cols-[1fr_1fr_1.25fr] gap-2 px-4 py-3"
-            >
-              <span class="min-w-0">
-                <span class="block text-footnote text-muted">Cash</span>
-                <span class="block truncate text-callout font-semibold tabular-nums text-highlighted sm:text-headline">{{ formatNumber(t.cash) }}</span>
-              </span>
-              <span class="min-w-0">
-                <span class="block text-footnote text-muted">Bank</span>
-                <span class="block truncate text-callout font-semibold tabular-nums text-highlighted sm:text-headline">{{ formatNumber(t.bank + t.other) }}</span>
-              </span>
-              <span class="min-w-0">
-                <span class="block text-footnote text-muted">Total</span>
-                <span
-                  class="block truncate text-callout font-bold tabular-nums sm:text-headline"
-                  :class="t.total < 0 ? 'text-money-out' : 'text-highlighted'"
-                >{{ formatNumber(t.total) }} <span class="text-caption-1 font-normal text-muted">{{ t.currency }}</span></span>
-              </span>
-            </NuxtLink>
-            <ListRow
-              v-for="row in balanceRows"
-              :key="`${row.account_id}-${row.currency}`"
-              :title="row.name"
-              :icon="accountIcon(row.kind)"
-              :icon-color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
-              :to="`/money?account=${row.account_id}`"
-              numeric
-            >
-              <template #value>
-                <span :class="row.balance < 0 ? 'text-money-out' : 'text-highlighted'">{{ formatMoney(row.balance, row.currency) }}</span>
-              </template>
-            </ListRow>
-          </template>
-          <EmptyState
-            v-else
-            compact
-            icon="i-lucide-wallet"
-            title="No money book yet"
-          >
-            <UButton
-              to="/money"
-              label="Open Money"
-              variant="soft"
-            />
-          </EmptyState>
-        </ListSection>
+  <AppPage title="Home">
+    <!-- 1. The date, the greeting (the only heading), two facts -->
+    <header class="ax-rise -mb-1 min-w-0">
+      <p class="text-[12px] font-medium text-ink-3">
+        {{ todayLabel }} · Week {{ weekNumber }}
+      </p>
+      <h1 class="mt-1 text-large-title text-pretty text-ink">
+        {{ greeting }}
+      </h1>
+      <p
+        v-if="!loading"
+        class="mt-1 text-[13px] text-ink-2"
+      >
+        <template v-if="upcoming.length">
+          <span class="font-medium text-ink">{{ upcoming.length }} {{ upcoming.length === 1 ? 'session' : 'sessions' }}</span> left this week
+        </template>
+        <template v-else>
+          No more sessions this week
+        </template>
+        <template v-if="summary">
+          · <span class="font-medium text-ink">{{ summary.entry_count }}</span> money {{ summary.entry_count === 1 ? 'line' : 'lines' }} in {{ monthLabel(month).split(' ')[0] }}
+        </template>
+      </p>
+    </header>
 
-        <!-- 2. What happened? — the "+" as grouped tiles; Walk-in first -->
-        <QuickGrid
-          v-if="groups.length"
-          class="order-2 xl:order-none"
-          :groups="groups"
-          @select="runAction"
+    <!-- 2. The balance: a tile per account, then the total -->
+    <section aria-label="Balance">
+      <div
+        v-if="loading && !balance"
+        class="ax-kpis"
+        style="--ax-kpis: 4"
+      >
+        <KpiTile
+          v-for="n in 4"
+          :key="n"
+          :label="n === 4 ? 'Total' : 'Account'"
+          icon="i-lucide-wallet"
+          value="—"
+          :count="false"
+          foot=" "
         />
-        <ActionSheet
-          v-model:open="paymentOpen"
-          :title="paymentAction?.childrenTitle"
-          :actions="paymentSheet"
-        />
-
-        <!-- 5. The latest money lines -->
-        <ListSection
-          v-if="recent.length"
-          class="order-5 xl:order-none"
-          header="Recent"
+      </div>
+      <div
+        v-else-if="balance && balanceRows.length"
+        class="ax-kpis ax-stagger"
+        :style="{ '--ax-kpis': tileCount }"
+      >
+        <KpiTile
+          v-for="row in balanceRows"
+          :key="`${row.account_id}-${row.currency}`"
+          :label="row.name"
+          :icon="accountIcon(row.kind)"
+          :color="row.archived ? 'gray' : ACCOUNT_TILE[row.kind]"
+          :value="formatMoney(row.balance, row.currency)"
+          :negative="row.balance < 0"
+          :to="`/money?account=${row.account_id}`"
         >
-          <template #actions>
-            <ULink
-              to="/money"
-              class="text-footnote text-primary"
-            >
-              See All
-            </ULink>
+          <template #foot>
+            <template v-if="accountFlow(row.account_id, row.currency) && (accountFlow(row.account_id, row.currency)!.in || accountFlow(row.account_id, row.currency)!.out)">
+              <span class="s3t-in font-mono">+{{ formatNumber(accountFlow(row.account_id, row.currency)!.in) }}</span>
+              <span class="text-ink-3"> · </span>
+              <span class="s3t-out font-mono">−{{ formatNumber(accountFlow(row.account_id, row.currency)!.out) }}</span>
+              <span class="text-ink-3"> this month</span>
+            </template>
+            <span
+              v-else
+              class="text-ink-3"
+            >Nothing this month</span>
           </template>
+        </KpiTile>
+        <KpiTile
+          v-for="t in balanceTotals"
+          :key="`total-${t.currency}`"
+          :label="balanceTotals.length > 1 ? `Total · ${t.currency}` : 'Total'"
+          icon="i-lucide-sigma"
+          color="tint"
+          :value="formatMoney(t.total, t.currency)"
+          :negative="t.total < 0"
+          to="/money"
+        >
+          <template #foot>
+            <template v-if="totalFlow(t.currency) && (totalFlow(t.currency)!.in || totalFlow(t.currency)!.out)">
+              <span class="s3t-in font-mono">+{{ formatNumber(totalFlow(t.currency)!.in) }}</span>
+              <span class="text-ink-3"> · </span>
+              <span class="s3t-out font-mono">−{{ formatNumber(totalFlow(t.currency)!.out) }}</span>
+              <span class="text-ink-3"> this month</span>
+            </template>
+            <span
+              v-else
+              class="text-ink-3"
+            >Every account, every book</span>
+          </template>
+        </KpiTile>
+      </div>
+      <div
+        v-else
+        class="app-card"
+      >
+        <EmptyState
+          compact
+          icon="i-lucide-wallet"
+          title="No money book yet"
+          description="The balance shows here once Money has its accounts."
+        >
+          <UButton
+            to="/money"
+            label="Open Money"
+            color="neutral"
+            variant="outline"
+          />
+        </EmptyState>
+      </div>
+    </section>
+
+    <!-- 3. What happened? — the "+" as grouped tiles in colour; Walk-in first -->
+    <section
+      v-if="groups.length"
+      class="ax-rise pt-1"
+      style="--ax-i: 4"
+      aria-label="What happened?"
+    >
+      <QuickGrid
+        :groups="groups"
+        @select="runAction"
+      />
+    </section>
+    <ActionSheet
+      v-model:open="paymentOpen"
+      :title="paymentAction?.childrenTitle"
+      :actions="paymentSheet"
+    />
+
+    <!-- 4. Panels: this week, this month, the latest lines -->
+    <div class="ax-stagger grid items-start gap-4 lg:grid-cols-2 lg:gap-5 2xl:grid-cols-3">
+      <ListSection
+        header="This week"
+        :count="loading ? null : upcoming.length"
+        to="/studio"
+        link-label="Sessions"
+      >
+        <SkeletonRows
+          v-if="loading && !week"
+          :rows="3"
+          avatar
+          lined
+        />
+        <template v-else-if="upcoming.length">
+          <ListRow
+            v-for="session in upcoming"
+            :key="session.id"
+            :to="`/studio/sessions/${session.id}`"
+            :title="sessionName(session)"
+            :subtitle="[relativeDay(dayOfIso(session.starts_at)) ?? `${weekdayLong(dayOfIso(session.starts_at))}`, `${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`, teamLabel(session)].filter(Boolean).join(' · ')"
+          >
+            <template #leading>
+              <IconTile
+                :icon="programKindIcon(session.program.kind)"
+                :color="tileColorOf(session.program.color)"
+              />
+            </template>
+            <template #trailing>
+              <span class="w-16 shrink-0">
+                <StatePill
+                  icon="i-lucide-users"
+                  :label="fillLabel(session)"
+                  :tone="fillTone(session)"
+                />
+              </span>
+            </template>
+          </ListRow>
+        </template>
+        <EmptyState
+          v-else
+          compact
+          icon="i-lucide-calendar"
+          title="Nothing else this week"
+          description="The next sessions show here."
+        />
+      </ListSection>
+
+      <ListSection
+        :header="`${monthLabel(month)} · Studio`"
+        to="/money"
+        link-label="Money"
+      >
+        <SkeletonRows
+          v-if="loading && !summary"
+          :rows="3"
+          lined
+        />
+        <template
+          v-for="total in flows.length ? flows : totals.slice(0, 1)"
+          v-else
+          :key="total.currency"
+        >
+          <ListRow
+            title="In"
+            :subtitle="total.refunds ? `After ${formatMoney(total.refunds, total.currency)} refunded` : 'Workshops, courses, sales, vouchers'"
+            icon="i-lucide-arrow-down-left"
+            icon-color="green"
+            to="/money"
+            :chevron="false"
+            numeric
+          >
+            <template #value>
+              <span class="font-mono font-medium text-money-in"><WbNumber :value="`+${formatNumber(total.income)}`" /></span>
+              <span class="ms-1 text-[11px] text-ink-3">{{ total.currency }}</span>
+            </template>
+          </ListRow>
+          <ListRow
+            title="Out"
+            subtitle="Rent, materials, payouts, marketing"
+            icon="i-lucide-arrow-up-right"
+            icon-color="red"
+            to="/money"
+            :chevron="false"
+            numeric
+          >
+            <template #value>
+              <span class="font-mono font-medium text-money-out"><WbNumber :value="`−${formatNumber(total.expense)}`" /></span>
+              <span class="ms-1 text-[11px] text-ink-3">{{ total.currency }}</span>
+            </template>
+          </ListRow>
+          <ListRow
+            title="Net"
+            :subtitle="total.payouts && total.net_before_payouts != null ? `${formatSigned(total.net_before_payouts)} before payouts` : 'What the month left'"
+            icon="i-lucide-equal"
+            icon-color="tint"
+            to="/money"
+            :chevron="false"
+            numeric
+          >
+            <template #value>
+              <span
+                class="font-mono font-semibold"
+                :class="total.net < 0 ? 'text-money-out' : 'text-ink'"
+              ><WbNumber :value="formatSigned(total.net)" /></span>
+              <span class="ms-1 text-[11px] text-ink-3">{{ total.currency }}</span>
+            </template>
+          </ListRow>
+        </template>
+      </ListSection>
+
+      <ListSection
+        header="Recent lines"
+        to="/money"
+        link-label="All lines"
+        class="lg:col-span-2 2xl:col-span-1"
+      >
+        <SkeletonRows
+          v-if="loading && !recent.length"
+          :rows="4"
+          avatar
+          lined
+        />
+        <template v-else-if="recent.length">
           <ListRow
             v-for="entry in recent"
             :key="entry.id"
@@ -238,110 +439,22 @@ const paymentSheet = computed(() => (paymentAction.value?.children ?? []).map(ch
             numeric
           >
             <template #value>
-              <span :class="ENTRY_KINDS[entry.kind].amount">{{ ENTRY_KINDS[entry.kind].sign }}{{ formatMoney(entry.amount, entry.currency) }}</span>
+              <span
+                class="font-mono font-medium"
+                :class="ENTRY_KINDS[entry.kind].amount"
+              >{{ ENTRY_KINDS[entry.kind].sign }}{{ formatNumber(entry.amount) }}</span>
+              <span class="ms-1 text-[11px] text-ink-3">{{ entry.currency }}</span>
             </template>
           </ListRow>
-        </ListSection>
-      </div>
-
-      <!-- Right: this month, this week -->
-      <div class="contents xl:flex xl:flex-col xl:gap-8">
-        <!-- 3. This month -->
-        <ListSection
-          v-if="summary"
-          class="order-3 xl:order-none"
-          :header="`${monthLabel(month)} · Studio`"
-        >
-          <template #actions>
-            <ULink
-              to="/money"
-              class="text-footnote text-primary"
-            >
-              See All
-            </ULink>
-          </template>
-          <NuxtLink
-            v-for="total in flows.length ? flows : totals.slice(0, 1)"
-            :key="total.currency"
-            to="/money"
-            class="s3t-pressable grid grid-cols-3 gap-2 px-4 py-3"
-          >
-            <span class="min-w-0">
-              <span class="block text-footnote text-muted">In</span>
-              <span class="block truncate text-callout font-semibold tabular-nums text-money-in sm:text-headline">{{ formatNumber(total.income) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span></span>
-            </span>
-            <span class="min-w-0">
-              <span class="block text-footnote text-muted">Out</span>
-              <span class="block truncate text-callout font-semibold tabular-nums text-money-out sm:text-headline">{{ formatNumber(total.expense) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span></span>
-            </span>
-            <span class="min-w-0">
-              <span class="block text-footnote text-muted">Net</span>
-              <span
-                class="block truncate text-callout font-semibold tabular-nums sm:text-headline"
-                :class="total.net < 0 ? 'text-money-out' : 'text-highlighted'"
-              >{{ formatSigned(total.net) }} <span class="text-caption-1 font-normal text-muted">{{ total.currency }}</span></span>
-            </span>
-          </NuxtLink>
-        </ListSection>
-
-        <!-- 4. This week's sessions -->
-        <ListSection
-          class="order-4 xl:order-none"
-          header="This Week"
-        >
-          <template #actions>
-            <ULink
-              to="/studio"
-              class="text-footnote text-primary"
-            >
-              See All
-            </ULink>
-          </template>
-          <div
-            v-if="loading && !week"
-            class="p-4"
-          >
-            <USkeleton class="h-4 w-2/3" />
-          </div>
-          <template v-else-if="upcoming.length">
-            <ListRow
-              v-for="session in upcoming"
-              :key="session.id"
-              :to="`/studio/sessions/${session.id}`"
-              :title="sessionName(session)"
-              :subtitle="[relativeDay(dayOfIso(session.starts_at)) ?? `${weekdayLong(dayOfIso(session.starts_at))}`, `${timeOf(session.starts_at)}–${timeOf(session.ends_at)}`, teamLabel(session)].filter(Boolean).join(' · ')"
-            >
-              <template #leading>
-                <IconTile
-                  :icon="programKindIcon(session.program.kind)"
-                  :color="tileColorOf(session.program.color)"
-                />
-              </template>
-              <template #trailing>
-                <span class="w-14 shrink-0">
-                  <StatePill
-                    icon="i-lucide-users"
-                    :label="fillLabel(session)"
-                    :tone="fillTone(session)"
-                  />
-                </span>
-              </template>
-            </ListRow>
-          </template>
-          <EmptyState
-            v-else
-            compact
-            icon="i-lucide-calendar"
-            title="Nothing else this week"
-          >
-            <UButton
-              to="/studio"
-              label="Open Sessions"
-              variant="soft"
-            />
-          </EmptyState>
-        </ListSection>
-      </div>
+        </template>
+        <EmptyState
+          v-else
+          compact
+          icon="i-lucide-receipt"
+          title="No lines this month"
+          description="Payments and expenses show here as they come."
+        />
+      </ListSection>
     </div>
   </AppPage>
 </template>

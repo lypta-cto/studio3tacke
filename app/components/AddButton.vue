@@ -3,7 +3,8 @@ import type { QuickAction } from '~/composables/useQuickActions'
 
 /**
  * The one "+" (docs/v1-spec.md: "one obvious + that asks what happened").
- * A filled tint circle in the navigation bar; it opens *What happened?*:
+ * The ink pill "+ New" in the top bar (a round "+" on a phone); it opens
+ * *What happened?*:
  * the quick actions in their groups (People · Sell · Studio · Money) as
  * tiles, the same grid Home shows (QuickGrid). A choice with a second
  * question (Payment in → what for?) opens a second sheet. It also hosts the
@@ -41,23 +42,14 @@ const secondActions = computed(() => (second.value?.children ?? []).map(action =
 
 <template>
   <template v-if="groups.length">
-    <UTooltip
-      text="Add"
-      :content="{ side: 'bottom' }"
-    >
-      <button
-        type="button"
-        class="relative inline-flex size-[30px] shrink-0 items-center justify-center rounded-full bg-primary text-white outline-none transition-transform duration-150 before:absolute before:-inset-2 active:scale-90 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-(--s3t-bg) motion-reduce:active:scale-100 lg:size-7"
-        aria-label="Add — what happened?"
-        aria-haspopup="dialog"
-        @click="open = true"
-      >
-        <UIcon
-          name="i-lucide-plus"
-          class="size-[18px] lg:size-4"
-        />
-      </button>
-    </UTooltip>
+    <InkButton
+      icon="i-lucide-plus"
+      label="New"
+      compact
+      aria-label="New — what happened?"
+      aria-haspopup="dialog"
+      @click="open = true"
+    />
 
     <ActionSheet
       v-model:open="open"
@@ -65,7 +57,7 @@ const secondActions = computed(() => (second.value?.children ?? []).map(action =
       :actions="[]"
       wide
     >
-      <div class="bg-grouped p-3">
+      <div class="p-3">
         <QuickGrid
           :groups="groups"
           in-sheet

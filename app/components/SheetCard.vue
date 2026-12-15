@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * A dense table in the Apple manner (Numbers / Finder list view): a section
- * header above (title · count · hint · link), then on the rounded card a
- * column-heading row and rows the page renders on the SAME grid template it
- * passes in, so every value sits in its column down the whole list.
+ * A light sheet for a small table (docs/style.md → The sheet): one white
+ * card, its head inside (title · count · hint · actions · "View all →"),
+ * the grey caption row with the column names, then rows the page renders on
+ * the SAME grid template it passes in, hairlines between them.
  *
- * Only for lists that need columns on a wide screen (the Money ledger, the
- * year). Everything else is a ListSection of ListRows (docs/style.md).
+ * For a list with tabs, tools, sorting, bands and pages use DataTable; this
+ * is for a fixed little table (the year, balances per account).
  */
 defineProps<{
   title: string
@@ -35,42 +35,50 @@ defineSlots<{
 </script>
 
 <template>
-  <section class="flex min-h-0 min-w-0 flex-col">
-    <header class="flex min-h-7 items-end gap-2 px-4 pb-1.5">
-      <h2 class="truncate text-footnote uppercase text-muted">
+  <section class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-card bg-panel shadow-card">
+    <header class="flex min-h-11 items-center gap-2 px-4 pt-1">
+      <UIcon
+        v-if="icon"
+        :name="icon"
+        class="size-4 shrink-0 text-ink-2"
+      />
+      <h2 class="truncate text-[13px] font-semibold text-ink">
         {{ title }}
       </h2>
       <span
         v-if="count !== undefined && count !== null"
-        class="text-footnote tabular-nums text-dimmed"
+        class="ax-count"
       >{{ count }}</span>
       <span
         v-if="hint"
-        class="truncate text-footnote text-dimmed"
+        class="truncate text-[12px] text-ink-3"
       >{{ hint }}</span>
-      <span class="-mb-1 ml-auto flex shrink-0 items-center gap-1">
+      <span class="ml-auto flex shrink-0 items-center gap-1">
         <slot name="actions" />
-        <UButton
+        <NuxtLink
           v-if="to"
           :to="to"
-          :label="toLabel ?? 'See All'"
-          color="primary"
-          variant="link"
-          size="sm"
-          class="px-0 font-normal"
-        />
+          class="ax-link inline-flex min-h-8 items-center gap-1 text-[12px]"
+        >
+          {{ toLabel ?? 'View all' }}
+          <UIcon
+            name="i-lucide-arrow-right"
+            class="size-3.5"
+          />
+        </NuxtLink>
       </span>
     </header>
 
-    <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-section bg-default">
+    <div class="flex min-h-0 flex-1 flex-col">
       <div
         v-if="headers?.length && !isEmpty"
-        class="hidden px-4 py-1.5 text-caption-1 font-medium text-muted shadow-[inset_0_-0.5px_0_var(--ui-border)] sm:grid"
+        class="hidden h-9 items-center border-y border-line bg-subtle px-4 text-[12px] font-medium text-ink-2 sm:grid"
         :class="columns"
       >
         <span
           v-for="(header, index) in headers"
           :key="index"
+          class="truncate"
           :class="header.align === 'right' ? 'text-right' : header.align === 'center' ? 'text-center' : ''"
         >{{ header.label }}</span>
       </div>
@@ -79,17 +87,17 @@ defineSlots<{
         v-if="loading && isEmpty"
         class="px-4 py-3.5"
       >
-        <USkeleton class="h-4 w-2/3" />
+        <SkeletonRows :rows="3" />
       </div>
       <p
         v-else-if="isEmpty"
-        class="px-4 py-3 text-subhead text-muted"
+        class="px-4 pt-1 pb-4 text-[13px] text-ink-3"
       >
         {{ empty ?? 'Nothing here.' }}
       </p>
       <div
         v-else
-        class="s3t-scroll min-h-0 flex-1 overflow-y-auto [&>*+*]:shadow-[inset_0_0.5px_0_var(--ui-border)]"
+        class="s3t-scroll min-h-0 flex-1 overflow-y-auto [&>*+*]:shadow-[inset_0_1px_0_var(--wb-line)]"
       >
         <slot />
       </div>

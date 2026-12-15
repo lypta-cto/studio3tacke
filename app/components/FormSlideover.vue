@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * A form in a Sheet (docs/style.md): Cancel · title · Save in the header,
+ * A form in a sheet (docs/style.md → Form sheet): Cancel · title · the ink
+ * pill Save in the head,
  * the fields in the body, an optional destructive "Delete …" at the bottom.
  * Enter in a field submits, like the header's Save.
  *
@@ -69,7 +70,7 @@ const formId = useId()
   >
     <form
       :id="formId"
-      class="flex flex-col gap-6"
+      class="flex flex-col gap-4"
       @submit.prevent="emit('submit')"
     >
       <slot />

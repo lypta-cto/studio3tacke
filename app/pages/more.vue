@@ -56,7 +56,7 @@ async function signOut() {
         v-for="link in group.items"
         :key="link.to"
         :title="link.label"
-        :icon="link.icon"
+        :icon="link.glyph"
         :icon-color="link.color ?? 'gray'"
         :to="link.to"
       />
@@ -65,7 +65,7 @@ async function signOut() {
     <ListSection>
       <ListRow
         :title="settingsLink.label"
-        :icon="settingsLink.icon"
+        :icon="settingsLink.glyph"
         :icon-color="settingsLink.color ?? 'gray'"
         :to="settingsLink.to"
       />
